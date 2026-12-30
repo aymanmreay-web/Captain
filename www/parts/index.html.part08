@@ -1,1 +1,566 @@
-<!-- end -->
+t;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function uuid(){return crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=Math.random()*16|0;return(c=='x'?r:(r&0x3|0x8)).toString(16)})}
+function fmt(n){n=Number(n||0);return n.toLocaleString('en-US',{maximumFractionDigits:2})}
+function todayStr(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function toast(msg,ms){var t=$('#toast');t.innerHTML='<div class="toast">'+esc(msg)+'</div>';clearTimeout(t._h);t._h=setTimeout(function(){t.innerHTML=''},ms||3200)}
+function store(k,v){if(v===undefined){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}
+function applyTheme(){var t=store('captain-theme')||'system';var dark=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=dark?'dark':'light'}
+applyTheme();
+var session=store('captain-session');
+var ctx=null;
+function saveSession(s){session=s;store('captain-session',s)}
+function clearSession(){session=null;ctx=null;store('captain-session',null)}
+function sessionFromAuth(d){if(!d||!d.access_token)return null;return{access_token:d.access_token,refresh_token:d.refresh_token||null,expires_at:Date.now()+((d.expires_in||3600)*1000),user:d.user||null}}
+async function authFetch(path,body,method){
+  var r=await fetch(SB_URL+'/auth/v1/'+path,{method:method||'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  var d=await r.json().catch(function(){return{}});
+  if(!r.ok)throw new Error(d.msg||d.message||d.error_description||d.error||('خطأ '+r.status));
+  return d;
+}
+async function refreshSession(){
+  if(!session||!session.refresh_token)return false;
+  try{var d=await authFetch('token?grant_type=refresh_token',{refresh_token:session.refresh_token});
+    var s=sessionFromAuth(d);if(s){if(!s.user)s.user=session.user;saveSession(s);return true}}catch(e){}
+  return false;
+}
+async function api(path,opts){
+  opts=opts||{};
+  var doFetch=function(){return fetch(SB_URL+path,{method:opts.method||'GET',
+    headers:Object.assign({apikey:SB_KEY,Authorization:'Bearer '+((session&&session.access_token)||SB_KEY),'Content-Type':'application/json'},opts.headers||{}),
+    body:opts.body!==undefined?JSON.stringify(opts.body):undefined})};
+  var r=await doFetch();
+  if(r.status===401&&session&&await refreshSession())r=await doFetch();
+  if(opts.raw)return r;
+  var d=await r.json().catch(function(){return null});
+  if(!r.ok){var e=new Error((d&&(d.message||d.msg||d.hint))||('خطأ '+r.status));e.status=r.status;e.data=d;throw e}
+  return d;
+}
+function rest(table,query){return api('/rest/v1/'+table+(query?'?'+query:''))}
+function rpc(name,args){return api('/rest/v1/rpc/'+name,{method:'POST',body:args||{}})}
+async function countRows(table,filter){
+  var r=await api('/rest/v1/'+table+'?select=id'+(filter?'&'+filter:''),{method:'HEAD',raw:true,headers:{Prefer:'count=exact'}});
+  var cr=r.headers.get('content-range')||'';var m=cr.match(/\/(\d+)$/);return m?Number(m[1]):0;
+}
+function queue(){return store('captain-queue-v2')||[]}
+function queueSave(q){store('captain-queue-v2',q);updateQueueBadges()}
+function enqueue(kind,payload){
+  var q=queue();var item={client_uuid:payload.client_uuid||uuid(),kind:kind,payload:payload,created_at:new Date().toISOString(),attempts:0,last_error:null};
+  q.push(item);queueSave(q);return item;
+}
+var syncing=false;
+async function syncQueue(manual){
+  if(syncing)return;if(!session){if(manual)toast('سجّل الدخول أولًا للمزامنة');return}
+  if(!navigator.onLine){if(manual)toast('لا اتصال الآن — العمليات محفوظة في الطابور');return}
+  syncing=true;var done=0,failed=0;
+  try{
+    var q=queue();
+    while(q.length){
+      var item=q[0];
+      try{
+        if(item.kind==='insert')await api('/rest/v1/'+item.payload.table,{method:'POST',headers:{Prefer:'return=minimal'},body:item.payload.row});
+        else if(item.kind==='patch')await api('/rest/v1/'+item.payload.table+'?'+item.payload.filter,{method:'PATCH',headers:{Prefer:'return=minimal'},body:item.payload.row});
+        else if(item.kind==='rpc')await rpc(item.payload.name,item.payload.args);
+        q.shift();done++;queueSave(q);
+      }catch(e){
+        if(e.status===409){q.shift();done++;queueSave(q);continue}
+        item.attempts++;item.last_error=e.message;queueSave(q);failed++;break;
+      }
+    }
+  }finally{syncing=false;updateQueueBadges()}
+  if(manual)toast(failed?('تعذّرت مزامنة عملية: '+((queue()[0]||{}).last_error||'')):(done?('تمت مزامنة '+done+' عملية'):'الطابور فارغ'));
+  if(done&&state.screen&&ctx)render(false);
+}
+function updateQueueBadges(){$$('.qcount').forEach(function(el){var n=queue().length;el.textContent=n;el.style.display=n?'flex':'none'})}
+window.addEventListener('online',function(){toast('عاد الاتصال');syncQueue(false);if(ctx)render(false)});
+window.addEventListener('offline',function(){toast('انقطع الاتصال — الحفظ محلي في الطابور');if(ctx)render(false)});
+
+/* ---------- الحالة ---------- */
+var state={screen:'boot',authTab:'login',loginBy:'phone',signupMode:'company',
+  customerId:null,visitCustomerId:null,visitOutcome:null,invoiceCustomerId:null,
+  payCustomerId:null,reportTab:'sales',mapSection:null,mapNeighborhood:null,
+  mapSatellite:false,tour:null,gps:null,err:null,ok:null,busy:false};
+var cache={customers:null,items:null,neighborhoods:null,sections:null,categories:null,reasons:null,units:null,warehouses:null};
+function isManager(){return ctx&&(ctx.role_code==='general_manager'||ctx.is_platform_admin)}
+function roleAr(r){return{general_manager:'مدير عام',supervisor:'مشرف',representative:'مندوب'}[r]||r||''}
+function normCtx(d){
+  if(Array.isArray(d))d=d[0];
+  if(!d||typeof d!=='object')return null;
+  var pr=d.profile||{},co=d.company||{},ro=d.role||{};
+  return{company_id:d.company_id||co.id||pr.company_id||null,
+    company_name:d.company_name||co.name||'',
+    profile_id:d.profile_id||pr.id||d.id||null,
+    full_name:d.full_name||pr.full_name||d.name||'',
+    phone:d.phone||pr.phone||'',email:d.email||pr.email||'',
+    role_code:d.role_code||ro.code||(typeof d.role==='string'?d.role:'')||'',
+    section_id:d.section_id||pr.section_id||null,section_name:d.section_name||'',
+    status:d.status||((d.company_id||co.id)?'active':'none'),
+    is_platform_admin:!!d.is_platform_admin};
+}
+async function loadContext(){
+  var d=await rpc('my_context',{});
+  ctx=normCtx(d);
+  return ctx;
+}
+async function fetchUser(){
+  try{var u=await api('/auth/v1/user');if(session){session.user=u;saveSession(session)}return u}catch(e){return session&&session.user}
+}
+/* إتمام إنشاء شركة/طلب حساب معلّق بعد تأكيد الإيميل أو دخول Google */
+async function completePendingOnboarding(){
+  var p=store('captain-pending-onboarding');if(!p)return false;
+  try{
+    if(p.mode==='company')await rpc('register_company',{p_company_name:p.company_name,p_manager_name:p.full_name,p_phone:p.phone});
+    else await rpc('request_account',{p_full_name:p.full_name,p_phone:p.phone,p_email:p.email,p_requested_role:p.role_code});
+    store('captain-pending-onboarding',null);return true;
+  }catch(e){return false}
+}
+async function afterLogin(){
+  await fetchUser();
+  try{await loadContext()}catch(e){ctx=null}
+  if(!ctx||ctx.status==='none'||!ctx.company_id){
+    if(await completePendingOnboarding()){try{await loadContext()}catch(e){}}
+  }
+  if(ctx&&ctx.company_id&&(ctx.status==='active'||!ctx.status)){state.screen='home';render();syncQueue(false)}
+  else if(ctx&&ctx.status==='pending'){state.screen='pending';render()}
+  else{state.screen='onboard';render()}
+}
+function phoneBoxes(id,val){
+  val=(val||'').replace(/\D/g,'');
+  return '<div class="phone2"><input class="in" id="'+id+'1" inputmode="numeric" maxlength="5" placeholder="09xxx" value="'+esc(val.slice(0,5))+'" autocomplete="tel">'
+    +'<input class="in" id="'+id+'2" inputmode="numeric" maxlength="5" placeholder="xxxxx" value="'+esc(val.slice(5,10))+'"></div>';
+}
+function phoneVal(id){var a=$('#'+id+'1'),b=$('#'+id+'2');return((a?a.value:'')+(b?b.value:'')).replace(/\D/g,'')}
+function bindPhone(id){
+  var a=$('#'+id+'1'),b=$('#'+id+'2');if(!a||!b)return;
+  a.addEventListener('input',function(){a.value=a.value.replace(/\D/g,'').slice(0,5);
+    if(a.value.length===5){b.focus()}});
+  b.addEventListener('input',function(){b.value=b.value.replace(/\D/g,'').slice(0,5)});
+  b.addEventListener('keydown',function(e){if(e.key==='Backspace'&&!b.value)a.focus()});
+}
+function googleBtn(){
+  return '<button class="gbtn" data-act="google"><svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"/></svg> الدخول بحساب Google</button>';
+}
+function authScreen(){
+  var h='<div class="hero"><div class="logo"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#0b2340" stroke-width="1.8"><path d="M2 6h12v10H2zM14 10h4l3 3v3h-7z"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></div><h1>Captain كابتن</h1><p>توزيع البضائع وتغطية أحياء المدن</p></div>';
+  if(state.err)h+='<div class="err">'+esc(state.err)+'</div>';
+  if(state.ok)h+='<div class="ok">'+esc(state.ok)+'</div>';
+  h+='<div class="tabs"><button data-act="auth-tab" data-v="login" class="'+(state.authTab==='login'?'on':'')+'">تسجيل الدخول</button>'
+    +'<button data-act="auth-tab" data-v="signup" class="'+(state.authTab==='signup'?'on':'')+'">إنشاء حساب</button></div>';
+  if(state.authTab==='login'){
+    h+='<div class="card">'+googleBtn()+'<div class="or">أو</div>'
+      +'<div class="tabs"><button data-act="login-by" data-v="phone" class="'+(state.loginBy==='phone'?'on':'')+'">رقم الهاتف</button>'
+      +'<button data-act="login-by" data-v="email" class="'+(state.loginBy==='email'?'on':'')+'">الإيميل</button></div>';
+    if(state.loginBy==='phone')h+='<label class="f"><span>رقم الهاتف</span>'+phoneBoxes('loginPhone')+'</label>';
+    else h+='<label class="f"><span>الإيميل</span><input class="in ltr" id="loginEmail" type="email" autocomplete="email" placeholder="name@example.com"></label>';
+    h+='<label class="f"><span>كلمة المرور</span><input class="in" id="loginPass" type="password" autocomplete="current-password"></label>'
+      +'<button class="btn amber block" data-act="login" '+(state.busy?'disabled':'')+'>'+(state.busy?'<span class="spin"></span> جارٍ الدخول…':'دخول')+'</button></div>';
+  }else{
+    h+='<div class="card">'+googleBtn()+'<div class="or">أو أنشئ حسابك بنفسك</div>'
+      +'<div class="tabs"><button data-act="signup-mode" data-v="company" class="'+(state.signupMode==='company'?'on':'')+'">أول مستخدم: إنشاء شركة</button>'
+      +'<button data-act="signup-mode" data-v="request" class="'+(state.signupMode==='request'?'on':'')+'">طلب حساب في شركة</button></div>';
+    if(state.signupMode==='company'){
+      h+='<label class="f"><span>اسم الشركة</span><input class="in" id="suCompany" autocomplete="organization"></label>'
+        +'<label class="f"><span>اسم المدير</span><input class="in" id="suName" autocomplete="name"></label>'
+        +'<label class="f"><span>رقم هاتف المدير</span>'+phoneBoxes('suPhone')+'</label>'
+        +'<label class="f"><span>الإيميل</span><input class="in ltr" id="suEmail" type="email" autocomplete="email" value="'+esc(ADMIN_EMAIL)+'"></label>'
+        +'<label class="f"><span>كلمة المرور (تضعها بنفسك)</span><input class="in" id="suPass" type="password" autocomplete="new-password"></label>'
+        +'<button class="btn amber block" data-act="signup-company" '+(state.busy?'disabled':'')+'>إنشاء الشركة والمدير</button>'
+        +'<p class="muted">أول مستخدم ينشئ الشركة ويصبح مديرها. الإيميل مملوء مسبقًا وقابل للتعديل.</p>';
+    }else{
+      h+='<label class="f"><span>الاسم الكامل</span><input class="in" id="rqName" autocomplete="name"></label>'
+        +'<label class="f"><span>رقم الهاتف</span>'+phoneBoxes('rqPhone')+'</label>'
+        +'<label class="f"><span>الإيميل</span><input class="in ltr" id="rqEmail" type="email" autocomplete="email"></label>'
+        +'<label class="f"><span>الدور المطلوب</span><select class="in" id="rqRole"><option value="representative">مندوب</option><option value="supervisor">مشرف</option></select></label>'
+        +'<label class="f"><span>اسم الشركة</span><input class="in" id="rqCompany"></label>'
+        +'<label class="f"><span>كلمة المرور (تضعها بنفسك)</span><input class="in" id="rqPass" type="password" autocomplete="new-password"></label>'
+        +'<button class="btn amber block" data-act="signup-request" '+(state.busy?'disabled':'')+'>إرسال طلب الحساب</button>'
+        +'<p class="muted">يصل الطلب إلى مدير الشركة، ولا يعمل الحساب قبل موافقته.</p>';
+    }
+    h+='</div>';
+  }
+  h+='<p class="muted" style="text-align:center">م. أيمن مريعي — <span class="ltr">by Eng. Ayman Mreay</span></p>';
+  return h;
+}
+function onboardScreen(){
+  var u=(session&&session.user)||{};
+  var meta=u.user_metadata||{};
+  var email=u.email&&u.email.indexOf('@captain.local')<0?u.email:ADMIN_EMAIL;
+  var h='<div class="hero"><div class="logo"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#0b2340" stroke-width="1.8"><path d="M2 6h12v10H2zM14 10h4l3 3v3h-7z"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></div><h1>إكمال الحساب</h1><p>حسابك موجود، ولم يرتبط بشركة بعد</p></div>';
+  if(state.err)h+='<div class="err">'+esc(state.err)+'</div>';
+  h+='<div class="tabs"><button data-act="signup-mode" data-v="company" class="'+(state.signupMode==='company'?'on':'')+'">إنشاء شركة (أول مستخدم)</button>'
+    +'<button data-act="signup-mode" data-v="request" class="'+(state.signupMode==='request'?'on':'')+'">طلب حساب في شركة</button></div><div class="card">';
+  if(state.signupMode==='company'){
+    h+='<label class="f"><span>اسم الشركة</span><input class="in" id="suCompany"></label>'
+      +'<label class="f"><span>اسم المدير</span><input class="in" id="suName" value="'+esc(meta.full_name||meta.name||'')+'"></label>'
+      +'<label class="f"><span>رقم هاتف المدير</span>'+phoneBoxes('suPhone')+'</label>'
+      +'<label class="f"><span>الإيميل</span><input class="in ltr" id="suEmail" type="email" value="'+esc(email)+'"></label>'
+      +'<button class="btn amber block" data-act="register-company">إنشاء الشركة وأنا مديرها</button>';
+  }else{
+    h+='<label class="f"><span>الاسم الكامل</span><input class="in" id="rqName" value="'+esc(meta.full_name||meta.name||'')+'"></label>'
+      +'<label class="f"><span>رقم الهاتف</span>'+phoneBoxes('rqPhone')+'</label>'
+      +'<label class="f"><span>الإيميل</span><input class="in ltr" id="rqEmail" type="email" value="'+esc(email===ADMIN_EMAIL?'':email)+'"></label>'
+      +'<label class="f"><span>الدور المطلوب</span><select class="in" id="rqRole"><option value="representative">مندوب</option><option value="supervisor">مشرف</option></select></label>'
+      +'<label class="f"><span>اسم الشركة</span><input class="in" id="rqCompany"></label>'
+      +'<button class="btn amber block" data-act="request-account">إرسال طلب الحساب</button>';
+  }
+  h+='</div><button class="btn ghost block" data-act="logout">خروج</button>';
+  return h;
+}
+function pendingScreen(){
+  return '<div class="hero"><div class="logo"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#0b2340" stroke-width="1.8"><path d="M2 6h12v10H2zM14 10h4l3 3v3h-7z"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></div><h1>طلبك بانتظار الموافقة</h1>'
+    +'<p>وصل طلب حسابك إلى مدير الشركة. سيعمل حسابك فور موافقته على دورك وقسمك.</p></div>'
+    +(state.err?'<div class="err">'+esc(state.err)+'</div>':'')
+    +'<div class="card"><div class="kv"><span>الاسم</span><b>'+esc(ctx.full_name||'')+'</b></div>'
+    +'<div class="kv"><span>الحالة</span><b><span class="badge amber">معلّق</span></b></div></div>'
+    +'<button class="btn amber block" data-act="recheck">تحقق من جديد</button>'
+    +'<div style="height:10px"></div><button class="btn ghost block" data-act="logout">خروج</button>';
+}
+async function doGoogle(){
+  state.err=null;
+  var native=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+  var redirect=native?'com.aymanmreay.captain://auth-callback':(location.origin+location.pathname);
+  location.href=SB_URL+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(redirect);
+}
+async function doLogin(){
+  var pass=$('#loginPass').value;
+  var email;
+  if(state.loginBy==='phone'){
+    var phone=phoneVal('loginPhone');
+    if(!/^09\d{8}$/.test(phone)){state.err='رقم الهاتف يجب أن يكون 10 أرقام تبدأ بـ 09';render();return}
+    email=phone+'@captain.local';
+  }else email=$('#loginEmail').value.trim().toLowerCase();
+  if(!email||!pass){state.err='أدخل بيانات الدخول كاملة';render();return}
+  state.busy=true;state.err=null;render();
+  try{
+    var d=await authFetch('token?grant_type=password',{email:email,password:pass});
+    saveSession(sessionFromAuth(d));state.busy=false;await afterLogin();
+  }catch(e){state.busy=false;state.err='تعذّر الدخول: '+e.message;render()}
+}
+async function signupAuth(email,pass,meta){
+  var d=await authFetch('signup',{email:email,password:pass,data:meta||{}});
+  var s=sessionFromAuth(d);
+  if(s){saveSession(s);return{session:true}}
+  /* تأكيد الإيميل مفعّل في الخادم: لا جلسة قبل التأكيد */
+  try{
+    var d2=await authFetch('token?grant_type=password',{email:email,password:pass});
+    saveSession(sessionFromAuth(d2));return{session:true};
+  }catch(e){return{session:false,confirm:true}}
+}
+async function doSignupCompany(){
+  var company=$('#suCompany').value.trim(),name=$('#suName').value.trim(),
+      phone=phoneVal('suPhone'),email=$('#suEmail').value.trim().toLowerCase(),pass=$('#suPass').value;
+  if(!company||!name||!/^09\d{8}$/.test(phone)||!email||pass.length<6){
+    state.err='أكمل كل الحقول: هاتف صحيح من 10 أرقام وكلمة مرور 6 أحرف فأكثر';render();return}
+  state.busy=true;state.err=null;render();
+  store('captain-pending-onboarding',{mode:'company',company_name:company,full_name:name,phone:phone,email:email});
+  try{
+    var r=await signupAuth(email,pass,{full_name:name,phone:phone});
+    state.busy=false;
+    if(!r.session){state.ok='أنشئ الحساب. أكّد إيميلك من الرسالة الواصلة ثم سجّل الدخول، وسيُنشأ شركتك تلقائيًا.';state.authTab='login';state.loginBy='email';render();return}
+    await rpc('register_company',{p_company_name:company,p_manager_name:name,p_phone:phone});
+    store('captain-pending-onboarding',null);
+    await afterLogin();
+  }catch(e){state.busy=false;state.err=e.message;render()}
+}
+async function doSignupRequest(){
+  var name=$('#rqName').value.trim(),phone=phoneVal('rqPhone'),
+      email=$('#rqEmail').value.trim().toLowerCase(),role=$('#rqRole').value,
+      company=$('#rqCompany').value.trim(),pass=$('#rqPass').value;
+  if(!name||!/^09\d{8}$/.test(phone)||!company||pass.length<6){
+    state.err='أكمل الاسم والهاتف والشركة وكلمة مرور 6 أحرف فأكثر';render();return}
+  var authEmail=email||(phone+'@captain.local');
+  state.busy=true;state.err=null;render();
+  store('captain-pending-onboarding',{mode:'request',full_name:name,phone:phone,email:email,role_code:role,company_name:company});
+  try{
+    var r=await signupAuth(authEmail,pass,{full_name:name,phone:phone});
+    state.busy=false;
+    if(!r.session){state.ok='أنشئ الحساب. أكّد إيميلك ثم سجّل الدخول، وسيُرسل طلبك تلقائيًا.';state.authTab='login';state.loginBy='email';render();return}
+    await rpc('request_account',{p_full_name:name,p_phone:phone,p_email:email,p_requested_role:role});
+    store('captain-pending-onboarding',null);
+    await afterLogin();
+  }catch(e){state.busy=false;state.err=e.message;render()}
+}
+async function doRegisterCompany(){ /* بعد Google أو جلسة قائمة */
+  var company=$('#suCompany').value.trim(),name=$('#suName').value.trim(),
+      phone=phoneVal('suPhone'),email=$('#suEmail').value.trim().toLowerCase();
+  if(!company||!name||!/^09\d{8}$/.test(phone)){state.err='أكمل اسم الشركة والمدير وهاتفًا صحيحًا';render();return}
+  state.busy=true;render();
+  try{await rpc('register_company',{p_company_name:company,p_manager_name:name,p_phone:phone});
+    state.busy=false;state.err=null;await afterLogin();
+  }catch(e){state.busy=false;state.err=e.message;render()}
+}
+async function doRequestAccount(){
+  var name=$('#rqName').value.trim(),phone=phoneVal('rqPhone'),email=$('#rqEmail').value.trim().toLowerCase(),
+      role=$('#rqRole').value,company=$('#rqCompany').value.trim();
+  if(!name||!/^09\d{8}$/.test(phone)||!company){state.err='أكمل الاسم والهاتف والشركة';render();return}
+  state.busy=true;render();
+  try{await rpc('request_account',{p_full_name:name,p_phone:phone,p_email:email,p_requested_role:role});
+    state.busy=false;state.err=null;await afterLogin();
+  }catch(e){state.busy=false;state.err=e.message;render()}
+}
+async function doLogout(){
+  try{if(session)await api('/auth/v1/logout',{method:'POST',body:{}})}catch(e){}
+  clearSession();cache={customers:null,items:null,neighborhoods:null,sections:null,categories:null,reasons:null,units:null,warehouses:null};
+  state.screen='auth';state.err=null;state.ok=null;render();
+}
+
+/* ---------- تحميل البيانات الحقيقية ---------- */
+async function loadRef(force){
+  if(cache.neighborhoods&&!force)return;
+  var res=await Promise.allSettled([
+    rest('neighborhoods_geo','select=id,name_ar,section_id,center_lat,center_lng,boundary_geojson,sort_order&order=sort_order.asc,name_ar.asc&limit=500'),
+    rest('sections','select=id,name_ar,sort_order&order=sort_order.asc'),
+    rest('customer_categories','select=id,name_ar&order=sort_order.asc,name_ar.asc'),
+    rest('no_order_reasons','select=id,name_ar&order=sort_order.asc,name_ar.asc'),
+    rest('units_of_measure','select=id,name_ar&order=sort_order.asc,name_ar.asc'),
+    rest('warehouses','select=id,name_ar,is_main&order=is_main.desc,name_ar.asc')]);
+  var v=function(i){return res[i].status==='fulfilled'?res[i].value:[]};
+  cache.neighborhoods=v(0);cache.sections=v(1);cache.categories=v(2);
+  cache.reasons=v(3);cache.units=v(4);cache.warehouses=v(5);
+}
+async function loadCustomers(force){
+  if(cache.customers&&!force)return cache.customers;
+  cache.customers=await rest('customers','select=id,name,owner_name,main_phone,neighborhood_id,category_id,street_address,lat,lng,location_accuracy_m,is_active&deleted_at=is.null&order=name.asc&limit=1000');
+  return cache.customers;
+}
+async function loadItems(force){
+  if(cache.items&&!force)return cache.items;
+  cache.items=await rest('items','select=id,name_ar,barcode,base_unit_id,wholesale_price,half_wholesale_price,consumer_price,is_active&order=name_ar.asc&limit=1000');
+  return cache.items;
+}
+function nbName(id){var n=(cache.neighborhoods||[]).find(function(x){return x.id===id});return n?n.name_ar:''}
+function catName(id){var c=(cache.categories||[]).find(function(x){return x.id===id});return c?c.name_ar:''}
+function custName(id){var c=(cache.customers||[]).find(function(x){return x.id===id});return c?c.name:'—'}
+function emptyBox(msg){return '<div class="empty"><span class="big">○</span>'+esc(msg)+'</div>'}
+function errBox(e){return '<div class="err">'+esc(e.message||e)+'</div>'}
+
+/* ---------- الهيكل ---------- */
+var ICONS={
+ home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z"/></svg>',
+ users:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5M16 4.6a3.5 3.5 0 0 1 0 6.8M17.5 15.2c2 .6 3.5 2.1 4 4.8"/></svg>',
+ map:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>',
+ chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>',
+ more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'};
+function shell(title,sub,body,withBar){
+  var h='<header class="top"><div class="row"><div class="logo">ك</div><div><h1>'+esc(title)+'</h1>'
+    +'<div class="sub">'+esc(sub||'')+'</div></div><div class="spacer"></div>'
+    +'<button class="pill'+(navigator.onLine?'':' off')+'" data-act="sync"><span class="dot"></span>'
+    +(navigator.onLine?'متصل':'دون اتصال')+(queue().length?' · طابور '+queue().length:'')+'</button></div></header>'
+    +'<main'+(withBar?'':' class="no-bar"')+'>'+body+'</main>';
+  if(withBar){
+    var tabs=[['home','الرئيسية','home'],['customers','العملاء','users'],['map','الخريطة','map'],['reports','التقارير','chart'],['more','المزيد','more']];
+    h+='<nav class="bottom">'+tabs.map(function(t){
+      return '<button data-act="nav" data-v="'+t[0]+'" class="'+(state.screen===t[0]?'on':'')+'">'+ICONS[t[2]]
+        +(t[0]==='more'?'<span class="qcount"></span>':'')+t[1]+'</button>'}).join('')+'</nav>';
+  }
+  return h;
+}
+var renderSeq=0;
+async function render(scrollTop){
+  var seq=++renderSeq;
+  var app=$('#app');
+  if(state.screen==='boot'){app.innerHTML='<main class="no-bar"><div class="hero"><div class="logo">ك</div><h1>Captain كابتن</h1><p><span class="spin"></span> جارٍ التحميل…</p></div></main>';return}
+  if(state.screen==='auth'){app.innerHTML='<main class="no-bar"><div class="auth-wrap">'+authScreen()+'</div></main>';bindPhone('loginPhone');bindPhone('suPhone');bindPhone('rqPhone');return}
+  if(state.screen==='onboard'){app.innerHTML='<main class="no-bar"><div class="auth-wrap">'+onboardScreen()+'</div></main>';bindPhone('suPhone');bindPhone('rqPhone');return}
+  if(state.screen==='pending'){app.innerHTML='<main class="no-bar"><div class="auth-wrap">'+pendingScreen()+'</div></main>';return}
+  var title={home:'الرئيسية',customers:'العملاء',customer:'ملف العميل','add-customer':'إضافة عميل',map:'الخريطة',
+    visit:'تسجيل زيارة',invoice:'فاتورة بيع',payment:'سند قبض',warehouse:'المستودع',reports:'التقارير',
+    more:'المزيد',settings:'الإعدادات',admin:'إدارة طلبات الحسابات',plans:'خطط التوزيع'}[state.screen]||'Captain كابتن';
+  var sub=[ctx.company_name,ctx.full_name,ctx.role_code?roleAr(ctx.role_code):''].filter(Boolean).join(' · ');
+  app.innerHTML=shell(title,sub,'<div class="empty"><span class="spin"></span> جارٍ التحميل…</div>',true);
+  updateQueueBadges();
+  try{
+    var body=await SCREENS[state.screen]();
+    if(seq!==renderSeq)return;
+    app.innerHTML=shell(title,sub,body,true);
+    updateQueueBadges();
+    if(AFTER[state.screen])AFTER[state.screen]();
+    if(scrollTop!==false)window.scrollTo(0,0);
+  }catch(e){
+    if(seq!==renderSeq)return;
+    app.innerHTML=shell(title,sub,errBox(e)+'<button class="btn block" data-act="retry">إعادة المحاولة</button>',true);
+    updateQueueBadges();
+  }
+}
+function go(screen){state.screen=screen;state.err=null;render()}
+
+/* ---------- الشاشات ---------- */
+var SCREENS={},AFTER={};
+SCREENS.home=async function(){
+  var t=todayStr();
+  var res=await Promise.allSettled([
+    countRows('customers','deleted_at=is.null'),
+    countRows('visits','visited_at=gte.'+t+'T00:00:00&deleted_at=is.null'),
+    rest('invoices','select=total&issued_at=gte.'+t+'T00:00:00&status=eq.issued&limit=1000'),
+    rest('account_balances','select=balance&limit=1000'),
+    countRows('items','is_active=eq.true')]);
+  var v=function(i,d){return res[i].status==='fulfilled'?res[i].value:d};
+  var sales=(v(2,[])||[]).reduce(function(s,x){return s+Number(x.total||0)},0);
+  var debt=(v(3,[])||[]).reduce(function(s,x){return s+Math.max(0,Number(x.balance||0))},0);
+  var h='<div class="grid2" style="margin-bottom:12px">'
+    +'<div class="stat"><div class="n">'+fmt(v(0,0))+'</div><div class="l">عميل</div></div>'
+    +'<div class="stat"><div class="n">'+fmt(v(1,0))+'</div><div class="l">زيارة اليوم</div></div>'
+    +'<div class="stat"><div class="n">'+fmt(sales)+'</div><div class="l">مبيعات اليوم (ل.س)</div></div>'
+    +'<div class="stat"><div class="n">'+fmt(debt)+'</div><div class="l">ديون قائمة (ل.س)</div></div></div>';
+  if(queue().length)h+='<div class="note">'+queue().length+' عملية بانتظار المزامنة. <button class="btn small amber" data-act="sync">زامن الآن</button></div>';
+  h+='<div class="card"><h2>إجراءات سريعة</h2><div class="menu-grid">'
+    +[['visit','◉','زيارة'],['invoice','▤','فاتورة'],['payment','◈','سند قبض'],['add-customer','＋','عميل جديد'],['warehouse','▦','المستودع'],['map','⌖','بدء جولة']]
+      .map(function(m){return '<button class="menu-item" data-act="nav" data-v="'+m[0]+'"><span class="ic">'+m[1]+'</span>'+m[2]+'</button>'}).join('')
+    +'</div></div>';
+  var inv=await rest('invoices','select=invoice_number,total,issued_at,customer_id&order=issued_at.desc&limit=5').catch(function(){return[]});
+  await loadCustomers().catch(function(){});
+  h+='<div class="card"><h2>أحدث الفواتير</h2>';
+  if(!inv.length)h+=emptyBox('لا فواتير بعد — ستظهر هنا فور إصدار أول فاتورة');
+  else h+=inv.map(function(i){return '<div class="kv"><span>فاتورة <span class="ltr">#'+esc(i.invoice_number)+'</span> · '+esc(custName(i.customer_id))+'</span><b>'+fmt(i.total)+' ل.س</b></div>'}).join('');
+  h+='</div>';
+  return h;
+};
+SCREENS.customers=async function(){
+  await loadRef();var list=await loadCustomers(true);
+  var h='<button class="btn amber block" data-act="nav" data-v="add-customer" style="margin-bottom:12px">＋ إضافة عميل</button>'
+    +'<label class="f"><input class="in" id="custSearch" placeholder="ابحث بالاسم أو الهاتف…"></label><div class="card" id="custList">';
+  h+=customerRows(list)+'</div>';
+  return h;
+};
+function customerRows(list){
+  if(!list.length)return emptyBox('لا عملاء بعد — أضف أول عميل من الزر أعلاه');
+  return list.map(function(c){
+    return '<button class="list-item" data-act="open-customer" data-v="'+c.id+'"><span class="avatar">'+esc((c.name||'؟').charAt(0))+'</span>'
+      +'<span class="li-main"><span class="t">'+esc(c.name)+'</span><br><span class="s">'
+      +esc([nbName(c.neighborhood_id),catName(c.category_id),c.main_phone].filter(Boolean).join(' · '))+'</span></span>'
+      +(c.lat!=null?'<span class="badge green">موقع</span>':'<span class="badge orange">بلا موقع</span>')+'</button>'}).join('');
+}
+AFTER.customers=function(){
+  var s=$('#custSearch');if(!s)return;
+  s.addEventListener('input',function(){
+    var q=s.value.trim();
+    var list=(cache.customers||[]).filter(function(c){return !q||(c.name||'').indexOf(q)>=0||(c.main_phone||'').indexOf(q)>=0});
+    $('#custList').innerHTML=customerRows(list);
+  });
+};
+SCREENS.customer=async function(){
+  await loadRef();await loadCustomers();
+  var c=(cache.customers||[]).find(function(x){return x.id===state.customerId});
+  if(!c)return emptyBox('العميل غير موجود')+'<button class="btn block" data-act="nav" data-v="customers">عودة للعملاء</button>';
+  var bal=await rest('account_balances','select=balance,total_debit,total_credit&customer_id=eq.'+c.id).catch(function(){return[]});
+  var balance=bal.reduce(function(s,x){return s+Number(x.balance||0)},0);
+  var visits=await rest('visits','select=outcome_code,visited_at,note&customer_id=eq.'+c.id+'&deleted_at=is.null&order=visited_at.desc&limit=5').catch(function(){return[]});
+  var outAr={sold:'تم البيع',no_order:'لم يطلب',postponed:'تأجيل',closed:'محل مغلق'};
+  var h='<div class="card"><h2>'+esc(c.name)+'</h2>'
+    +'<div class="kv"><span>الرصيد</span><b>'+fmt(balance)+' ل.س</b></div>'
+    +'<div class="kv"><span>الحي</span><b>'+esc(nbName(c.neighborhood_id)||'—')+'</b></div>'
+    +'<div class="kv"><span>التصنيف</span><b>'+esc(catName(c.category_id)||'—')+'</b></div>'
+    +'<div class="kv"><span>الهاتف</span><b class="ltr">'+esc(c.main_phone||'—')+'</b></div>'
+    +'<div class="kv"><span>العنوان</span><b>'+esc(c.street_address||'—')+'</b></div>'
+    +'<div class="kv"><span>الموقع</span><b class="ltr">'+(c.lat!=null?esc(c.lat)+', '+esc(c.lng):'غير مسجل')+'</b></div></div>'
+    +'<div class="grid2" style="margin-bottom:12px">'
+    +'<button class="btn amber" data-act="visit-for" data-v="'+c.id+'">تسجيل زيارة</button>'
+    +'<button class="btn" data-act="invoice-for" data-v="'+c.id+'">فاتورة</button>'
+    +'<button class="btn ghost" data-act="pay-for" data-v="'+c.id+'">سند قبض</button>'
+    +'<button class="btn ghost" data-act="issue-code" data-v="'+c.id+'">كود إثبات زيارة</button></div>'
+    +'<div id="codeBox"></div>'
+    +'<div class="card"><h2>آخر الزيارات</h2>'
+    +(visits.length?visits.map(function(v){return '<div class="kv"><span>'+esc(outAr[v.outcome_code]||v.outcome_code)+'</span><b>'+esc(new Date(v.visited_at).toLocaleString('en-GB'))+'</b></div>'}).join('')
+      :emptyBox('لا زيارات مسجلة لهذا العميل بعد'))+'</div>';
+  return h;
+};
+SCREENS['add-customer']=async function(){
+  await loadRef();
+  var h='<div class="card">'
+    +'<label class="f"><span>اسم المحل / العميل *</span><input class="in" id="ncName"></label>'
+    +'<label class="f"><span>اسم صاحب المحل</span><input class="in" id="ncOwner"></label>'
+    +'<label class="f"><span>الهاتف</span>'+phoneBoxes('ncPhone')+'</label>'
+    +'<label class="f"><span>الحي</span><select class="in" id="ncNb"><option value="">— اختر الحي —</option>'
+    +(cache.neighborhoods||[]).map(function(n){return '<option value="'+n.id+'">'+esc(n.name_ar)+'</option>'}).join('')+'</select></label>'
+    +'<label class="f"><span>التصنيف</span><select class="in" id="ncCat"><option value="">— اختر التصنيف —</option>'
+    +(cache.categories||[]).map(function(c){return '<option value="'+c.id+'">'+esc(c.name_ar)+'</option>'}).join('')
+    +'<option value="__new">＋ تصنيف جديد…</option></select></label>'
+    +'<label class="f" id="ncCatNewWrap" style="display:none"><span>اسم التصنيف الجديد</span><input class="in" id="ncCatNew"></label>'
+    +'<label class="f"><span>العنوان / أقرب معلم</span><input class="in" id="ncAddr"></label>'
+    +'<div class="card" style="box-shadow:none"><h3>الموقع</h3>'
+    +'<button class="btn amber block" data-act="gps-fill" style="margin-bottom:10px">⌖ موقعي الحالي</button>'
+    +'<div class="grid2"><label class="f"><span>خط العرض</span><input class="in ltr" id="ncLat" inputmode="decimal"></label>'
+    +'<label class="f"><span>خط الطول</span><input class="in ltr" id="ncLng" inputmode="decimal"></label></div>'
+    +'<p class="muted" id="ncAcc">لم يُلتقط موقع بعد — أو أدخل الإحداثيات يدويًا.</p></div>'
+    +'<button class="btn block" data-act="save-customer">حفظ العميل</button>'
+    +'<p class="muted">يُحفظ فورًا في الجهاز ويُزامَن إلى القاعدة عند الاتصال.</p></div>';
+  return h;
+};
+AFTER['add-customer']=function(){
+  bindPhone('ncPhone');
+  var sel=$('#ncCat');
+  sel.addEventListener('change',function(){$('#ncCatNewWrap').style.display=sel.value==='__new'?'block':'none'});
+};
+function getGPS(){
+  return new Promise(function(resolve,reject){
+    var cap=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Geolocation;
+    if(cap){
+      cap.requestPermissions().then(function(perm){
+        if(perm&&perm.location==='denied')throw new Error('رفض إذن الموقع — فعّله من إعدادات التطبيق حتى يعمل GPS والتتبع');
+        return cap.getCurrentPosition({enableHighAccuracy:true,timeout:15000});
+      }).then(function(p){
+        resolve({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy});
+      }).catch(function(e){reject(new Error(/denied|permission/i.test(e.message||'')?'رفض إذن الموقع — فعّله من إعدادات التطبيق حتى يعمل GPS والتتبع':(e.message||e)))});
+    }else if(navigator.geolocation){
+      navigator.geolocation.getCurrentPosition(function(p){
+        resolve({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy});
+      },reject,{enableHighAccuracy:true,timeout:15000});
+    }else reject(new Error('لا خدمة موقع في هذا الجهاز'));
+  });
+}
+async function saveCustomer(){
+  var name=$('#ncName').value.trim();
+  if(!name){toast('أدخل اسم العميل');return}
+  var catId=$('#ncCat').value;
+  if(catId==='__new'){
+    var cn=$('#ncCatNew').value.trim();
+    if(!cn){toast('أدخل اسم التصنيف الجديد');return}
+    catId=uuid();
+    enqueue('insert',{table:'customer_categories',row:{id:catId,company_id:ctx.company_id,name_ar:cn,created_by:ctx.profile_id}});
+  }
+  if(!catId){toast('اختر تصنيفًا أو أنشئ واحدًا');return}
+  var lat=$('#ncLat').value.trim(),lng=$('#ncLng').value.trim();
+  var id=uuid();
+  var row={id:id,company_id:ctx.company_id,name:name,owner_name:$('#ncOwner').value.trim()||null,
+    category_id:catId,main_phone:phoneVal('ncPhone')||null,
+    neighborhood_id:$('#ncNb').value||null,street_address:$('#ncAddr').value.trim()||null,
+    lat:lat?Number(lat):null,lng:lng?Number(lng):null,
+    location_accuracy_m:state.gps&&lat?Math.round(state.gps.accuracy*100)/100:null,
+    location_source:lat?(state.gps?'gps':'manual'):null,
+    client_uuid:id,created_by:ctx.profile_id};
+  enqueue('insert',{table:'customers',row:row,client_uuid:id});
+  cache.customers=null;
+  toast(navigator.onLine?'حُفظ العميل وجارٍ مزامنته':'حُفظ العميل في الطابور دون اتصال');
+  await syncQueue(false);
+  go('customers');
+}
+SCREENS.visit=async function(){
+  await loadRef();var list=await loadCustomers();
+  var h='<div class="card"><label class="f"><span>العميل</span><select class="in" id="vCustomer"><option value="">— اختر العميل —</option>'
+    +list.map(function(c){return '<option value="'+c.id+'"'+(state.visitCustomerId===c.id?' selected':'')+'>'+esc(c.name)+'</option>'}).join('')+'</select></label>'
+    +'<h3>نتيجة الزيارة</h3><div class="outcomes">'
+    +[['sold','تم البيع'],['no_order','لم يطلب'],['postponed','تأجيل'],['closed','محل مغلق']]
+      .map(function(o){return '<button class="outcome'+(state.visitOutcome===o[0]?' on':'')+'" data-act="visit-outcome" data-v="'+o[0]+'">'+o[1]+'</button>'}).join('')
+    +'</div><div id="visitDetail">'+visitDetail()+'</div></div>';
+  return h;
+};
+function visitDetail(){
+  if(!state.visitOutcome)return '<p class="muted">اختر نتيجة الزيارة لتظهر تفاصيلها.</p>';
+  var h='';
+  if(state.visitOutcome==='no_order'){
+    h+='<label class="f"><span>سبب عدم الطلب</span><select class="in" id="vReason"><option value="">— اختر السبب —</option>'
+      +(cache.reasons||[]).map(function(r){return '<option value="'+r.id+'">'+esc(r.name_ar)+'</option>'}).join('')
+      +'<option value="__new">＋ سبب جديد…</option></select></label>'
+      +'<label class="f" id="vReasonNewWrap" style="display:none"><span>السبب الجديد</span><input class="in" id="vReasonNew"></label>';
+  }
+  if(state.visitOutcome==='postponed')
+    h+='<label class="f"><span>تأجيل إلى تاريخ</span><input class="in ltr" id="vPostpone" type="date"></label>';
+  if(state.visitOutcome==='closed')
+    h+='<label class="f"><span>سبب الإغلاق (اختياري)</span><input class="in" id="vClosedReason"></label>';
+  if(state.visitOutcome==='sold')
+    h+='<div class="note">بعد حفظ الزيارة يمكنك إصدار فاتورة لهذا العميل مباشرة.</div>';
+  h+='<label class="f"><span>كود إثبات الزيارة (اختياري)</span><input class="in ltr" id="vCode" placeholder="أدخل كود العميل إن وجد"></label>'
+    +'<label class="f"><span>ملاحظة</span><textarea class="in" id="vNote"></textarea></label>'
+    +'<button class="btn amber block" data-act="save-visit">حفظ الزيارة</button>';
+  return h;
+}
+AFTER.visit=function
