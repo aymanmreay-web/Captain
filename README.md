@@ -20,3 +20,5 @@
 أو GitHub Actions: `.github/workflows/android.yml` يبني APK تجريبيًا ويرفعه Artifact.
 
 جميع الحقوق محفوظة — م. أيمن مريعي — by Eng. Ayman Mreay
+
+<!-- build trigger: public repo APK build 2026-12-30 -->
