@@ -1,4 +1,18 @@
-شكرًا لتعاملكم معنا.\n'+COMPANY.name;
+'+COMPANY.name+' بتاريخ '+inv.date+':\n'+lines
+  +'\nالإجمالي: '+moneyText(inv.total)+'\nالمدفوع: '+moneyText(inv.paid||0)+'\nالمتبقي: '+moneyText(invRemaining(inv))
+  +'\nشكرًا لتعاملكم معنا.\n'+COMPANY.name;
+ waShareSheet('مشاركة الفاتورة واتساب',inv.who,c?c.phone:'',text);
+}
+function whatsappReceipt(id){
+ var recs=paymentsList(),idx=-1,p=null;
+ recs.forEach(function(x,i){if(x.id===id){p=x;idx=i;}});
+ if(!p)return;
+ var inv=invByNo(p.invNo);
+ var c=inv&&inv.customerId?custById(inv.customerId):null;
+ var text='مرحبًا '+(c?c.owner:p.who)+'،\nسند قبض رقم '+receiptNo(idx)+' من '+COMPANY.name+':\nاستلمنا منكم '+moneyText(p.amount)
+  +' ('+payById(p.method).name+') بتاريخ '+p.when+' مقابل الفاتورة '+p.invNo+'.\n'
+  +(inv?'المتبقي على الفاتورة: '+moneyText(invRemaining(inv))+'\n':'')
+  +'شكرًا لتعاملكم معنا.\n'+COMPANY.name;
  waShareSheet('مشاركة سند القبض واتساب',p.who,c?c.phone:'',text);
 }
 function injectWaButton(onTap,label){
@@ -694,14 +708,4 @@ function auditReportHtml(){
   +'<div class="flt-grid">'
   +field('نوع التغيير',sel('auditFilter2',[['all','كل التغييرات'],['price','الأسعار'],['credit','سقوف الدين'],['perm','الصلاحيات'],['invoice','الفواتير']],state.auditFilter,"state.auditFilter=this.value;renderReports()"))
   +field('الفاعل',sel('auditActor',[['all','كل الفاعلين']].concat(actors),state.auditActor,"state.auditActor=this.value;renderReports()"))
-  +field('الشدة',sel('auditSev',[['all','كل الشدات'],['high','عالية — صلاحية وسقف'],['mid','متوسطة — سعر'],['low','منخفضة — فاتورة']],state.auditSev,"state.auditSev=this.value;renderReports()"))
-  +'</div>'
-  +ind3([statCard('shield',fmt(auditLog.length),'حدثًا مسجلًا'),
-    statCard('tag',fmt(auditLog.filter(function(a){return a.kind==='price';}).length),'تغيير سعر'),
-    statCard('users',fmt(auditLog.filter(function(a){return a.kind==='perm';}).length),'تغيير صلاحية')])
-  +barChart('أحداث التدقيق بحسب قسمها',Object.keys(kindName).map(function(k){
-      return [kindName[k],auditLog.filter(function(a){return a.kind===k;}).length];
-    }))
-  +'<div class="tbl"><div class="tbl-head" style="grid-template-columns:1.6fr .7fr .8fr"><span>الحدث</span><span>الفاعل</span><span>الوقت</span></div>'
-  +list.map(function(a){
-    return '<div class="tbl-row" style="grid-template-col
+  +field('الشدة',sel('auditSev',[['all','كل الشدات'],['high','عالية — صلاحية وسقف'],['m

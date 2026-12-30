@@ -133,6 +133,51 @@ def main():
     script = script.replace(
         "L.circle(mePos,{radius:45,",
         "L.circle(mePos,{radius:(typeof realGPS!=='undefined'&&realGPS&&realGPS.acc)?Math.max(15,realGPS.acc):45,")
+    # تسجيل نقطة GPS لتحديثها حيًا مع الحركة من طبقة الربط
+    script = script.replace(
+        "L.circle(mePos,{radius:(typeof realGPS!=='undefined'&&realGPS&&realGPS.acc)?Math.max(15,realGPS.acc):45,",
+        "window.__capLastCircle=L.circle(mePos,{radius:(typeof realGPS!=='undefined'&&realGPS&&realGPS.acc)?Math.max(15,realGPS.acc):45,")
+    script = script.replace(
+        "L.marker(mePos,{icon:gpsIcon,interactive:false,zIndexOffset:1000}).addTo(map);",
+        "window.__capGps=window.__capGps||{};window.__capGps[elId]={map:map,circle:window.__capLastCircle||null,marker:L.marker(mePos,{icon:gpsIcon,interactive:false,zIndexOffset:1000}).addTo(map)};")
+    # وحدات بيع متعددة بأسعار مكررة لكل وحدة: طرد/كرتونة/علبة/قطعة
+    script = script.replace(
+        "function visitTotal(c){\n  return visitItems.reduce(function(a,it){return a+it.qty*matById(it.mat)[tierForCustomer(c)];},0);\n}",
+        "function visitTotal(c){\n  return visitItems.reduce(function(a,it){return a+it.qty*unitPriceFor(matById(it.mat),it.unit,tierForCustomer(c));},0);\n}")
+    script = script.replace(
+        "return state.invItems.reduce(function(a,it){return a+it.qty*matById(it.mat)[tier];},0);",
+        "return state.invItems.reduce(function(a,it){return a+it.qty*unitPriceFor(matById(it.mat),it.unit,tier);},0);")
+    script = script.replace(
+        """return '<div class="card">'+field('المادة',sel('visitMat'+i,MATERIALS.filter(function(x){return x.active;}).map(function(x){return [x.id,x.name];}),it.mat,"visitItems["+i+"].mat=this.value;renderVisit()"))
+          +'<div class="flex-c"><span class="f1">الكمية ('+m.unit+') — سعر الوحدة '+moneyText(m[tierForCustomer(c)])+'</span>'""",
+        """return '<div class="card">'+field('المادة',sel('visitMat'+i,MATERIALS.filter(function(x){return x.active;}).map(function(x){return [x.id,x.name];}),it.mat,"visitItems["+i+"].mat=this.value;visitItems["+i+"].unit=null;renderVisit()"))
+          +field('وحدة البيع',sel('visitUnit'+i,unitOptions(m),it.unit||m.unit,"visitItems["+i+"].unit=this.value;renderVisit()"))
+          +'<div class="flex-c"><span class="f1">الكمية ('+(it.unit||m.unit)+') — سعر الوحدة '+moneyText(unitPriceFor(m,it.unit,tierForCustomer(c)))+' — تساوي '+fmt(it.qty*unitFactorFor(m,it.unit))+' '+m.subUnit+'</span>'""")
+    script = script.replace(
+        "+kv('قيمة البند',money(it.qty*m[tierForCustomer(c)]))+'</div>';",
+        "+kv('قيمة البند',money(it.qty*unitPriceFor(m,it.unit,tierForCustomer(c))))+'</div>';")
+    script = script.replace(
+        """return '<div class="card">'+field('المادة',sel('invMat'+i,MATERIALS.filter(function(x){return x.active;}).map(function(x){return [x.id,x.name];}),it.mat,"state.invItems["+i+"].mat=this.value;renderInvoice()"))
+        +'<div class="flex-c"><span class="f1">الكمية — سعر '+m.unit+' '+moneyText(m[tier])+'<br><span class="muted fs12">في السيارة: '+fmt(m.van)+' '+m.unit+'</span></span>'""",
+        """return '<div class="card">'+field('المادة',sel('invMat'+i,MATERIALS.filter(function(x){return x.active;}).map(function(x){return [x.id,x.name];}),it.mat,"state.invItems["+i+"].mat=this.value;state.invItems["+i+"].unit=null;renderInvoice()"))
+        +field('وحدة البيع',sel('invUnit'+i,unitOptions(m),it.unit||m.unit,"state.invItems["+i+"].unit=this.value;renderInvoice()"))
+        +'<div class="flex-c"><span class="f1">الكمية — سعر '+(it.unit||m.unit)+' '+moneyText(unitPriceFor(m,it.unit,tier))+' — تساوي '+fmt(it.qty*unitFactorFor(m,it.unit))+' '+m.subUnit+'<br><span class="muted fs12">في السيارة: '+fmt(m.van)+' '+m.unit+'</span></span>'""")
+    script = script.replace(
+        "+kv('قيمة البند',money(it.qty*m[tier]))+'</div>';",
+        "+kv('قيمة البند',money(it.qty*unitPriceFor(m,it.unit,tier)))+'</div>';")
+    # مساعدات الوحدات داخل سكربت الواجهة نفسه
+    script = script.replace(
+        "buildScreens();",
+        """function matUnits(m){return (m&&m.units&&m.units.length)?m.units:[{name:m?m.unit:'قطعة',factor:1,wholesale:m?m.wholesale:0,half:m?m.half:0,consumer:m?m.consumer:0}];}
+function unitOptions(m){return matUnits(m).map(function(u){return [u.name,u.name+' — تساوي '+u.factor+' '+(m?m.subUnit:'قطعة')];});}
+function unitOf(m,name){var us=matUnits(m);return us.filter(function(u){return u.name===name;})[0]||us.filter(function(u){return u.name===(m&&m.unit);})[0]||us[0];}
+function unitPriceFor(m,name,tier){var u=unitOf(m,name);return Number(u[tier]!=null?u[tier]:(m?m[tier]:0))||0;}
+function unitFactorFor(m,name){return Number(unitOf(m,name).factor)||1;}
+buildScreens();""",1)
+    # معامل التحويل يدخله المستخدم بنفسه: لا رقم مفترض في الخانة
+    script = script.replace(
+        """+field('معامل التحويل','<input class="input" id="matFactor" inputmode="numeric" value="'+(m?m.factor:12)+'">')""",
+        """+field('معامل التحويل — كم وحدة فرعية تساوي الرئيسية','<input class="input" id="matFactor" inputmode="decimal" value="'+(m?m.factor:'')+'" placeholder="أدخل الرقم بنفسك">')""")
     # لا أحياء مختارة مسبقًا في إنشاء خطة
     script = script.replace("plan-dist-switch'+(i<3?' on':'')", "plan-dist-switch'")
     script = script.replace("aria-checked=\"'+(i<3)+'\"", "aria-checked=\"false\"")

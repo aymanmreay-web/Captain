@@ -1,4 +1,21 @@
-ger'){toast('إلغاء الفواتير بيد المدير العام فقط');return;}
+id;})[0];
+  var price=line?line.price:m.consumer;
+  var value=qty*price;
+  inv.returnsValue=(inv.returnsValue||0)+value;
+  m.van+=qty;
+  returnsLog.unshift({id:Date.now(),customer:inv.who,mat:m.id,qty:qty,reason:document.getElementById('retInvReason').value,when:'اليوم',invoiceNo:no,value:value});
+  if(inv.customerId){
+    var c=custById(inv.customerId);ensureDetails(c);
+    var acc=c.repAccounts.filter(function(a){return a.rep===inv.rep;})[0];
+    if(acc)acc.balance=Math.max(0,acc.balance-value);
+  }
+  queueSync(1);
+  toast('سُجل مرتجع بقيمة '+moneyText(value)+' مرتبطًا بالفاتورة '+no);
+  if(state.screen==='invoices')renderInvoices();
+  invoiceDetailSheet(no);
+}
+function cancelInvoiceSheet(no){
+  if(state.viewRole!=='manager'){toast('إلغاء الفواتير بيد المدير العام فقط');return;}
   var inv=invByNo(no);
   openSheet('إلغاء الفاتورة '+no,esc(inv.who)+' — تبقى الفاتورة في السجل ملغاة ولا تُحذف',
     field('سبب الإلغاء','<input class="input" id="cancelReason" placeholder="مثال: أُدخلت على عميل خاطئ">')
@@ -96,7 +113,7 @@ function renderMaterialForm(){
     +field('التصنيف',sel('matCat',MATERIAL_CATS,m?m.cat:MATERIAL_CATS[0]))
     +field('الوحدة الرئيسية',sel('matUnit',UNITS,m?m.unit:'كرتونة'))
     +field('الوحدة الفرعية',sel('matSubUnit',UNITS,m?m.subUnit:'علبة'))
-    +field('معامل التحويل','<input class="input" id="matFactor" inputmode="numeric" value="'+(m?m.factor:12)+'">')
+    +field('معامل التحويل — كم وحدة فرعية تساوي الرئيسية','<input class="input" id="matFactor" inputmode="decimal" value="'+(m?m.factor:'')+'" placeholder="أدخل الرقم بنفسك">')
     +'</div><div class="sec-title">الأسعار لكل وحدة رئيسية</div><div class="card">'
     +field('سعر الشراء','<input class="input" id="matBuy" inputmode="numeric" value="'+(m?m.buy:'')+'">')
     +field('سعر الجملة','<input class="input" id="matWholesale" inputmode="numeric" value="'+(m?m.wholesale:'')+'">')
@@ -634,14 +651,3 @@ function agingBucketOf(c){
 }
 function setAgingBucket(id){state.agingBucket=id;renderReports();}
 function agingReportHtml(){
-  var debtors=agingDebtors();
-  var total=debtors.reduce(function(a,c){return a+(viewBalance(c)||0);},0);
-  var over60=debtors.filter(function(c){return c.debtDays>60;});
-  var oldest=debtors.reduce(function(a,c){return Math.max(a,c.debtDays||0);},0);
-  var h=scopeLine()
-    +ind3([statCard('wallet',fmt(total),balanceLabel()+' — إجمالي الدين '+state.currencyUnit),
-      statCard('alert',fmt(over60.reduce(function(a,c){return a+(viewBalance(c)||0);},0)),'دين فوق 60 يومًا '+state.currencyUnit),
-      statCard('users',fmt(debtors.length),'عميلًا عليه رصيد — أقدمه '+fmt(oldest)+' يومًا')])
-    +barChart('الدين بحسب الشريحة الزمنية',AGING_BUCKETS.map(function(b){
-        var amt=debtors.filter(function(c){return agingBucketOf(c).id===b.id;})
-          .reduce(function(a,c){return a+(viewB

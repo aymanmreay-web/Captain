@@ -1,4 +1,14 @@
-alance(c)||0);},0);
+  var debtors=agingDebtors();
+  var total=debtors.reduce(function(a,c){return a+(viewBalance(c)||0);},0);
+  var over60=debtors.filter(function(c){return c.debtDays>60;});
+  var oldest=debtors.reduce(function(a,c){return Math.max(a,c.debtDays||0);},0);
+  var h=scopeLine()
+    +ind3([statCard('wallet',fmt(total),balanceLabel()+' — إجمالي الدين '+state.currencyUnit),
+      statCard('alert',fmt(over60.reduce(function(a,c){return a+(viewBalance(c)||0);},0)),'دين فوق 60 يومًا '+state.currencyUnit),
+      statCard('users',fmt(debtors.length),'عميلًا عليه رصيد — أقدمه '+fmt(oldest)+' يومًا')])
+    +barChart('الدين بحسب الشريحة الزمنية',AGING_BUCKETS.map(function(b){
+        var amt=debtors.filter(function(c){return agingBucketOf(c).id===b.id;})
+          .reduce(function(a,c){return a+(viewBalance(c)||0);},0);
         return [b.name,amt];
       }))
     +'<div class="sec-title">الشرائح الزمنية</div><div class="tbl">'
@@ -481,15 +491,4 @@ function renderStock(){
             +'<span class="s">'+fmt(vanUnits(r))+' وحدة — قيمتها '+moneyText(vanValueOf(r))+'<br>حُمّل عليها اليوم '+fmt(todayQty)+' وحدة</span></span>'
             +(state.vanPick===r?badge('معروضة','amber'):ic('chev',20))+'</button>';
         }).join('')
-        +'<div class="sec-title">مواد سيارة '+esc(state.vanPick)+'</div>'
-        +vanDetailHtml(state.vanPick)+exportBar('report');
-    }
-  }else if(state.stockTab==='load'){
-    var loads=scopedLoads();
-    if(role!=='rep'){
-      var loadVan=state.loadVan&&vans.indexOf(state.loadVan)>-1?state.loadVan:vans[0];
-      var loadMat=matById(state.loadMat||'m1');
-      h+='<div class="card"><h3>تحميل من المستودع</h3>'
-        +field('سيارة المندوب',sel('loadVan',vans,loadVan,"state.loadVan=this.value;renderStock()"))
-        +field('المادة',sel('loadMat',MATERIALS.filter(function(m){return m.active;}).map(function(m){return [m.id,m.name];}),loadMat.id,"state.loadMat=this.value;renderStock()"))
-        +'<div class="muted note12 mb12">'+(role==='manager'?'في المستودع: '+fmt(loadMat.warehouse)+' '+loadMat.unit+' — 
+        +'<div class="sec-

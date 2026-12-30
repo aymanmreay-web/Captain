@@ -1,4 +1,7 @@
-ss="btn ghost" href="tel:+963'+phoneDigits(c.phone).slice(1)+'">'+ic('phone',18)+' اتصال</a>'
+c.lastDays))
+    +kv('أُنشئ بواسطة',personRoleLabel(c.createdBy)+' '+esc(c.createdBy))
+    +'</div>'
+    +'<div class="btn-row"><a class="btn ghost" href="tel:+963'+phoneDigits(c.phone).slice(1)+'">'+ic('phone',18)+' اتصال</a>'
     +'<a class="btn ghost" href="https://wa.me/963'+phoneDigits(c.phone).slice(1)+'" target="_blank" rel="noopener">'+waIcon(18)+' واتساب</a>'
     +'<a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&destination='+c.lat+','+c.lon+'" target="_blank" rel="noopener">'+ic('nav',18)+' اتجاهات</a></div>'
     +'<div class="sp8"></div><button class="btn amber" onclick="startVisit('+c.id+')">'+ic('qr',20)+' بدء زيارة — مسح الكود</button>'
@@ -345,12 +348,13 @@ function renderVisit(){
     h+='<div class="sec-title">مواد البيع — '+tierLabel(tierForCustomer(c))+'</div>'
       +visitItems.map(function(it,i){
         var m=matById(it.mat);
-        return '<div class="card">'+field('المادة',sel('visitMat'+i,MATERIALS.filter(function(x){return x.active;}).map(function(x){return [x.id,x.name];}),it.mat,"visitItems["+i+"].mat=this.value;renderVisit()"))
-          +'<div class="flex-c"><span class="f1">الكمية ('+m.unit+') — سعر الوحدة '+moneyText(m[tierForCustomer(c)])+'</span>'
+        return '<div class="card">'+field('المادة',sel('visitMat'+i,MATERIALS.filter(function(x){return x.active;}).map(function(x){return [x.id,x.name];}),it.mat,"visitItems["+i+"].mat=this.value;visitItems["+i+"].unit=null;renderVisit()"))
+          +field('وحدة البيع',sel('visitUnit'+i,unitOptions(m),it.unit||m.unit,"visitItems["+i+"].unit=this.value;renderVisit()"))
+          +'<div class="flex-c"><span class="f1">الكمية ('+(it.unit||m.unit)+') — سعر الوحدة '+moneyText(unitPriceFor(m,it.unit,tierForCustomer(c)))+' — تساوي '+fmt(it.qty*unitFactorFor(m,it.unit))+' '+m.subUnit+'</span>'
           +'<span class="qty-ctl"><button onclick="visitQty('+i+',-1)" aria-label="إنقاص">'+ic('minus',18)+'</button>'
           +'<input inputmode="numeric" value="'+it.qty+'" onchange="visitItems['+i+'].qty=Math.max(0,parseInt(this.value,10)||0);renderVisit()" aria-label="الكمية">'
           +'<button onclick="visitQty('+i+',1)" aria-label="زيادة">'+ic('plus',18)+'</button></span></div>'
-          +kv('قيمة البند',money(it.qty*m[tierForCustomer(c)]))+'</div>';
+          +kv('قيمة البند',money(it.qty*unitPriceFor(m,it.unit,tierForCustomer(c))))+'</div>';
       }).join('')
       +'<button class="btn ghost" onclick="visitItems.push({mat:\'m3\',qty:1});renderVisit()">'+ic('plus',18)+' إضافة مادة</button>'
       +'<div class="card mt12">'+field('طريقة الدفع',sel('visitPay',payAllowed(c).map(function(id){return [id,payById(id).name];}),payAllowed(c)[0]))
@@ -378,7 +382,7 @@ function reasonListHtml(list){
 }
 function visitQty(i,d){visitItems[i].qty=Math.max(0,visitItems[i].qty+d);renderVisit();}
 function visitTotal(c){
-  return visitItems.reduce(function(a,it){return a+it.qty*matById(it.mat)[tierForCustomer(c)];},0);
+  return visitItems.reduce(function(a,it){return a+it.qty*unitPriceFor(matById(it.mat),it.unit,tierForCustomer(c));},0);
 }
 function saveVisit(){
   var c=custById(state.visitCustomerId);ensureDetails(c);
@@ -604,11 +608,4 @@ function reportDocData(tab){
     return {title:'الزيارات',period:period,scope:scope,
       inds:[[d.visits,'زيارة منجزة في النطاق'],[fmt(list.filter(function(c){return c.status==='done';}).length),'عميلًا مزارًا اليوم'],[fmt(list.length),'عميلًا في النطاق']],
       cols:[{t:'العميل'},{t:'الحي'},{t:'الحالة'},{t:'آخر زيارة'}],
-      rows:list.map(function(c){return [c.name,districtLabel(c.district),
-        {done:'مزار اليوم',closed:'مغلق — غير موجود',waiting:'بانتظار الزيارة',order:'طلب جديد',unvisited:'لم يُزر بعد'}[c.status]||c.status,
-        gregDate(c.lastDays)];}),
-      totals:[['زيارات الفترة',d.visits+' زيارة',1]],long:list.length>12};
-  }
-  if(tab==='coverage'){
-    var covSecs=state.viewRole==='manager'?citySections(state.city)
-      :state.viewRole==='supervisor'?citySections(state.city).filter(funct
+      rows:list.map(function(c){return [c.name,districtLabel(c.di

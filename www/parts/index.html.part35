@@ -1,4 +1,19 @@
-ate();
+tById('pCoCity').value;
+  co.address=document.getElementById('pCoAddress').value.trim()||co.address;
+  co.manager=document.getElementById('pCoManager').value.trim()||co.manager;
+  co.phone=phoneValue('pCoPhone')||co.phone;
+  co.plan=document.getElementById('pCoPlan').value;
+  co.planLimit=planLimitOf(co.plan);
+  co.status=document.getElementById('pCoStatus').value;
+  co.renewal=document.getElementById('pCoRenewal').value||co.renewal;
+  closePlatformModal();renderPlatform();
+  if(state.screen==='admin')renderAdmin();
+  platformToast('حُفظت '+co.name+' — خطتها '+co.plan+' وحالتها '+co.status);
+}
+function platformRenewCompany(id){
+  var co=PLATFORM_COMPANIES.filter(function(x){return x.id===id;})[0];
+  var d=new Date(co.renewal+'T00:00:00');
+  if(isNaN(d.getTime())||d<new Date())d=new Date();
   d.setFullYear(d.getFullYear()+1);
   co.renewal=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   co.status='مفعلة';
@@ -533,18 +548,4 @@ function whatsappInvoice(no){
  var inv=invByNo(no);if(!inv)return;
  var c=inv.customerId?custById(inv.customerId):null;
  var lines=(inv.lineItems||[]).map(function(it){var m=matById(it.mat);return '- '+m.name+' × '+fmt(it.qty)+' '+m.unit+' = '+moneyText(it.qty*it.price);}).join('\n');
- var text='مرحبًا '+(c?c.owner:inv.who)+'،\nفاتورتكم رقم '+inv.no+' من '+COMPANY.name+' بتاريخ '+inv.date+':\n'+lines
-  +'\nالإجمالي: '+moneyText(inv.total)+'\nالمدفوع: '+moneyText(inv.paid||0)+'\nالمتبقي: '+moneyText(invRemaining(inv))
-  +'\nشكرًا لتعاملكم معنا.\n'+COMPANY.name;
- waShareSheet('مشاركة الفاتورة واتساب',inv.who,c?c.phone:'',text);
-}
-function whatsappReceipt(id){
- var recs=paymentsList(),idx=-1,p=null;
- recs.forEach(function(x,i){if(x.id===id){p=x;idx=i;}});
- if(!p)return;
- var inv=invByNo(p.invNo);
- var c=inv&&inv.customerId?custById(inv.customerId):null;
- var text='مرحبًا '+(c?c.owner:p.who)+'،\nسند قبض رقم '+receiptNo(idx)+' من '+COMPANY.name+':\nاستلمنا منكم '+moneyText(p.amount)
-  +' ('+payById(p.method).name+') بتاريخ '+p.when+' مقابل الفاتورة '+p.invNo+'.\n'
-  +(inv?'المتبقي على الفاتورة: '+moneyText(invRemaining(inv))+'\n':'')
-  +'
+ var text='مرحبًا '+(c?c.owner:inv.who)+'،\nفاتورتكم رقم '+inv.no+' من 

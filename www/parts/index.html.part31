@@ -1,4 +1,11 @@
-ion(sec){return reps.some(function(r){return teamRepNames().indexOf(r.name)>-1&&r.section===sec.id;});})
+strict),
+        {done:'مزار اليوم',closed:'مغلق — غير موجود',waiting:'بانتظار الزيارة',order:'طلب جديد',unvisited:'لم يُزر بعد'}[c.status]||c.status,
+        gregDate(c.lastDays)];}),
+      totals:[['زيارات الفترة',d.visits+' زيارة',1]],long:list.length>12};
+  }
+  if(tab==='coverage'){
+    var covSecs=state.viewRole==='manager'?citySections(state.city)
+      :state.viewRole==='supervisor'?citySections(state.city).filter(function(sec){return reps.some(function(r){return teamRepNames().indexOf(r.name)>-1&&r.section===sec.id;});})
       :[secById('east')];
     var rows=[];
     covSecs.forEach(function(sec){allDistricts(sec).forEach(function(dist){
@@ -388,7 +395,7 @@ function invCustomer(){return state.invType==='customer'?custById(state.invCusto
 function invTotal(){
   var c=invCustomer();
   var tier=c?tierForCustomer(c):'consumer';
-  return state.invItems.reduce(function(a,it){return a+it.qty*matById(it.mat)[tier];},0);
+  return state.invItems.reduce(function(a,it){return a+it.qty*unitPriceFor(matById(it.mat),it.unit,tier);},0);
 }
 function renderInvoice(){
   if(!state.invItems)state.invItems=MATERIALS.filter(function(x){return x.active;}).slice(0,1).map(function(x){return {mat:x.id,qty:1};});
@@ -408,12 +415,13 @@ function renderInvoice(){
   h+='<div class="sec-title">بنود الفاتورة</div>'
     +state.invItems.map(function(it,i){
       var m=matById(it.mat);
-      return '<div class="card">'+field('المادة',sel('invMat'+i,MATERIALS.filter(function(x){return x.active;}).map(function(x){return [x.id,x.name];}),it.mat,"state.invItems["+i+"].mat=this.value;renderInvoice()"))
-        +'<div class="flex-c"><span class="f1">الكمية — سعر '+m.unit+' '+moneyText(m[tier])+'<br><span class="muted fs12">في السيارة: '+fmt(m.van)+' '+m.unit+'</span></span>'
+      return '<div class="card">'+field('المادة',sel('invMat'+i,MATERIALS.filter(function(x){return x.active;}).map(function(x){return [x.id,x.name];}),it.mat,"state.invItems["+i+"].mat=this.value;state.invItems["+i+"].unit=null;renderInvoice()"))
+        +field('وحدة البيع',sel('invUnit'+i,unitOptions(m),it.unit||m.unit,"state.invItems["+i+"].unit=this.value;renderInvoice()"))
+        +'<div class="flex-c"><span class="f1">الكمية — سعر '+(it.unit||m.unit)+' '+moneyText(unitPriceFor(m,it.unit,tier))+' — تساوي '+fmt(it.qty*unitFactorFor(m,it.unit))+' '+m.subUnit+'<br><span class="muted fs12">في السيارة: '+fmt(m.van)+' '+m.unit+'</span></span>'
         +'<span class="qty-ctl"><button onclick="invQty('+i+',-1)" aria-label="إنقاص">'+ic('minus',18)+'</button>'
         +'<input inputmode="numeric" value="'+it.qty+'" onchange="state.invItems['+i+'].qty=Math.max(0,parseInt(this.value,10)||0);renderInvoice()" aria-label="الكمية">'
         +'<button onclick="invQty('+i+',1)" aria-label="زيادة">'+ic('plus',18)+'</button></span></div>'
-        +kv('قيمة البند',money(it.qty*m[tier]))+'</div>';
+        +kv('قيمة البند',money(it.qty*unitPriceFor(m,it.unit,tier)))+'</div>';
     }).join('')
     +'<button class="btn ghost" onclick="state.invItems.push({mat:\'m3\',qty:1});renderInvoice()">'+ic('plus',18)+' إضافة بند</button>'
     +'<div class="card mt12">'
@@ -620,21 +628,4 @@ function saveReturnFromInvoice(no){
   var m=matById(document.getElementById('retInvMat').value);
   var qty=parseInt(document.getElementById('retInvQty').value,10)||0;
   if(qty<=0){toast('أدخل كمية أكبر من صفر');return;}
-  var line=(inv.lineItems||[]).filter(function(it){return it.mat===m.id;})[0];
-  var price=line?line.price:m.consumer;
-  var value=qty*price;
-  inv.returnsValue=(inv.returnsValue||0)+value;
-  m.van+=qty;
-  returnsLog.unshift({id:Date.now(),customer:inv.who,mat:m.id,qty:qty,reason:document.getElementById('retInvReason').value,when:'اليوم',invoiceNo:no,value:value});
-  if(inv.customerId){
-    var c=custById(inv.customerId);ensureDetails(c);
-    var acc=c.repAccounts.filter(function(a){return a.rep===inv.rep;})[0];
-    if(acc)acc.balance=Math.max(0,acc.balance-value);
-  }
-  queueSync(1);
-  toast('سُجل مرتجع بقيمة '+moneyText(value)+' مرتبطًا بالفاتورة '+no);
-  if(state.screen==='invoices')renderInvoices();
-  invoiceDetailSheet(no);
-}
-function cancelInvoiceSheet(no){
-  if(state.viewRole!=='mana
+  var line=(inv.lineItems||[]).filter(function(it){return it.mat===m.

@@ -1,4 +1,15 @@
-':'')+'في سيارة '+esc(loadVan)+': '+fmt(vanQty(loadVan,loadMat.id))+' '+loadMat.unit+'</div>'
+title">مواد سيارة '+esc(state.vanPick)+'</div>'
+        +vanDetailHtml(state.vanPick)+exportBar('report');
+    }
+  }else if(state.stockTab==='load'){
+    var loads=scopedLoads();
+    if(role!=='rep'){
+      var loadVan=state.loadVan&&vans.indexOf(state.loadVan)>-1?state.loadVan:vans[0];
+      var loadMat=matById(state.loadMat||'m1');
+      h+='<div class="card"><h3>تحميل من المستودع</h3>'
+        +field('سيارة المندوب',sel('loadVan',vans,loadVan,"state.loadVan=this.value;renderStock()"))
+        +field('المادة',sel('loadMat',MATERIALS.filter(function(m){return m.active;}).map(function(m){return [m.id,m.name];}),loadMat.id,"state.loadMat=this.value;renderStock()"))
+        +'<div class="muted note12 mb12">'+(role==='manager'?'في المستودع: '+fmt(loadMat.warehouse)+' '+loadMat.unit+' — ':'')+'في سيارة '+esc(loadVan)+': '+fmt(vanQty(loadVan,loadMat.id))+' '+loadMat.unit+'</div>'
         +field('الكمية','<input class="input" id="loadQty" inputmode="numeric" value="5">')
         +'<button class="btn primary" onclick="saveLoad()">تحميل إلى السيارة</button></div>';
     }else{
@@ -584,19 +595,4 @@ function savePlatformCompany(id){
   if(!checkPhone('pCoPhone','هاتف الشركة',true))return;
   co.name=document.getElementById('pCoName').value.trim()||co.name;
   co.sector=document.getElementById('pCoSector').value.trim()||co.sector;
-  co.city=document.getElementById('pCoCity').value;
-  co.address=document.getElementById('pCoAddress').value.trim()||co.address;
-  co.manager=document.getElementById('pCoManager').value.trim()||co.manager;
-  co.phone=phoneValue('pCoPhone')||co.phone;
-  co.plan=document.getElementById('pCoPlan').value;
-  co.planLimit=planLimitOf(co.plan);
-  co.status=document.getElementById('pCoStatus').value;
-  co.renewal=document.getElementById('pCoRenewal').value||co.renewal;
-  closePlatformModal();renderPlatform();
-  if(state.screen==='admin')renderAdmin();
-  platformToast('حُفظت '+co.name+' — خطتها '+co.plan+' وحالتها '+co.status);
-}
-function platformRenewCompany(id){
-  var co=PLATFORM_COMPANIES.filter(function(x){return x.id===id;})[0];
-  var d=new Date(co.renewal+'T00:00:00');
-  if(isNaN(d.getTime())||d<new Date())d=new D
+  co.city=document.getElemen

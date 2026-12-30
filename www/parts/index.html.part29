@@ -108,9 +108,9 @@ yncLayersBtn(){
         L.polyline(track,{color:capDark?'#7FC4DE':'#0B3B4D',weight:capDark?4:3.5,opacity:0.95,lineCap:'round',lineJoin:'round',interactive:false}).addTo(map);
       }
     }
-    L.circle(mePos,{radius:(typeof realGPS!=='undefined'&&realGPS&&realGPS.acc)?Math.max(15,realGPS.acc):45,color:capDark?'#F5A623':'#0B3B4D',weight:capDark?1.5:1,opacity:capDark?0.85:0.4,fillColor:capDark?'#F5A623':'#0B3B4D',fillOpacity:0.08,interactive:false}).addTo(map);
+    window.__capLastCircle=L.circle(mePos,{radius:(typeof realGPS!=='undefined'&&realGPS&&realGPS.acc)?Math.max(15,realGPS.acc):45,color:capDark?'#F5A623':'#0B3B4D',weight:capDark?1.5:1,opacity:capDark?0.85:0.4,fillColor:capDark?'#F5A623':'#0B3B4D',fillOpacity:0.08,interactive:false}).addTo(map);
     var gpsAcc=(typeof realGPS!=='undefined'&&realGPS)?Math.round(realGPS.acc):null;var gpsIcon=L.divIcon({className:'',html:'<div class="gps-wrap"><span class="gps-pulse"></span><span class="gps-dot"></span><span class="gps-chip">'+(gpsAcc!=null?'دقة GPS: <span class="ltr">'+gpsAcc+'</span> م':'جارٍ تحديد الموقع…')+'</span></div>',iconSize:[0,0],iconAnchor:[0,0]});
-    L.marker(mePos,{icon:gpsIcon,interactive:false,zIndexOffset:1000}).addTo(map);
+    window.__capGps=window.__capGps||{};window.__capGps[elId]={map:map,circle:window.__capLastCircle||null,marker:L.marker(mePos,{icon:gpsIcon,interactive:false,zIndexOffset:1000}).addTo(map)};
   }
   /* ضبط واحد فقط عند الفتح: الحي يملأ الإطار، ولا مؤقتات تعيد ضبط زوم المستخدم وتعلق الصفحة */
   var userMoved=false,fitting=false;
@@ -683,7 +683,4 @@ function renderProfile(){
     +kv('رقم الجوال','<span class="ltr">'+fmtPhone(c.phone)+'</span>')
     +kv('الإحداثيات','<span class="ltr">'+c.lat.toFixed(5)+', '+c.lon.toFixed(5)+'</span>')
     +kv('يوم الزيارة المفضل',c.visitDay)
-    +kv('آخر زيارة',gregDate(c.lastDays))
-    +kv('أُنشئ بواسطة',personRoleLabel(c.createdBy)+' '+esc(c.createdBy))
-    +'</div>'
-    +'<div class="btn-row"><a cla
+    +kv('آخر زيارة',gregDate(
