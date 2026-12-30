@@ -1,0 +1,1 @@
+{"name":"captain","version":"0.1.0","private":true,"description":"Captain كابتن — توزيع البضائع وتغطية أحياء المدن","scripts":{"build:www":"python3 tools/build_www.py","cap:sync":"npx cap sync android"},"dependencies":{"@capacitor/android":"^6.2.0","@capacitor/core":"^6.2.0"},"devDependencies":{"@capacitor/cli":"^6.2.0"}}
