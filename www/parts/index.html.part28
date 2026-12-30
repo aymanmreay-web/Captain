@@ -1,0 +1,660 @@
+مار']):[ME];
+  return expensesLog.filter(function(e){return names.indexOf(e.by)>-1;});
+}
+function renderMore(){
+  var n=roleNumbers(),role=state.viewRole;
+  var sections=[
+    ['route','قسم التوزيع الميداني',role==='rep'?'خريطتي وخطتي وجولتي وعملائي ومشرفي':'خرائط وخطط وجولات وتغطية وعملاء ومتابعة مندوبين',"go('dist')"],
+    ['box','قسم المستودع والأرصدة',role==='manager'?'رصيد المستودع وكل السيارات والتحميل والجرد والطلبيات':role==='supervisor'?'سيارات فريقي والتحميل والجرد والطلبيات':'رصيد سيارتي وطلبياتي وكم حمّلت على السيارة',"go('wh')"],
+    ['wallet','قسم المحاسبة',role==='manager'?'فواتير ومصاريف ودفعات وإيصالات ومرتجعات وشيكات الشركة':role==='supervisor'?'فواتير فريقي وقبضها ومصاريفها وإيصالاتها':'فواتيري وقبضي ومصاريفي وإيصالاتي ومرتجعاتي',"go('fin')"],
+    ['chart','قسم التقارير العامة',(role==='manager'?'تقارير الشركة':role==='supervisor'?'تقارير فريقي':'تقاريري')+' — متفرعة بحسب الأقسام وتصدير PDF',"openReports('general')"],
+    role!=='rep'?['shield','قسم الإدارة',role==='manager'?'إدارة الفريق وإدارة الموظفين والحسابات والصلاحيات وإدارة الشركة':'إدارة فريقي وإدارة حسابات موظفيه',"go('mgmt')"]:null,
+    ['gear','الإعدادات العامة','المظهر والمزامنة والاتصال وطبقة الخريطة وحول التطبيق',"go('settings')"],
+    ['user','إعدادات الحساب','حسابي وصلاحياتي وكلمة المرور والبصمة وتسجيل الخروج',"go('myaccount')"]
+  ].filter(Boolean);
+  document.getElementById('moreBody').innerHTML=
+    '<div class="hero"><div class="lbl">ملخص اليوم — '+scopeLabel()+' — '+todayName()+'</div>'
+    +'<div class="hero-metrics">'
+    +'<div class="hm"><span class="hm-v"><span class="ltr">'+fmt(n.sales)+'</span> <span class="unit">'+state.currencyUnit+'</span></span><span class="hm-k">'+scopeSalesLabel()+' اليوم</span></div>'
+    +'<div class="hm"><span class="hm-v"><span class="ltr">'+n.visits+'</span></span><span class="hm-k">زيارات اليوم</span></div>'
+    +'<div class="hm"><span class="hm-v"><span class="ltr">'+fmt(debtsTotal())+'</span> <span class="unit">'+state.currencyUnit+'</span></span><span class="hm-k">ديون العملاء</span></div>'
+    +'</div></div>'
+    +sections.map(function(sec){
+      return '<button class="rowitem" onclick="'+sec[3]+'"><span class="tile-icon amber">'+ic(sec[0],24)+'</span>'
+        +'<span class="grow"><span class="t">'+sec[1]+'</span><span class="s">'+sec[2]+'</span></span>'
+        +ic('chev',20)+'</button>';
+    }).join('')
+    +signHtml(false);
+}
+/* ===== قسم التوزيع الميداني ===== */
+function renderDist(){
+  var role=state.viewRole;
+  var pendingCodes=visibleCustomers(customers).filter(function(c){return c.code==='pending';}).length;
+  document.getElementById('distBody').innerHTML=
+    deptGroup('map','الميدان والخرائط',[
+      deptItem('map','الخريطة','شوارع وقمر صناعي وحدود الحي وعملاؤه وتغطيته',"goRoot('map')"),
+      deptItem('pin','الأحياء والمناطق','أقسام المدينة وأحياؤها وحمص القديمة',"go('districts')"),
+      deptItem('plan','خطط التوزيع',role==='rep'?'خطتي الأسبوعية وتنفيذها المؤرخ':'قالب أسبوعي وتنفيذ مؤرخ واستثناءات عطل',"go('plans')"),
+      deptItem('route',role==='rep'?'جولتي والتتبع':'الجولات والتتبع','تتبع لحظي وتغطية شوارع وتلوين تلقائي ويدوي',"go('tour')")
+    ])
+    +deptGroup('users','العملاء',[
+      deptItem('users','العملاء',fmt(visibleCustomers(customers).length)+' عميلًا في نطاقي — ملفات وأرصدة وزيارات',"goRoot('customers')"),
+      can('addCustomer')?deptItem('userPlus','إضافة عميل جديد','بموقعي الحالي أو يدويًا مع منع التكرار',"go('add')"):null,
+      deptItem('tag','تصنيفات العملاء','مرتبة كما تعتمدها شركتك وبألوانها',"go('categories')"),
+      deptItem('qr','أكواد إثبات الزيارة',fmt(pendingCodes)+' عميلًا لم يصلهم كودهم بعد — وزيارات بلا إثبات',"openReports('dist','codes')")
+    ])
+    +deptGroup('chart','المتابعة والتقارير',[
+      deptItem('users',role==='manager'?'متابعة المندوبين':role==='supervisor'?'متابعة فريقي':'مشرفي وحالة جولتي',role==='rep'?'مشرفي المباشر وحالة جولتي اليوم':'حالة الجولات والمواقع والزيارات والمبيعات اليوم',"openReps('follow')"),
+      deptItem('wallet','إغلاق يوم المندوب','مبيعات وقبض ومصاريف وعهدة وزيارات وتغطية ومخزون سيارة بفروق معلنة',"openReports('dist','dayclose')"),
+      deptItem('users','العملاء الخاملون','من لم يطلب منذ مدة بحيهم وآخر زيارة وآخر طلب وسببه',"openReports('dist','dormant')"),
+      deptItem('chart','تقارير التوزيع','زيارات وتغطية أحياء وأكواد إثبات وإغلاق يوم وخاملون — فرع التوزيع من التقارير العامة',"openReports('dist','visits')")
+    ])
+    +signHtml(false);
+}
+/* ===== قسم المستودع والأرصدة ===== */
+function renderWh(){
+  var role=state.viewRole;
+  var vans=vanRepNames();
+  var vansValue=vans.reduce(function(a,r){return a+vanValueOf(r);},0);
+  var pending=scopedOrders().filter(function(o){return o.status==='بانتظار التحميل';}).length;
+  var h='<div class="stats">';
+  if(role==='manager')h+=statCard('box',fmt(MATERIALS.reduce(function(a,m){return a+m.warehouse;},0)),'وحدة في المستودع');
+  h+=statCard('truck',fmt(vansValue),(role==='rep'?'قيمة مخزون سيارتي':role==='supervisor'?'قيمة مخزون سيارات فريقي':'قيمة مخزون كل السيارات')+' '+state.currencyUnit)
+    +statCard('plan',fmt(pending),'طلبية بانتظار التحميل',"openStock('orders')")
+    +'</div>';
+  h+=deptGroup('box','الأرصدة',[
+    deptItem('box','المواد والأسعار','وحدات وتحويل وأسعار بيع'+(role==='rep'?' — بلا سعر شراء':' وسعر شراء'),"go('materials')"),
+    role==='manager'?deptItem('building','رصيد المستودع','كمية كل مادة وقيمتها والمنخفض منها',"openStock('warehouse')"):null,
+    deptItem('truck',role==='manager'?'مخزون السيارات':role==='supervisor'?'مخزون سيارات فريقي':'رصيد سيارتي',role==='rep'?'كمية كل مادة في سيارتي وقيمتها':'رصيد كل سيارة بالمواد والقيمة',"openStock('van')")
+  ])
+  +deptGroup('sync','حركة المخزون',[
+    deptItem('truck',role==='rep'?'كم حمّلت على سيارتي':'تحميل السيارات',role==='rep'?'كل ما حُمّل على سيارتي اليوم وقبلًا':'تحميل من المستودع إلى سيارة مندوب',"openStock('load')"),
+    deptItem('check',role==='rep'?'جرد سيارتي':'جرد السيارات','مطابقة الفعلي بالمسجل وتسجيل الفروقات',"openStock('count')"),
+    deptItem('plan',role==='rep'?'طلبياتي':'الطلبيات',role==='rep'?'أطلب تحميلًا وأتابع حالة طلبياتي':fmt(pending)+' طلبية بانتظار التحميل — اعتماد أو رفض',"openStock('orders')")
+  ])
+  +deptGroup('chart','التقارير',[
+    deptItem('chart','تقارير المستودع والأرصدة','أرصدة وتحميل وطلبيات — فرع المستودع من التقارير العامة',"openReports('wh','stock')")
+  ])
+  +signHtml(false);
+  document.getElementById('whBody').innerHTML=h;
+}
+/* ===== قسم المحاسبة ===== */
+function paymentsList(){
+  var out=[];
+  visibleInvoices().forEach(function(inv){
+    (inv.payments||[]).forEach(function(pay,i){
+      out.push({id:inv.no+'-'+i,invNo:inv.no,who:inv.who,amount:pay.amount,method:pay.method,when:pay.when,by:pay.by});
+    });
+  });
+  return out;
+}
+function receiptNo(idx){return 'R-'+(5001+idx);}
+function renderFin(){
+  var role=state.viewRole,tab=state.finTab;
+  var h=tabsHtml([['home','بنود القسم'],['expenses','المصاريف'],['payments','الدفعات'],['receipts','الإيصالات'],['returns','المرتجعات'],['cheques','الشيكات']],tab,'setFinTab');
+  if(tab==='home'){
+    var invs=visibleInvoices().filter(function(inv){return inv.status!=='cancelled';});
+    var sales=invs.reduce(function(a,inv){return a+inv.total;},0);
+    var collected=invs.reduce(function(a,inv){return a+(inv.paid||0);},0);
+    var expTotal=visibleExpenses().reduce(function(a,e){return a+e.amount;},0);
+    var dueCheques=visibleCheques().filter(function(c){return c.status==='مستحق';}).length;
+    h+='<div class="stats">'
+      +statCard('money',fmt(sales),(role==='rep'?'مبيعات فواتيري المسجلة':role==='supervisor'?'مبيعات فواتير فريقي المسجلة':'مبيعات فواتير الشركة المسجلة')+' '+state.currencyUnit)
+      +statCard('wallet',fmt(collected),'محصّل '+state.currencyUnit)
+      +statCard('receipt',fmt(expTotal),'مصاريف '+state.currencyUnit,"setFinTab('expenses')")
+      +statCard('alert',fmt(dueCheques),'شيك مستحق',"setFinTab('cheques')")
+      +'</div>'
+      +deptGroup('receipt','الفواتير والقبض',[
+        deptItem('receipt','المبيعات والفواتير','بحث وفلاتر وتفاصيل وإلغاء للمدير فقط بلا حذف',"go('invoices')"),
+        deptItem('plus','فاتورة جديدة','عميل أو نقدي أو حساب عام',"openInvoice()"),
+        deptItem('wallet','قبض دفعة','من فاتورة عليها متبقٍ — نقدًا أو تحويلًا أو شيكًا',"collectPickerSheet()"),
+        deptItem('money','الدفعات المقبوضة','حركة القبض بمجاميعها بحسب طريقة الدفع',"setFinTab('payments')"),
+        deptItem('plan','الإيصالات','سندات قبض مرقمة قابلة للتصدير والطباعة',"setFinTab('receipts')")
+      ])
+      +deptGroup('wallet','المصاريف والالتزامات',[
+        deptItem('receipt','المصاريف','وقود وصيانة واتصالات ورسوم — تسجيل ومتابعة',"setFinTab('expenses')"),
+        deptItem('sync','المرتجعات','مرتجع مرتبط بفاتورته ويخصم من رصيد العميل',"setFinTab('returns')"),
+        deptItem('calendar','الشيكات','مستلمة ومستحقة ومحصلة ومرتجعة بحالاتها',"setFinTab('cheques')"),
+        deptItem('users','أرصدة العملاء وسقوف الدين',balanceLabel()+' بحسب دوري والمتجاوزون سقوفهم',"openReports('fin','balances')")
+      ])
+      +deptGroup('chart','التقارير والتصدير',[
+        deptItem('clock','أعمار الديون','أرصدة العملاء بشرائح حالي و1–30 و31–60 و61–90 وفوق 90 يومًا',"openReports('fin','aging')"),
+        deptItem('wallet','إغلاق يوم المندوب','عهدة نقدية وفروق معلنة واعتماد مشرف — فرع المحاسبة',"openReports('fin','dayclose')"),
+        deptItem('chart','تقارير المحاسبة','مبيعات وأرصدة وأعمار ديون وإغلاق يوم ومصاريف — فرع المحاسبة من التقارير العامة',"openReports('fin','sales')")
+      ])
+      +exportBar('sales');
+  }else if(tab==='expenses'){
+    h+=finExpensesHtml();
+  }else if(tab==='payments'){
+    var pays=paymentsList();
+    h+='<div class="stats">'+PAY_METHODS.slice(0,4).map(function(m){
+      var sub=pays.filter(function(p){return p.method===m.id;});
+      return statCard('wallet',fmt(sub.reduce(function(a,p){return a+p.amount;},0)),m.name+' — '+fmt(sub.length)+' دفعة');
+    }).join('')+'</div>'
+    +'<button class="btn amber" onclick="collectPickerSheet()">'+ic('wallet',18)+' قبض دفعة جديدة</button><div class="sp12"></div>'
+    +(pays.length?pays.map(function(p){
+      return '<button class="rowitem" onclick="invoiceDetailSheet('+p.invNo+')"><span class="tile-icon">'+ic('money',22)+'</span>'
+        +'<span class="grow"><span class="t sm">'+esc(p.who)+' — '+money(p.amount)+'</span>'
+        +'<span class="s">'+payById(p.method).name+' — '+p.when+' — قبضها '+esc(p.by)+' — فاتورة <span class="ltr">'+p.invNo+'</span></span></span>'
+        +ic('chev',20)+'</button>';
+    }).join(''):emptyState('wallet','لا دفعات مقبوضة بعد.'))
+    +exportBar('sales');
+  }else if(tab==='receipts'){
+    var recs=paymentsList();
+    h+=(recs.length?recs.map(function(p,i){
+      return '<button class="rowitem" onclick="receiptSheet(\''+p.id+'\')"><span class="tile-icon amber">'+ic('receipt',22)+'</span>'
+        +'<span class="grow"><span class="t sm">سند قبض <span class="ltr">'+receiptNo(i)+'</span> — '+esc(p.who)+'</span>'
+        +'<span class="s">'+moneyText(p.amount)+' — '+payById(p.method).name+' — '+p.when+' — فاتورة <span class="ltr">'+p.invNo+'</span></span></span>'
+        +ic('chev',20)+'</button>';
+    }).join(''):emptyState('receipt','لا إيصالات بعد — يصدر سند قبض مع كل دفعة.'))
+    +exportBar('receipts');
+  }else if(tab==='returns'){
+    h+=finReturnsHtml();
+  }else if(tab==='cheques'){
+    h+=finChequesHtml();
+  }
+  h+=signHtml(false);
+  document.getElementById('finBody').innerHTML=h;
+}
+function finExpensesHtml(){
+  var list=visibleExpenses();
+  var total=list.reduce(function(a,e){return a+e.amount;},0);
+  var me=identity().name;
+  return '<div class="stats">'
+    +statCard('receipt',fmt(total),'إجمالي المصاريف '+state.currencyUnit)
+    +statCard('plan',fmt(list.length),'مصروف مسجل')+'</div>'
+    +'<div class="card"><h3>تسجيل مصروف</h3>'
+    +field('بيان المصروف','<input class="input" id="expTitle" placeholder="مثال: وقود سيارة التوزيع">')
+    +field('التصنيف',sel('expCat',EXPENSE_CATS,'وقود'))
+    +field('المبلغ','<input class="input" id="expAmount" inputmode="numeric" placeholder="مثال: 150">')
+    +field('طريقة الدفع',sel('expMethod',[['cash','نقدًا'],['transfer','تحويل'],['cheque','شيك']],'cash'))
+    +'<button class="btn primary" onclick="saveExpense()">حفظ المصروف</button></div>'
+    +'<div class="sec-title">المصاريف المسجلة</div>'
+    +(list.length?list.map(function(e){
+      var canDel=state.viewRole==='manager'||e.by===me;
+      return '<div class="rowitem"><span class="tile-icon">'+ic('receipt',22)+'</span>'
+        +'<span class="grow"><span class="t sm">'+esc(e.title)+' — '+money(e.amount)+'</span>'
+        +'<span class="s">'+esc(e.cat)+' — '+payById(e.method).name+' — '+e.when+' — سجله '+esc(e.by)+'</span></span>'
+        +(canDel?'<button class="btn danger sm" onclick="deleteExpenseSheet('+e.id+')">حذف</button>':'')
+        +'</div>';
+    }).join(''):emptyState('receipt','لا مصاريف مسجلة في نطاقك بعد.'))
+    +exportBar('expenses');
+}
+function saveExpense(){
+  var title=document.getElementById('expTitle').value.trim();
+  var amount=parseInt(document.getElementById('expAmount').value,10)||0;
+  if(!title){toast('اكتب بيان المصروف');return;}
+  if(amount<=0){toast('أدخل مبلغًا أكبر من صفر');return;}
+  expensesLog.unshift({id:Date.now(),title:title,cat:document.getElementById('expCat').value,amount:amount,method:document.getElementById('expMethod').value,when:'اليوم',by:identity().name});
+  queueSync(1);renderFin();toast('سُجل المصروف: '+title+' — '+moneyText(amount));
+}
+function deleteExpenseSheet(id){
+  var e=expensesLog.filter(function(x){return x.id===id;})[0];
+  if(!e)return;
+  confirmSheet('حذف مصروف','حذف «'+esc(e.title)+'» بقيمة '+moneyText(e.amount)+'؟','حذف المصروف','deleteExpense('+id+')',true);
+}
+function deleteExpense(id){
+  expensesLog=expensesLog.filter(function(x){return x.id!==id;});
+  closeSheet();queueSync(1);
+  if(state.screen==='fin')renderFin();
+  if(state.screen==='reports')renderReports();
+  toast('حُذف المصروف');
+}
+function receiptSheet(id){
+  var recs=paymentsList(),idx=-1,p=null;
+  recs.forEach(function(x,i){if(x.id===id){p=x;idx=i;}});
+  if(!p)return;
+  openSheet('سند قبض '+receiptNo(idx),esc(p.who),
+    '<div class="card">'+kv('رقم السند','<span class="ltr">'+receiptNo(idx)+'</span>')
+    +kv('استلمنا من',esc(p.who))+kv('المبلغ',money(p.amount))
+    +kv('طريقة القبض',payById(p.method).name)+kv('التاريخ',p.when)
+    +kv('قبضها',esc(p.by))+kv('مقابل فاتورة','<span class="ltr">'+p.invNo+'</span>')+'</div>'
+    +exportBar('receipt:'+id));
+}
+function finReturnsHtml(){
+  return '<div class="card"><h3>مرتجع من عميل</h3>'
+    +field('العميل',sel('retCustomer',visibleCustomers(customers).map(function(c){return [c.id,c.name];}),state.customerId))
+    +field('المادة',sel('retMat',MATERIALS.filter(function(m){return m.active;}).map(function(m){return [m.id,m.name+' — '+m.unit];}),'m1'))
+    +field('الكمية','<input class="input" id="retQty" inputmode="numeric" value="1">')
+    +field('الفاتورة المرتبطة',sel('retInvoice',[['','بدون فاتورة']].concat(visibleInvoices().filter(function(inv){return inv.status!=='cancelled';}).map(function(inv){return [inv.no,'فاتورة '+inv.no+' — '+inv.who];})),''))
+    +field('سبب الإرجاع',sel('retReason',['تلف في العبوة','انتهاء صلاحية قريب','طلب خاطئ','جودة غير مطابقة'],'تلف في العبوة'))
+    +'<button class="btn primary" onclick="saveReturn()">تسجيل المرتجع</button></div>'
+    +'<div class="sec-title">آخر المرتجعات</div>'
+    +visibleReturns().map(function(r){
+      var m=matById(r.mat);
+      return '<div class="rowitem"><span class="tile-icon">'+ic('sync',22)+'</span><span class="grow"><span class="t sm">'+esc(r.customer)+' — '+esc(m.name)+' '+fmt(r.qty)+' '+m.unit+'</span><span class="s">'+esc(r.reason)+' — '+r.when+(r.invoiceNo?' — فاتورة <span class="ltr">'+r.invoiceNo+'</span>':'')+(r.value?' — القيمة '+moneyText(r.value):'')+'</span></span></div>';
+    }).join('')
+    +exportBar('sales');
+}
+function finChequesHtml(){
+  return '<div class="stats">'+statCard('receipt',fmt(visibleCheques().filter(function(c){return c.status==='مستلم';}).length),'شيك مستلم')
+    +statCard('alert',fmt(visibleCheques().filter(function(c){return c.status==='مستحق';}).length),'شيك مستحق')+'</div>'
+    +visibleCheques().map(function(ch){
+      var stBadge=ch.status==='مستحق'?badge('مستحق','red'):ch.status==='محصّل'?badge('محصّل','green'):ch.status==='مرتجع'?badge('مرتجع','red'):badge('مستلم','amber');
+      return '<div class="rowitem cheque-row"><span class="tile-icon'+(ch.status==='مستحق'||ch.status==='مرتجع'?' amber':'')+'">'+ic('receipt',22)+'</span>'
+        +'<span class="grow"><span class="t sm">'+esc(ch.customer)+' — '+money(ch.amount)+'</span>'
+        +'<span class="s">'+esc(ch.bank)+' — الاستحقاق '+fmtDateInput(ch.due)+(ch.invoiceNo?' — فاتورة <span class="ltr">'+ch.invoiceNo+'</span>':'')+'</span></span>'
+        +stBadge
+        +((ch.status==='مستلم'||ch.status==='مستحق')?'<span class="row-actions"><button class="btn primary sm" onclick="collectCheque('+ch.id+')">تحصيل</button><button class="btn danger sm" onclick="bounceCheque('+ch.id+')">إرجاع الشيك</button></span>':'')
+        +'</div>';
+    }).join('')
+    +'<div class="card"><h3>تسجيل شيك مستلم</h3>'
+    +field('العميل',sel('chCustomer',visibleCustomers(customers).map(function(c){return [c.id,c.name];}),state.customerId))
+    +field('المبلغ','<input class="input" id="chAmount" inputmode="numeric" placeholder="مثال: 1500">')
+    +field('البنك','<input class="input" id="chBank" placeholder="اسم البنك">')
+    +field('تاريخ الاستحقاق','<input class="input" type="date" id="chDue" value="'+datePlus(14)+'">')
+    +'<button class="btn primary" onclick="saveCheque()">حفظ الشيك</button></div>'
+    +exportBar('sales');
+}
+function refreshFinOrStock(){
+  if(state.screen==='fin')renderFin();
+  else if(state.screen==='stock')renderStock();
+}
+/* ===== قسم الإدارة: الفريق وحده، والموظفون والحسابات وحدهم، والشركة وحدها ===== */
+function renderMgmt(){
+  var role=state.viewRole;
+  if(role==='rep'){
+    document.getElementById('mgmtBody').innerHTML='<div class="card">'+emptyState('shield','قسم الإدارة بيد المدير العام والمشرف في '+COMPANY.name+'. مشرفك وحالة جولتك في قسم التوزيع الميداني.')+'</div>'
+      +deptGroup('route','نطاقك أنت',[
+        deptItem('users','مشرفي وحالة جولتي','مشرفي المباشر وحالة جولتي اليوم',"openReps('follow')"),
+        deptItem('route','جولتي والتتبع','خطة اليوم والتتبع وتغطية الشوارع',"go('tour')"),
+        deptItem('user','إعدادات حسابي','حسابي وصلاحياتي وكلمة المرور والبصمة',"go('myaccount')")
+      ])+signHtml(false);
+    return;
+  }
+  var scoped=scopedEmployees();
+  document.getElementById('mgmtBody').innerHTML=
+    '<div class="stats">'
+    +statCard('users',fmt(scoped.length),role==='manager'?'موظف في الشركة':'موظف في نطاق فريقي')
+    +statCard('route',fmt(scoped.filter(function(r){return r.role==='rep';}).length),role==='manager'?'مندوب توزيع':'مندوب في فريقي')
+    +statCard('star',fmt(scoped.filter(function(r){return r.role==='supervisor';}).length),'مشرف')
+    +statCard('shield',fmt(scoped.filter(function(r){return r.active===false;}).length),'حساب موقوف')
+    +'</div>'
+    +deptGroup('users','إدارة الفريق',[
+      deptItem('route','إدارة فريق التوزيع','مشرفون ومندوبون وتعيينات الأقسام ونقل الإشراف ووضع الجولة',"openReps('team')")
+    ])
+    +deptGroup('shield','إدارة الموظفين والحسابات',[
+      deptItem('users','الموظفون وحساباتهم','عدد الموظفين وبياناتهم وحساباتهم وإيقافها وتفعيلها',"go('employees')"),
+      can('createAccounts')?deptItem('userPlus','إنشاء حساب موظف','دور وقسم ووضع جولة ورقم جوال',"go('account')"):null,
+      role==='manager'?deptItem('shield','صلاحيات الأدوار','جدول صلاحيات المشرف والمندوب — ينعكس فورًا على شاشاتهم',"go('employees')"):null
+    ])
+    +(role==='manager'?deptGroup('building','إدارة الشركة',[
+      deptItem('building','إدارة شركتي',COMPANY.name+' — بياناتها واشتراكها وجغرافيتها وعملتها',"go('admin')")
+    ]):'')
+    +signHtml(false);
+}
+function scopedEmployees(){
+  if(state.viewRole==='manager')return reps.slice();
+  if(state.viewRole==='supervisor')return reps.filter(function(r){return r.name==='عمار'||teamRepNames().indexOf(r.name)>-1;});
+  return [];
+}
+function renderEmployees(){
+  if(state.viewRole==='rep'){
+    document.getElementById('employeesBody').innerHTML='<div class="card">'+emptyState('shield','إدارة الموظفين والحسابات بيد المدير العام والمشرف المخول في '+COMPANY.name+'.')+'</div>'
+      +deptGroup('user','حسابك أنت',[
+        deptItem('user','إعدادات حسابي','حسابي وصلاحياتي وكلمة المرور والبصمة',"go('myaccount')"),
+        deptItem('users','مشرفي وحالة جولتي','مشرفي المباشر وحالة جولتي اليوم',"openReps('follow')"),
+        deptItem('gear','الإعدادات العامة','المظهر والمزامنة والاتصال وطبقة الخريطة',"go('settings')")
+      ])+signHtml(false);
+    return;
+  }
+  var list=scopedEmployees();
+  var h='<div class="stats">'
+    +statCard('users',fmt(list.length),state.viewRole==='manager'?'موظف في الشركة':'موظف في نطاقي')
+    +statCard('crown',fmt(list.filter(function(r){return r.role==='manager';}).length),'مدير عام')
+    +statCard('star',fmt(list.filter(function(r){return r.role==='supervisor';}).length),'مشرف')
+    +statCard('user',fmt(list.filter(function(r){return r.role==='rep';}).length),'مندوب')
+    +'</div>'
+    +'<div class="searchbox"><span class="sicon">'+ic('search',20)+'</span><input class="input" id="empSearch" placeholder="ابحث باسم الموظف أو رقمه" value="'+esc(state.empQuery||'')+'" oninput="state.empQuery=this.value;renderEmployees();refocus(\'empSearch\')"></div>'
+    +'<div class="sec-title">بيانات الموظفين وحساباتهم</div>'
+    +(list.filter(function(r){var q=(state.empQuery||'').trim();return !q||r.name.indexOf(q)>-1||r.phone.indexOf(q.replace(/\s/g,''))>-1;}).map(function(r){
+      return '<button class="rowitem" onclick="employeeSheet(\''+esc(r.name)+'\')">'+avatarHtml(r.name)
+        +'<span class="grow"><span class="t sm">'+esc(r.name)+'</span>'
+        +'<span class="s">'+roleById(r.role).name+' — '+(r.section==='all'?'كل أقسام الشركة':secById(r.section).name)+'<br><span class="ltr">'+fmtPhone(r.phone)+'</span> — '+esc(r.since)+'</span></span>'
+        +(r.active===false?badge('الحساب موقوف','red'):badge('الحساب مفعّل','green'))+'</button>';
+    }).join('')||emptyState('users','لا موظفين مطابقين للبحث.'))
+    +(can('createAccounts')?'<button class="btn amber" onclick="go(\'account\')">'+ic('userPlus',20)+' إنشاء حساب موظف</button>':'');
+  if(state.viewRole==='manager'){
+    h+='<div class="sec-title">صلاحيات الأدوار</div><div class="card">'
+      +field('الدور',sel('permRole',ROLES.filter(function(r){return r.id!=='manager';}).map(function(r){return [r.id,r.name];}),state.permRole,"state.permRole=this.value;renderEmployees()"))
+      +PERMISSIONS.map(function(p){
+        var on=!!state.perms[state.permRole][p.id];
+        return switchRow(p.name,'',on,"togglePerm('"+p.id+"')");
+      }).join('')
+      +'<div class="muted note12">المدير العام يملك كل الصلاحيات داخل شركته. تغيير أي مفتاح ينعكس فورًا على شاشات صاحب الدور.</div></div>';
+  }
+  h+=signHtml(false);
+  document.getElementById('employeesBody').innerHTML=h;
+}
+function employeeSheet(name){
+  var r=reps.filter(function(x){return x.name===name;})[0];
+  if(!r)return;
+  var h='<div class="card">'
+    +kv('الدور',roleById(r.role).name)
+    +kv('القسم المخصص',r.section==='all'?'كل أقسام الشركة':secById(r.section).name)
+    +kv('المشرف الفعّال',esc(r.supervisor))
+    +kv('رقم الجوال','<span class="ltr">'+fmtPhone(r.phone)+'</span>')
+    +kv('عضو منذ',esc(r.since))
+    +kv('حالة الحساب',r.active===false?badge('موقوف','red'):badge('مفعّل','green'))
+    +kv('حالة اليوم',esc(r.status))+'</div>';
+  if(state.viewRole==='manager'&&r.role!=='manager'){
+    h+='<div class="menu-list">'
+      +'<button class="btn '+(r.active===false?'primary':'danger')+'" onclick="toggleAccountActive(\''+esc(r.name)+'\')">'+(r.active===false?'تفعيل الحساب':'إيقاف الحساب')+'</button>'
+      +'<button class="btn ghost" onclick="resetPasswordSheet(\''+esc(r.name)+'\')">إعادة تعيين كلمة المرور</button></div>';
+  }else{
+    h+='<button class="btn ghost" onclick="closeSheet()">إغلاق</button>';
+  }
+  openSheet(esc(r.name),'حساب موظف في '+COMPANY.name,h);
+}
+function toggleAccountActive(name){
+  var r=reps.filter(function(x){return x.name===name;})[0];
+  if(!r||state.viewRole!=='manager')return;
+  r.active=r.active===false?true:false;
+  closeSheet();queueSync(1);
+  if(state.screen==='employees')renderEmployees();
+  if(state.screen==='reps')renderReps();
+  toast(r.active?'فُعّل حساب '+name:'أُوقف حساب '+name+' — لا يستطيع الدخول حتى يعاد تفعيله');
+}
+function resetPasswordSheet(name){
+  var temp='Cap-'+Math.floor(1000+Math.random()*9000);
+  openSheet('إعادة تعيين كلمة المرور',esc(name),
+    '<div class="card"><p class="para">كلمة المرور المؤقتة الجديدة:</p>'
+    +'<div class="title16 center mt8"><span class="ltr">'+temp+'</span></div>'
+    +'<p class="para muted mt8">سلّمها للموظف ليغيرها عند أول دخول. كلمة مروره القديمة تتوقف فورًا.</p></div>'
+    +'<button class="btn primary" onclick="closeSheet();queueSync(1);toast(\'أُعيد تعيين كلمة مرور '+esc(name)+'\')">تأكيد إعادة التعيين</button>');
+}
+/* ===== إعدادات الحساب: مستقلة عن الإعدادات العامة ===== */
+function renderMyAccount(){
+  var idn=identity();
+  var h='<div class="card flex-c">'+avatarHtml(idn.name)
+    +'<div class="f1"><div class="title16">'+idn.name+'</div>'
+    +'<div class="muted fs12 mt4">'+idn.sub+'</div></div>'+roleBadge(idn.role)+'</div>'
+    +'<div class="sec-title">حسابي</div><div class="card">'
+    +kv('الشركة',esc(COMPANY.name))+kv('الدور',roleById(idn.role).name)
+    +kv('آخر مزامنة',state.lastSync)
+    +switchRow('الدخول ببصمة الإصبع','بعد أول دخول ببياناتك على هذا الجهاز',state.fingerprint,"state.fingerprint=!state.fingerprint;renderMyAccount();toast(state.fingerprint?'فُعّلت بصمة الإصبع لحسابك':'أُوقفت بصمة الإصبع لحسابك')")
+    +'</div>'
+    +'<button class="btn ghost" onclick="changePasswordSheet()">تغيير كلمة المرور</button>'
+    +'<div class="sec-title">صلاحياتي في '+esc(COMPANY.name)+'</div><div class="card">'
+    +PERMISSIONS.map(function(p){
+      var on=state.viewRole==='manager'?true:!!state.perms[state.viewRole][p.id];
+      return kv(p.name,on?badge('مفعلة','green'):badge('غير مفعلة','red'));
+    }).join('')
+    +(state.viewRole==='manager'?'<div class="muted note12 mt8">المدير العام يملك كل الصلاحيات داخل شركته.</div>':'<div class="muted note12 mt8">تعديل الصلاحيات بيد المدير العام في إدارة الموظفين والحسابات.</div>')
+    +'</div>'
+    +'<button class="btn danger" onclick="logout()">'+ic('logout',18)+' تسجيل الخروج</button>'
+    +signHtml(false);
+  document.getElementById('myaccountBody').innerHTML=h;
+}
+function changePasswordSheet(){
+  openSheet('تغيير كلمة المرور',identity().name+' — '+COMPANY.name,
+    '<div class="card">'
+    +field('كلمة المرور الحالية','<input class="input" id="pwCurrent" type="password">')
+    +field('كلمة المرور الجديدة','<input class="input" id="pwNew" type="password" placeholder="6 أحرف على الأقل">')
+    +field('تأكيد الجديدة','<input class="input" id="pwConfirm" type="password">')
+    +'</div><button class="btn primary" onclick="savePassword()">حفظ كلمة المرور</button>');
+}
+function savePassword(){
+  var cur=document.getElementById('pwCurrent').value;
+  var nw=document.getElementById('pwNew').value;
+  var cf=document.getElementById('pwConfirm').value;
+  if(!cur){toast('أدخل كلمة المرور الحالية');return;}
+  if(nw.length<6){toast('كلمة المرور الجديدة 6 أحرف على الأقل');return;}
+  if(nw!==cf){toast('تأكيد كلمة المرور لا يطابق الجديدة');return;}
+  closeSheet();queueSync(1);toast('غُيّرت كلمة مرور حسابك');
+}
+function logout(){state.stack=['login'];showScreen('login');toast('سُجل الخروج — آخر دخول محفوظ على الجهاز');}
+/* ===== الخريطة والأحياء ===== */
+var maps={};
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  var full=document.querySelector('.mapbox.map-full .map-close-btn');
+  if(full)full.click();
+});
+function streetList(district){
+  var real=STREET_GEO[district];
+  var base=real?real.map(function(s){return s.n;}):['الشارع الرئيسي','شارع السوق','شارع المدرسة','شارع الجامع','الشارع الفرعي الأول','شارع الحديقة'];
+  var h=hash(district),coveredCount=0;
+  var order=base.map(function(_,i){return i;}).sort(function(a,b){return ((h>>(a*3))%7)-((h>>(b*3))%7);});
+  return base.map(function(s,i){
+    var key=district+'|'+i;
+    if(state.streets[key]===undefined)state.streets[key]=order.indexOf(i)<coveredCount;
+    return {name:real?s:s+' — '+districtLabel(district),covered:state.streets[key],key:key};
+  });
+}
+function coveragePct(district){
+  var st=streetList(district);
+  return Math.round(st.filter(function(s){return s.covered;}).length/st.length*100);
+}
+function toggleStreet(key){
+  state.streets[key]=!state.streets[key];
+  toast(state.streets[key]?'لُوّن الشارع مغطى':'أُزيل تلوين الشارع');
+  renderScreen(state.screen);
+}
+function streetsHtml(district){
+  return '<div class="sec-title">تغطية الشوارع — '+coveragePct(district)+'%</div>'
+    +streetList(district).map(function(s){
+      return '<div class="rowitem street-row"><span class="tile-icon'+(s.covered?' amber':'')+'">'+ic('route',22)+'</span>'
+        +'<span class="grow"><span class="t sm">'+esc(s.name)+' '+(s.covered?badge('مغطى','green'):badge('غير مغطى',''))+'</span></span>'
+        +'<button class="btn ghost sm" onclick="toggleStreet(\''+s.key.replace(/'/g,"\\'")+'\')">'+(s.covered?'إزالة التلوين':'تلوين يدوي')+'</button></div>';
+    }).join('');
+}
+function districtCustomers(district){
+  return visibleCustomers(customers).filter(function(c){return c.district===district;});
+}
+/* بلاطات مجانية بلا مفتاح: شوارع OpenStreetMap القياسية، وقمر Esri World Imagery، وبديل تلقائي عند فشل مصدر */
+var TILE_SOURCES={
+  streets:[
+    {url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attribution:'© OpenStreetMap contributors'},
+    {url:'https://tile.openstreetmap.de/{z}/{x}/{y}.png',attribution:'© OpenStreetMap contributors'}
+  ],
+  satellite:[
+    {url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',attribution:'Esri, Maxar, Earthstar Geographics'},
+    {url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attribution:'© OpenStreetMap contributors'}
+  ]
+};
+function tileLayerAt(kind,idx){
+  var src=TILE_SOURCES[kind][idx]||TILE_SOURCES[kind][0];
+  return L.tileLayer(src.url,{attribution:src.attribution,maxZoom:19,maxNativeZoom:19,keepBuffer:1,updateWhenIdle:true});
+}
+function destroyMap(elId){
+  if(maps[elId]){try{maps[elId].remove();}catch(e){}delete maps[elId];}
+}
+/* مكتبة الخريطة من ثلاثة مصادر بالتناوب، وإن غابت كلها (نسخة محملة دون اتصال) ترسم خريطة الحي المحلية */
+var LEAFLET_SOURCES=[
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
+  'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js'
+];
+var leafletWaiters=null;
+function ensureLeaflet(done){
+  if(typeof L!=='undefined'){done(true);return;}
+  if(leafletWaiters){leafletWaiters.push(done);return;}
+  leafletWaiters=[done];
+  var idx=0;
+  function finish(ok){
+    var waiters=leafletWaiters;leafletWaiters=null;
+    waiters.forEach(function(fn){fn(ok);});
+  }
+  function attempt(){
+    if(typeof L!=='undefined'){finish(true);return;}
+    if(idx>=LEAFLET_SOURCES.length){finish(false);return;}
+    var sc=document.createElement('script');
+    sc.src=LEAFLET_SOURCES[idx++];
+    sc.onload=function(){if(typeof L!=='undefined')finish(true);else attempt();};
+    sc.onerror=attempt;
+    document.head.appendChild(sc);
+  }
+  attempt();
+}
+function retryMap(){
+  toast('جارٍ إعادة تحميل الخريطة…');
+  ensureLeaflet(function(ok){
+    renderScreen(state.screen);
+    toast(ok?'حُمّلت الخريطة':'لا اتصال — خريطة الحي المحلية معروضة');
+  });
+}
+/* خريطة حي محلية كاملة من بيانات مضمنة: الحدود والشوارع ونقاط العملاء، تعمل في النسخة المحملة دون أي شبكة */
+function drawOfflineMap(el,district,opts){
+  opts=opts||{};
+  var sec=sectionOfDistrict(district);
+  var ring=boundary(district,sec);
+  var lats=ring.map(function(pt){return pt[0];}),lons=ring.map(function(pt){return pt[1];});
+  var minLat=Math.min.apply(null,lats),maxLat=Math.max.apply(null,lats);
+  var minLon=Math.min.apply(null,lons),maxLon=Math.max.apply(null,lons);
+  var padLat=(maxLat-minLat)*0.14||0.001,padLon=(maxLon-minLon)*0.14||0.001;
+  minLat-=padLat;maxLat+=padLat;minLon-=padLon;maxLon+=padLon;
+  var W=1000,cosLat=Math.cos((minLat+maxLat)/2*Math.PI/180);
+  var H=Math.max(520,Math.min(980,Math.round(W*(maxLat-minLat)/((maxLon-minLon)*cosLat))));
+  function X(lon){return Math.round((lon-minLon)/(maxLon-minLon)*W);}
+  function Y(lat){return Math.round((maxLat-lat)/(maxLat-minLat)*H);}
+  function pts(list){return list.map(function(pt){return X(pt[1])+','+Y(pt[0]);}).join(' ');}
+  var svg='<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" role="img" aria-label="خريطة '+esc(districtLabel(district))+' دون اتصال">'
+    +'<rect class="mo-bg" x="0" y="0" width="'+W+'" height="'+H+'"/>';
+  var pinBtns='';
+  if(state.mapShow.boundary)svg+='<polygon class="mo-district" points="'+pts(ring)+'"/>';
+  var routes=STREET_GEO[district]||null;
+  if(state.mapShow.streets&&routes){
+    var st=streetList(district);
+    routes.forEach(function(r,i){
+      svg+='<polyline class="mo-street'+(st[i]&&st[i].covered?' covered':'')+'" points="'+pts(r.p)+'"><title>'+esc(r.n)+'</title></polyline>';
+    });
+  }
+  if(state.mapShow.pins!==false){
+    districtCustomers(district).forEach(function(c){
+      if(state.mapCat!=='all'&&c.cat!==state.mapCat)return;
+      if(!pointInRing([c.lat,c.lon],ring))return;
+      var ps=pinStatus(c);
+      var fill=ps.cls==='done'?'var(--cap-pin-green)':ps.cls==='closed'?'var(--cap-pin-orange)':'var(--cap-pin-red)';
+      pinBtns+='<button type="button" class="mo-pin-btn" style="left:'+(X(c.lon)/10)+'%;top:'+(Y(c.lat)/H*100)+'%" onclick="customerMiniSheet('+c.id+')" aria-label="'+esc(c.name)+' — '+ps.label+'" title="'+esc(c.name)+' — '+ps.label+'"><i style="background:'+fill+'"></i></button>';
+    });
+  }
+  if(opts.me){
+    var mePos=(typeof realGPS!=='undefined'&&realGPS)?[realGPS.lat,realGPS.lng]:distCoord(district,sec);
+    svg+='<circle class="mo-me-ring" cx="'+X(mePos[1])+'" cy="'+Y(mePos[0])+'" r="34"/>'
+      +'<circle class="mo-me" cx="'+X(mePos[1])+'" cy="'+Y(mePos[0])+'" r="13"><title>موقعي</title></circle>';
+  }
+  svg+='</svg>';
+  el.innerHTML='<div class="map-offline">'+svg+pinBtns+'</div>'
+    +'<div class="map-offline-bar"><span class="grow">'+districtLabel(district)+' — دون اتصال، خريطة الحي المحلية</span>'
+    +'<button type="button" class="btn ghost sm" onclick="retryMap()">إعادة المحاولة</button></div>';
+  /* ملء الشاشة يعمل في الخريطة المحلية أيضًا، فتظهر سكة أفعال الجولة الجانبية */
+  var offZoom=document.createElement('div');
+  offZoom.className='map-zoom';
+  offZoom.innerHTML='<button type="button" class="fit-btn" aria-label="ملء الشاشة">'+ic('expand',20)+'</button>';
+  offZoom.querySelector('button').addEventListener('click',function(e){
+    e.preventDefault();e.stopPropagation();
+    el.classList.add('map-full');document.body.style.overflow='hidden';
+  });
+  el.appendChild(offZoom);
+  var offClose=document.createElement('button');
+  offClose.type='button';offClose.className='map-close-btn';
+  offClose.setAttribute('aria-label','إغلاق ملء الشاشة');
+  offClose.innerHTML=ic('x',20);
+  offClose.addEventListener('click',function(e){
+    e.preventDefault();e.stopPropagation();
+    el.classList.remove('map-full');document.body.style.overflow='';
+  });
+  el.appendChild(offClose);
+  if(state.tourOn&&(el.id==='tourMap'||el.id==='mainMap'))appendTourRail(el);
+}
+function drawMap(elId,district,opts){
+  opts=opts||{};
+  var el=document.getElementById(elId);
+  if(!el)return;
+  destroyMap(elId);
+  el.classList.remove('move-on','map-full');
+  document.body.style.overflow='';
+  el.innerHTML='<div class="map-loading">جارٍ تحميل خريطة '+districtLabel(district)+'…</div>';
+  if(typeof L==='undefined'){
+    drawOfflineMap(el,district,opts);
+    ensureLeaflet(function(ok){
+      if(ok&&document.getElementById(elId)===el&&el.querySelector('.map-offline'))renderScreen(state.screen);
+    });
+    return;
+  }
+  var sec=sectionOfDistrict(district);
+  var center=distCoord(district,sec);
+  var ring=boundary(district,sec);
+  var bounds=L.latLngBounds(ring);
+  /* بلا أزرار Leaflet الافتراضية: أزرار خاصة كبيرة لا تكسر التخطيط، ورسم Canvas خفيف عند الزوم */
+  var map=L.map(elId,{zoomControl:false,attributionControl:true,scrollWheelZoom:false,
+    preferCanvas:true,zoomSnap:0.5,zoomDelta:1,maxZoom:18,minZoom:12,
+    maxBounds:bounds.pad(0.7),maxBoundsViscosity:0.7,
+    touchZoom:true,doubleClickZoom:true}).setView(center,15);
+  maps[elId]=map;
+  map.attributionControl.setPrefix(false);
+  map.attributionControl.setPosition('topleft');
+  /* سحب بإصبع واحد معطل افتراضيًا فلا يحبس تمرير الصفحة، والقرص يعمل دائمًا */
+  map.dragging.disable();
+  var moveBtn=document.createElement('button');
+  moveBtn.type='button';
+  moveBtn.className='map-move-btn';
+  moveBtn.innerHTML=ic('move',16)+' تحريك';
+  moveBtn.setAttribute('aria-pressed','false');
+  moveBtn.addEventListener('click',function(e){
+    e.preventDefault();e.stopPropagation();
+    var on=moveBtn.classList.toggle('on');
+    moveBtn.setAttribute('aria-pressed',String(on));
+    moveBtn.innerHTML=ic('move',16)+(on?' إيقاف التحريك':' تحريك');
+    el.classList.toggle('move-on',on);
+    if(on)map.dragging.enable();else map.dragging.disable();
+  });
+  el.appendChild(moveBtn);
+  /* أزرار زوم وإعادة ضبط خاصة: ضغطة واحدة = درجة واحدة، بلا روابط ولا إعادة رسم للصفحة */
+  var zoomBox=document.createElement('div');
+  zoomBox.className='map-zoom';
+  zoomBox.innerHTML='<button type="button" data-act="in" aria-label="تكبير الخريطة">+</button>'
+    +'<button type="button" data-act="out" aria-label="تصغير الخريطة">−</button>'
+    +'<button type="button" data-act="fit" class="fit-btn" aria-label="موقعي — إظهار الحي كاملًا">'+ic('target',20)+'</button>'
+    +'<button type="button" data-act="full" class="fit-btn" aria-label="ملء الشاشة">'+ic('expand',20)+'</button>';
+  var btnIn=zoomBox.querySelector('[data-act="in"]');
+  var btnOut=zoomBox.querySelector('[data-act="out"]');
+  function syncZoomBtns(){
+    btnIn.disabled=map.getZoom()>=map.getMaxZoom();
+    btnOut.disabled=map.getZoom()<=map.getMinZoom();
+  }
+  zoomBox.addEventListener('click',function(e){
+    var b=e.target.closest?e.target.closest('button'):null;
+    if(!b)return;
+    e.preventDefault();e.stopPropagation();
+    if(b.dataset.act==='in')map.zoomIn(1,{animate:true});
+    else if(b.dataset.act==='out')map.zoomOut(1,{animate:true});
+    else if(b.dataset.act==='full')toggleMapFull(true);
+    else fitDistrict(true);
+  });
+  ['touchstart','mousedown','dblclick'].forEach(function(ev){
+    zoomBox.addEventListener(ev,function(e){e.stopPropagation();},{passive:true});
+    moveBtn.addEventListener(ev,function(e){e.stopPropagation();},{passive:true});
+  });
+  el.appendChild(zoomBox);
+  var tileKind=state.mapLayer==='satellite'?'satellite':'streets';
+  var tileIdx=0,tileErrors=0;
+  var tiles=tileLayerAt(tileKind,0);
+  function watchTiles(layer){
+    layer.on('tileload',function(){var ph=el.querySelector('.map-loading');if(ph)ph.remove();});
+    layer.on('tileerror',function(){
+      tileErrors++;
+      if(tileErrors>=3&&tileIdx>=TILE_SOURCES[tileKind].length-1){
+        /* البلاطات غائبة (دون اتصال): خريطة الحي المحلية بدل إطار فارغ عالق */
+        destroyMap(elId);
+        drawOfflineMap(el,district,opts);
+        return;
+      }
+      if(tileErrors<3)return;
+      tileIdx++;tileErrors=0;
+      map.removeLayer(layer);
+      tiles=tileLayerAt(tileKind,tileIdx);
+      watchTiles(tiles);
+      tiles.addTo(map);
+      tiles.bringToBack();
+    });
+  }
+  watchTiles(tiles);
+  tiles.addTo(map);
+  /* زر طبقات يبدل الشوارع والقمر الصناعي في مكانه بلا إعادة رسم تفقد الزوم */
+  var layersBtn=document.createElement('button');
+  layersBtn.type='button';
+  layersBtn.className='map-layers-btn';
+  layersBtn.setAttribute('aria-label','طبقة الخريطة');
+  function s

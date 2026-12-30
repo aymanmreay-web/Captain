@@ -1,0 +1,614 @@
+ss="btn ghost" href="tel:+963'+phoneDigits(c.phone).slice(1)+'">'+ic('phone',18)+' اتصال</a>'
+    +'<a class="btn ghost" href="https://wa.me/963'+phoneDigits(c.phone).slice(1)+'" target="_blank" rel="noopener">'+waIcon(18)+' واتساب</a>'
+    +'<a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&destination='+c.lat+','+c.lon+'" target="_blank" rel="noopener">'+ic('nav',18)+' اتجاهات</a></div>'
+    +'<div class="sp8"></div><button class="btn amber" onclick="startVisit('+c.id+')">'+ic('qr',20)+' بدء زيارة — مسح الكود</button>'
+    +'<div class="sec-title">الحساب</div><div class="card">'
+    +kv(balanceLabel(),money(bal||0))
+    +(state.viewRole!=='rep'?kv('عدد الحسابات الفرعية',fmt(c.repAccounts.length)):'')
+    +kv('سقف الدين',money(c.credit))
+    +kv('طرق الدفع المسموحة',payAllowedLabel(c))
+    +(c.note?kv('ملاحظات',esc(c.note)):'')
+    +'</div>';
+  h+='<div class="btn-row"><button class="btn ghost" onclick="customerInvoices('+c.id+')">'+ic('receipt',18)+' فواتير العميل</button>'
+    +'<button class="btn ghost" onclick="collectPickerSheet()">'+ic('wallet',18)+' قبض دفعة</button></div>';
+  if(state.viewRole!=='rep'){
+    h+='<div class="sec-title">الحسابات الفرعية</div>'
+      +c.repAccounts.map(function(a){
+        return '<div class="rowitem">'+avatarHtml(a.rep)+'<span class="grow"><span class="t">'+esc(a.rep)+'</span><span class="s">رصيده '+moneyText(a.balance)+' — سقفه '+moneyText(a.credit)+'</span></span>'+roleBadge(a.rep)+'</div>';
+      }).join('');
+  }
+  h+=(can('addSubAccount')?'<button class="btn ghost" onclick="addSubAccountSheet('+c.id+')">'+ic('plus',18)+' إضافة حساب فرعي</button>':'')
+    +'<div class="sec-title">كود إثبات الزيارة</div><div class="card">'
+    +kv('حالة الكود',codeBadge(c))
+    +(state.viewRole!=='rep'?kv('الرقم المرجعي','<span class="ltr">'+c.ref+'</span>'):'')
+    +'<div class="btn-row mt12">'
+    +(state.viewRole!=='rep'?'<button class="btn primary sm" onclick="codeSheet('+c.id+')">'+ic('download',18)+' تصدير الورقة PDF</button>':'')
+    +'<button class="btn ghost sm" onclick="instructionSheet('+c.id+')">ورقة التعليمات</button></div>'
+    +'<div class="btn-row mt8">'
+    +(c.code==='pending'?'<button class="btn amber sm" onclick="confirmCodeDelivery('+c.id+')">تأكيد تسليم الورقة</button>':'')
+    +(state.viewRole!=='rep'?'<button class="btn ghost sm" onclick="reprintCode('+c.id+')">إعادة طباعة</button>':'')
+    +(can('rotateCode')?'<button class="btn ghost sm" onclick="regenerateCode('+c.id+')">إعادة توليد</button>':'')+'</div></div>'
+    +'<div class="sec-title">المسؤولون عن المحل</div>'
+    +c.contacts.map(function(p,i){
+      return '<div class="rowitem"><span class="contact-num static">'+(i+1)+'</span>'
+        +'<span class="grow"><span class="t sm">'+esc(p.name||'—')+'</span><span class="s">'+esc(p.role)+' — <span class="ltr">'+fmtPhone(p.same?c.phone:p.phone)+'</span></span></span>'
+        +'<a class="iconbtn light" href="tel:+963'+phoneDigits(p.same?c.phone:p.phone).slice(1)+'" aria-label="اتصال بالمسؤول">'+ic('phone',18)+'</a></div>';
+    }).join('')
+    +'<div class="sec-title">سجل الزيارات</div>'
+    +c.visits.map(function(v,i){
+      return '<button class="rowitem" onclick="visitDetailSheet('+c.id+','+i+')"><span class="tile-icon">'+ic(v.result==='تم البيع'?'check':'clock',22)+'</span>'
+        +'<span class="grow"><span class="t sm">'+esc(v.result)+'</span><span class="s">'+v.when+' — '+esc(v.by)+'<br>'+esc(v.proof)+'</span></span>'+ic('chev',20)+'</button>';
+    }).join('')
+    +'<div class="btn-row">'
+    +(can('editCustomer')?'<button class="btn ghost" onclick="editCustomerScreen()">'+ic('edit',18)+' تعديل البيانات</button>':'')
+    +(can('deleteCustomer')?'<button class="btn danger" onclick="deleteCustomerSheet('+c.id+')">حذف العميل</button>':'')+'</div>'
+    +signHtml(false);
+  document.getElementById('profileBody').innerHTML=h;
+}
+function editCustomerScreen(){
+  if(!can('editCustomer')){denyPerm('editCustomer');return;}
+  go('editcust');
+}
+function visitDetailSheet(id,i){
+  var c=custById(id),v=c.visits[i];
+  openSheet('تفاصيل الزيارة',esc(c.name),
+    '<div class="card">'+kv('النتيجة',esc(v.result))+kv('التاريخ',v.when)+kv('المندوب',esc(v.by))+kv('إثبات الزيارة',esc(v.proof))+kv('ملاحظة',esc(v.note||'—'))+'</div>'
+    +'<button class="btn ghost" onclick="closeSheet()">إغلاق</button>');
+}
+function addSubAccountSheet(id){
+  if(!can('addSubAccount')){denyPerm('addSubAccount');return;}
+  var c=custById(id);
+  var scopeNames=state.viewRole==='manager'?reps.filter(function(r){return r.role==='rep';}).map(function(r){return r.name;})
+    :state.viewRole==='supervisor'?teamRepNames():[ME];
+  var available=reps.filter(function(r){return scopeNames.indexOf(r.name)>-1&&!c.repAccounts.some(function(a){return a.rep===r.name;});});
+  if(!available.length){toast('كل المندوبين لديهم حساب فرعي في هذا المحل');return;}
+  openSheet('إضافة حساب فرعي',esc(c.name),
+    field('المندوب',sel('subRep',available.map(function(r){return r.name;}),available[0].name))
+    +field('سقف دينه','<input class="input" id="subCredit" inputmode="numeric" value="5000">')
+    +'<button class="btn primary" onclick="saveSubAccount('+id+')">إنشاء الحساب الفرعي</button>');
+}
+function saveSubAccount(id){
+  var c=custById(id);
+  c.repAccounts.push({rep:document.getElementById('subRep').value,balance:0,credit:parseInt(document.getElementById('subCredit').value,10)||5000});
+  closeSheet();queueSync(1);renderProfile();toast('أُنشئ الحساب الفرعي');
+}
+function deleteCustomerSheet(id){
+  if(!can('deleteCustomer')){denyPerm('deleteCustomer');return;}
+  var c=custById(id);
+  confirmSheet('حذف العميل','حذف '+esc(c.name)+'؟ سيختفي من القوائم وتبقى فواتيره وزياراته محفوظة في السجلات.','حذف العميل','deleteCustomerNow('+id+')',true);
+}
+function deleteCustomerNow(id){
+  customers=customers.filter(function(c){return c.id!==id;});
+  closeSheet();queueSync(1);toast('حُذف العميل');
+  back();
+}
+/* ===== التصنيفات ===== */
+function catCount(cat){return visibleCustomers(customers).filter(function(c){return c.cat===cat.id;}).length;}
+function renderCategories(){
+  document.getElementById('categoriesBody').innerHTML=
+    CATS.map(function(cat,i){
+      return '<div class="rowitem"><span class="swatch" style="background:'+cat.color+'"></span>'
+        +'<span class="tile-icon">'+ic(cat.icon,22)+'</span>'
+        +'<button class="grow ta-r" onclick="filterByCat(\''+cat.id+'\')"><span class="t">'+cat.name+'</span>'
+        +'<span class="s">'+fmt(catCount(cat))+' عميلًا في نطاقي</span></button>'
+        +'<button class="iconbtn light" onclick="categoryMenu(\''+cat.id+'\')" aria-label="خيارات التصنيف">'+ic('dotsV',20)+'</button></div>';
+    }).join('')
+    +(can('manageCategories')?'<button class="btn amber" onclick="categoryFormSheet()">'+ic('plus',20)+' إضافة تصنيف</button>':'')
+    +signHtml(false);
+}
+function filterByCat(id){
+  state.custCat=id;state.custSection='all';state.custStatus='all';
+  goRoot('customers');
+}
+function categoryMenu(id){
+  var cat=catById(id);
+  openSheet(cat.name,fmt(catCount(cat))+' عميلًا في نطاقي','<div class="menu-list">'
+    +'<button class="btn ghost" onclick="closeSheet();filterByCat(\''+id+'\')">عملاء هذا التصنيف</button>'
+    +'<button class="btn ghost" onclick="closeSheet();showCategoryOnMap(\''+id+'\')">عرض على الخريطة</button>'
+    +(can('manageCategories')
+      ?'<button class="btn ghost" onclick="categoryFormSheet(\''+id+'\')">تعديل التصنيف</button>'
+      +'<button class="btn ghost" onclick="moveCategory(\''+id+'\',-1)">نقل لأعلى</button>'
+      +'<button class="btn ghost" onclick="moveCategory(\''+id+'\',1)">نقل لأسفل</button>'
+      +'<button class="btn danger" onclick="deleteCategorySheet(\''+id+'\')">حذف التصنيف</button>'
+      :'')
+    +'</div>');
+}
+function showCategoryOnMap(id){
+  state.mapCat=id;
+  state.mapTab='map';
+  goRoot('map');
+  toast('تظهر دبابيس عملاء '+catById(id).name+' على الخريطة');
+}
+function moveCategory(id,dir){
+  if(!can('manageCategories')){denyPerm('manageCategories');return;}
+  var i=CATS.findIndex(function(c){return c.id===id;});
+  var j=i+dir;
+  if(j<0||j>=CATS.length){toast('التصنيف في نهاية القائمة');return;}
+  var tmp=CATS[i];CATS[i]=CATS[j];CATS[j]=tmp;
+  closeSheet();renderCategories();toast('حُدّث ترتيب التصنيفات');
+}
+var CAT_ICONS=[['tag','وسم'],['box','صندوق'],['building','محل'],['star','نجمة'],['wallet','محفظة'],['truck','شاحنة'],['pin','دبوس'],['users','عملاء']];
+function categoryFormSheet(id){
+  if(!can('manageCategories')){denyPerm('manageCategories');return;}
+  var cat=id?catById(id):null;
+  openSheet(cat?'تعديل تصنيف':'إضافة تصنيف','',
+    field('اسم التصنيف','<input class="input" id="catName" value="'+esc(cat?cat.name:'')+'" placeholder="مثال: ميني ماركت">')
+    +field('الأيقونة',sel('catIcon',CAT_ICONS,cat?cat.icon:'tag'))
+    +field('لون التصنيف','<input class="input" type="color" id="catColor" value="'+(cat?cat.color:'#0B3B4D')+'" class="color-input">')
+    +'<button class="btn primary" onclick="saveCategory('+(id?'\''+id+'\'':'null')+')">حفظ التصنيف</button>');
+}
+function saveCategory(id){
+  var name=document.getElementById('catName').value.trim();
+  if(!name){toast('أدخل اسم التصنيف');return;}
+  var icon=document.getElementById('catIcon').value;
+  var color=document.getElementById('catColor').value;
+  if(id){
+    var cat=catById(id);cat.name=name;cat.icon=icon;cat.color=color;
+  }else{
+    CATS.push({id:'cat'+Date.now(),n:0,name:name,color:color,icon:icon});
+  }
+  closeSheet();queueSync(1);renderCategories();toast('حُفظ التصنيف');
+}
+function deleteCategorySheet(id){
+  if(!can('manageCategories')){denyPerm('manageCategories');return;}
+  var cat=catById(id);
+  confirmSheet('حذف التصنيف','حذف تصنيف '+cat.name+'؟ عملاؤه '+fmt(cat.n)+' سيبقون بلا تصنيف حتى يُعاد تصنيفهم.','حذف التصنيف','confirmDeleteCategory(\''+id+'\')',true);
+}
+function confirmDeleteCategory(id){
+  CATS=CATS.filter(function(c){return c.id!==id;});
+  closeSheet();renderCategories();toast('حُذف التصنيف');
+}
+/* ===== كود إثبات الزيارة ===== */
+function startVisit(id){
+  if(!can('recordVisit')){denyPerm('recordVisit');return;}
+  state.visitCustomerId=id;
+  state.proof=null;
+  state.visitResult='';
+  state.visitReason=-1;
+  visitItems=null;
+  go('scan');
+}
+function renderScan(){
+  var c=custById(state.visitCustomerId);
+  document.getElementById('scanBody').innerHTML=
+    '<div class="scan-frame"><span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span><span class="scan-line"></span>'
+    +'<div class="scan-shop"><div class="t">'+esc(c.name)+'</div><div class="s">'+districtLabel(c.district)+' — وجّه الكاميرا إلى كود المحل</div></div></div>'
+    +'<div class="card">'+kv('حالة كود المحل',codeBadge(c))+(state.viewRole!=='rep'?kv('الرقم المرجعي المطبوع','<span class="ltr">'+c.ref+'</span>'):'')+'</div>'
+    +field('إشارة موقع الجهاز',sel('scanSignal',[['match','عند المحل'],['near','قريب من المحل'],['far','بعيد عن المحل'],['none','بلا إشارة موقع']],state.scanSignal,"state.scanSignal=this.value"))
+    +'<button class="btn amber" onclick="scanCode()">'+ic('qr',20)+' مسح الكود</button>'
+    +'<div class="sec-title">تعذر المسح؟</div>'
+    +field('الرقم المرجعي يدويًا','<input class="input ltr" id="manualRef" inputmode="numeric" maxlength="6" placeholder="6 أرقام تحت الكود">')
+    +'<button class="btn ghost" onclick="manualRefSubmit()">التحقق بالرقم المرجعي</button>'
+    +'<div class="sec-title">مسارات الاستثناء</div><div class="menu-list">'
+    +'<button class="btn ghost" onclick="scanException(\'pending\')">الكود لم يصل بعد</button>'
+    +'<button class="btn ghost" onclick="scanException(\'damaged\')">الورقة مفقودة أو تالفة</button>'
+    +'<button class="btn ghost" onclick="scanException(\'approved\')">زيارة بلا مسح بموافقة مشرف</button>'
+    +'<button class="btn ghost" onclick="scanException(\'closed\')">المحل مغلق — بلا مسح</button>'
+    +'</div>'+signHtml(false);
+}
+function matchOutcome(signal){
+  if(signal==='match')return {key:'match',label:'مطابق',distance:18,note:'موقعك عند المحل — زيارة مثبتة كاملة'};
+  if(signal==='near')return {key:'near',label:'قريب',distance:96,note:'قرب حدّي — زيارة مثبتة وتظهر علامتها في التقارير'};
+  if(signal==='far')return {key:'far',label:'بعيد',distance:420,note:'موقعك بعيد عن المحل — أعد التقاط الموقع أو تابع بسبب مكتوب'};
+  return {key:'none',label:'بلا إشارة',distance:null,note:'لا موقع لحظي — قُبل المسح وسيُقارن بآخر نقطة تتبع'};
+}
+function scanCode(){
+  var c=custById(state.visitCustomerId);
+  var m=matchOutcome(state.scanSignal);
+  if(m.key==='far'){
+    proofLog.far.unshift({customer:c.name,rep:identity().name,distance:m.distance,when:'اليوم',note:'بانتظار مراجعة المشرف'});
+    openSheet('نتيجة المطابقة: بعيد',esc(c.name),
+      '<div class="card">'+kv('المسافة عن المحل',fmt(m.distance)+' مترًا')+'<p class="para mt8">'+m.note+'</p></div>'
+      +field('سبب المتابعة','<input class="input" id="farReason" placeholder="مثال: إشارة ضعيفة داخل السوق">')
+      +'<div class="menu-list"><button class="btn primary" onclick="retryLocation()">إعادة التقاط الموقع</button>'
+      +'<button class="btn amber" onclick="acceptProof(\'مسح الكود — بعيد ('+m.distance+' مترًا)\')">المتابعة بسبب مكتوب</button></div>');
+    return;
+  }
+  acceptProof('مسح الكود — '+m.label+(m.distance?' ('+m.distance+' مترًا)':''));
+}
+function retryLocation(){
+  state.scanSignal='match';
+  closeSheet();
+  toast('أُعيد التقاط الموقع — أنت عند المحل');
+  renderScan();
+}
+function manualRefSubmit(){
+  var v=document.getElementById('manualRef').value.trim();
+  if(v.length!==6){toast('الرقم المرجعي ستة أرقام مطبوعة تحت الكود');return;}
+  var m=matchOutcome(state.scanSignal);
+  acceptProof('رقم مرجعي يدوي — '+m.label);
+}
+function scanException(kind){
+  var c=custById(state.visitCustomerId);
+  if(kind==='pending'){
+    proofLog.noProof.unshift({customer:c.name,rep:identity().name,reason:'الكود لم يصل بعد',when:'اليوم',approved:'تلقائي'});
+    acceptProof('بلا مسح — الكود لم يصل بعد');
+  }else if(kind==='damaged'){
+    proofLog.noProof.unshift({customer:c.name,rep:identity().name,reason:'ورقة مفقودة أو تالفة',when:'اليوم',approved:'طلب إعادة طباعة'});
+    toast('فُتح طلب إعادة طباعة ورقة الكود للمشرف');
+    acceptProof('بلا مسح — ورقة مفقودة أو تالفة');
+  }else if(kind==='approved'){
+    openSheet('زيارة بلا مسح','تتطلب موافقة مشرف وسببًا مكتوبًا',
+      field('سبب عدم المسح','<input class="input" id="noScanReason" placeholder="مثال: الكاميرا معطلة">')
+      +field('المشرف الموافق',sel('noScanApprover',reps.filter(function(r){return r.role==='supervisor'||r.role==='manager';}).map(function(r){return r.name;}),'عمار'))
+      +'<button class="btn primary" onclick="approveNoScan()">طلب الموافقة والمتابعة</button>');
+  }else if(kind==='closed'){
+    state.visitResult='closed';
+    acceptProof('محل مغلق — إثبات بالموقع والوقت');
+  }
+}
+function approveNoScan(){
+  var reason=document.getElementById('noScanReason').value.trim();
+  if(!reason){toast('اكتب سبب عدم المسح');return;}
+  var approver=document.getElementById('noScanApprover').value;
+  var c=custById(state.visitCustomerId);
+  proofLog.noProof.unshift({customer:c.name,rep:identity().name,reason:reason,when:'اليوم',approved:approver});
+  closeSheet();
+  acceptProof('بلا مسح — بموافقة '+approver);
+}
+function acceptProof(proof){
+  state.proof=proof;
+  /* نتيجة الزيارة تبدأ فارغة دائمًا، إلا مسار «المحل مغلق» الذي اختاره المندوب بنفسه في شاشة المسح */
+  if(proof.indexOf('محل مغلق')!==0){state.visitResult='';state.visitReason=-1;visitItems=null;}
+  var c=custById(state.visitCustomerId);
+  if(c.code==='delivered'&&proof.indexOf('مسح الكود')===0)c.code='active';
+  toast('سُجل إثبات الزيارة: '+proof);
+  go('visit');
+}
+function codeSheet(id){
+  var c=custById(id);
+  openSheet('ورقة كود الزيارة',esc(c.name)+' — '+COMPANY.name,
+    '<div class="print-sheet" id="printArea"><h3>'+esc(c.name)+'</h3>'
+    +'<div class="muted fs12 mb12">'+COMPANY.name+' — '+districtLabel(c.district)+'</div>'
+    +'<div class="qr-box"><div id="qrCode"></div></div>'
+    +'<div class="center b700">الرقم المرجعي: <span class="ltr">'+c.ref+'</span></div>'
+    +instructionText(c)
+    +signHtml(false)+'</div><div class="sp12"></div>'
+    +exportBar('code:'+id)
+    +(c.code==='pending'?'<button class="btn amber" onclick="confirmCodeDelivery('+id+')">تأكيد تسليم الورقة للعميل</button>':''));
+  drawQr(c);
+}
+function instructionText(c){
+  var steps=[
+    'الاحتفاظ بهذه الورقة في مكان ظاهر قرب صندوق المحل.',
+    'تقديمها لمندوبنا عند كل زيارة ليمسح الكود بهاتفه، فتتسجل زيارتكم فورًا في نظامنا.',
+    'عدم مشاركة صورة الكود مع أي شخص آخر، فهو خاص بمحلكم وحده.',
+    'إعلامنا عند فقدان الورقة أو تلفها لنرسل لكم بديلًا عنها.'
+  ];
+  return '<div class="instr">'
+    +'<p><b>أهلًا بكم في عائلة '+esc(COMPANY.name)+'</b></p>'
+    +'<p>هذه الورقة تحمل الكود الخاص بمحلكم:</p>'
+    +'<span class="shop-name">'+esc(c.name)+'</span>'
+    +'<p>وهو إثبات زيارات مندوبنا لكم ووسيلتنا لضمان خدمتكم في موعدها ومتابعة طلباتكم بدقة.</p>'
+    +'<p>نرجو منكم بلطف:</p>'
+    +steps.map(function(t,i){return '<div class="instr-step"><span class="step-num">'+(i+1)+'</span><span class="step-txt">'+t+'</span></div>';}).join('')
+    +'<p>شكرًا لثقتكم، ويسعدنا خدمتكم دائمًا.</p>'
+    +'<p>للتواصل: <span class="ltr">'+fmtPhone(COMPANY.phone)+'</span></p></div>';
+}
+function instructionSheet(id){
+  var c=custById(id);
+  openSheet('ورقة تعليمات العميل',esc(c.name),
+    '<div class="print-sheet" id="printArea"><h3>'+esc(c.name)+'</h3>'+instructionText(c)+signHtml(false)+'</div>'
+    +exportBar('code:'+id));
+}
+function drawQr(c){
+  var el=document.getElementById('qrCode');
+  if(!el)return;
+  el.innerHTML='';
+  if(typeof QRCode!=='undefined'){
+    new QRCode(el,{text:'CAPTAIN-VISIT-'+c.id+'-'+c.ref,width:180,height:180,colorDark:'#14313D',colorLight:'#F2F7F9',correctLevel:QRCode.CorrectLevel.M});
+  }else{
+    var h=hash(c.name+c.ref),cells='';
+    for(var i=0;i<21*21;i++)cells+='<span class="qr-cell '+(((h>>((i%24)))&1)?'on':'off')+'"></span>';
+    el.innerHTML='<div class="qr-fallback">'+cells+'</div>';
+  }
+}
+function confirmCodeDelivery(id){
+  var c=custById(id);
+  c.code='delivered';
+  closeSheet();queueSync(1);
+  toast('أُكّد تسليم ورقة الكود إلى '+c.name);
+  renderScreen(state.screen);
+}
+function reprintCode(id){
+  toast('أُرسلت ورقة الكود إلى الطابعة');
+  codeSheet(id);
+}
+function regenerateCode(id){
+  if(!can('rotateCode')){denyPerm('rotateCode');return;}
+  var c=custById(id);
+  confirmSheet('إعادة توليد الكود','سيُبطل الكود الحالي ل'+esc(c.name)+' ويُولد كود جديد بورقة جديدة. تُستعمل عند تسرب الكود أو فقدان الورقة.','إعادة التوليد','confirmRegenerate('+id+')',false);
+}
+function confirmRegenerate(id){
+  var c=custById(id);
+  c.ref=String(100000+Math.floor(Math.random()*900000));
+  c.code='pending';
+  closeSheet();queueSync(1);
+  toast('وُلد كود جديد — الرقم المرجعي '+c.ref);
+  codeSheet(id);
+}
+/* ===== تسجيل زيارة ===== */
+var visitItems=null;
+function renderVisit(){
+  var c=custById(state.visitCustomerId);
+  if(!visitItems)visitItems=MATERIALS.filter(function(x){return x.active;}).slice(0,1).map(function(x){return {mat:x.id,qty:1};});
+  var r=state.visitResult;
+  var h='<div class="card"><div class="flex-c"><span class="tile-icon amber">'+ic(catById(c.cat).icon,24)+'</span>'
+    +'<div class="f1"><div class="title16">'+esc(c.name)+'</div>'
+    +'<div class="muted fs12 mt4">'+districtLabel(c.district)+' — '+balanceLabel()+' '+moneyText(viewBalance(c)||0)+'</div></div>'
+    +visitBadge(c)+'</div>'
+    +kv('إثبات الزيارة',esc(state.proof||'لم يُسجل بعد'))+'</div>'
+    +field('نتيجة الزيارة',sel('visitResultSel',[['','اختر نتيجة الزيارة'],['sold','تم البيع'],['noorder','لم يطلب'],['defer','طلب تأجيل'],['closed','محل مغلق']],r,"state.visitResult=this.value;state.visitReason=-1;renderVisit()"));
+  /* بلا نتيجة مختارة لا يظهر شيء آخر: لا مواد ولا أسباب ولا ملاحظة ولا حفظ */
+  if(!r){document.getElementById('visitBody').innerHTML=h;return;}
+  if(r==='sold'){
+    h+='<div class="sec-title">مواد البيع — '+tierLabel(tierForCustomer(c))+'</div>'
+      +visitItems.map(function(it,i){
+        var m=matById(it.mat);
+        return '<div class="card">'+field('المادة',sel('visitMat'+i,MATERIALS.filter(function(x){return x.active;}).map(function(x){return [x.id,x.name];}),it.mat,"visitItems["+i+"].mat=this.value;renderVisit()"))
+          +'<div class="flex-c"><span class="f1">الكمية ('+m.unit+') — سعر الوحدة '+moneyText(m[tierForCustomer(c)])+'</span>'
+          +'<span class="qty-ctl"><button onclick="visitQty('+i+',-1)" aria-label="إنقاص">'+ic('minus',18)+'</button>'
+          +'<input inputmode="numeric" value="'+it.qty+'" onchange="visitItems['+i+'].qty=Math.max(0,parseInt(this.value,10)||0);renderVisit()" aria-label="الكمية">'
+          +'<button onclick="visitQty('+i+',1)" aria-label="زيادة">'+ic('plus',18)+'</button></span></div>'
+          +kv('قيمة البند',money(it.qty*m[tierForCustomer(c)]))+'</div>';
+      }).join('')
+      +'<button class="btn ghost" onclick="visitItems.push({mat:\'m3\',qty:1});renderVisit()">'+ic('plus',18)+' إضافة مادة</button>'
+      +'<div class="card mt12">'+field('طريقة الدفع',sel('visitPay',payAllowed(c).map(function(id){return [id,payById(id).name];}),payAllowed(c)[0]))
+      +kv('إجمالي البيع',money(visitTotal(c)))+'</div>';
+  }else if(r==='noorder'){
+    h+='<div class="sec-title">سبب عدم الطلب</div>'+reasonListHtml(NO_ORDER_REASONS);
+  }else if(r==='defer'){
+    h+='<div class="sec-title">سبب التأجيل</div>'+reasonListHtml(DEFER_REASONS)
+      +field('موعد الزيارة القادمة','<input class="input" type="date" id="deferDate" value="'+datePlus(2)+'">')
+      +field('الوقت','<input class="input" type="time" id="deferTime" value="10:00">');
+  }else if(r==='closed'){
+    h+='<div class="sec-title">حالة المحل</div>'+reasonListHtml(CLOSED_REASONS)
+      +field('صورة الباب','<input class="input" type="file" accept="image/*" id="closedPhoto" onchange="toast(\'أُرفقت صورة الباب بالزيارة\')">');
+  }
+  h+='<div class="sec-title">ملاحظة الزيارة</div><div class="card"><textarea class="input" id="visitNote" placeholder="ملاحظة حرة"></textarea></div>'
+    +'<button class="btn amber" onclick="saveVisit()">حفظ الزيارة</button>'+signHtml(false);
+  document.getElementById('visitBody').innerHTML=h;
+}
+function reasonListHtml(list){
+  return '<div class="reason-list">'+list.map(function(r,i){
+    return '<button class="reason'+(state.visitReason===i?' on':'')+'" onclick="state.visitReason='+i+';renderVisit()">'
+      +'<span class="radio">'+(state.visitReason===i?ic('check',12):'')+'</span>'
+      +'<span><span class="t">'+r[0]+'</span><span class="s">'+r[1]+'</span></span></button>';
+  }).join('')+'</div>';
+}
+function visitQty(i,d){visitItems[i].qty=Math.max(0,visitItems[i].qty+d);renderVisit();}
+function visitTotal(c){
+  return visitItems.reduce(function(a,it){return a+it.qty*matById(it.mat)[tierForCustomer(c)];},0);
+}
+function saveVisit(){
+  var c=custById(state.visitCustomerId);ensureDetails(c);
+  var r=state.visitResult;
+  if(!r){toast('اختر نتيجة الزيارة أولًا');return;}
+  if(r!=='sold'&&state.visitReason<0){toast('اختر السبب أولًا');return;}
+  if(!state.proof&&r!=='closed'){toast('امسح كود العميل أولًا لإثبات الحضور، أو اختر مسار استثناء من شاشة المسح');go('scan');return;}
+  var labels={sold:'تم البيع',noorder:'لم يطلب',defer:'طلب تأجيل',closed:'محل مغلق'};
+  var note=(document.getElementById('visitNote')||{}).value||'';
+  if(r==='sold'){
+    var total=roundMoney(visitTotal(c));
+    var pay=document.getElementById('visitPay').value;
+    if(pay==='credit'&&totalBalance(c)+total>c.credit){
+      toast('هذه الفاتورة تتجاوز سقف دين العميل — السقف '+moneyText(c.credit)+' والرصيد بعدها '+moneyText(totalBalance(c)+total));
+      return;
+    }
+    var seenMats={};
+    for(var vi=0;vi<visitItems.length;vi++){
+      var vit=visitItems[vi];
+      if(vit.qty<=0){toast('كمية كل مادة أكبر من صفر');return;}
+      if(seenMats[vit.mat]){toast('المادة مكررة في البنود — اجمع كميتها في بند واحد');return;}
+      seenMats[vit.mat]=1;
+      if(vit.qty>vanQty(ME,vit.mat)){toast('الكمية أكبر مما في السيارة: '+matById(vit.mat).name+' المتوفر '+fmt(vanQty(ME,vit.mat))+' '+matById(vit.mat).unit);return;}
+    }
+    var acc=c.repAccounts.filter(function(a){return a.rep===ME;})[0];
+    if(pay==='credit'&&acc)acc.balance+=total;
+    visitItems.forEach(function(it){var m=matById(it.mat);m.van=Math.max(0,m.van-it.qty);});
+    if(pay==='cheque')cheques.unshift({id:Date.now(),customer:c.name,bank:'—',amount:total,due:datePlus(14),status:'مستلم',invoiceNo:state.invNo,rep:ME});
+    invoicesLog.unshift({no:state.invNo++,type:'عميل',who:c.name,customerId:c.id,district:c.district,rep:state.viewRole==='rep'?ME:identity().name,pay:pay,total:total,paid:pay==='credit'?0:total,returnsValue:0,daysAgo:0,date:gregDate(0),lineItems:visitItems.map(function(it){return {mat:it.mat,qty:it.qty,price:matById(it.mat)[tierForCustomer(c)]};}),payments:pay==='credit'?[]:[{amount:total,method:pay,when:'اليوم',by:identity().name}]});
+    note=note||'فاتورة بقيمة '+moneyText(total)+' — '+payById(pay).name;
+  }else if(r==='noorder'){
+    note=note||NO_ORDER_REASONS[state.visitReason][0];
+  }else if(r==='defer'){
+    note=note||DEFER_REASONS[state.visitReason][0]+' — الموعد '+fmtDateInput(document.getElementById('deferDate').value);
+  }else{
+    note=note||CLOSED_REASONS[state.visitReason][0];
+  }
+  c.visits.unshift({result:labels[r],when:gregDate(0),by:identity().name,proof:state.proof||'بلا إثبات',note:note});
+  c.status=r==='sold'||r==='noorder'?'done':r==='defer'?'waiting':'closed';
+  c.lastDays=0;
+  visitItems=null;
+  queueSync(1);
+  toast('سُجلت الزيارة: '+labels[r]+' — '+c.name);
+  back();back();
+}
+/* ===== تصدير PDF ومشاركة وطباعة ===== */
+/* ===== مركز الإخراج: قالب مستند واحد بأربع وجهات — معاينة وPDF، A4، رول 80، رول 58 ===== */
+function docCell(v,num){return {v:v,num:!!num};}
+function periodLabel(){
+  return {today:'اليوم — '+gregDate(0),week:'آخر أسبوع حتى '+gregDate(0),month:'آخر شهر حتى '+gregDate(0)}[state.reportPeriod]||gregDate(0);
+}
+function docMeta(period,scope){
+  var now=new Date();
+  var time=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  return [['الفترة',period],['أعدّه',identity().name+' — '+roleById(state.viewRole).name],
+    ['وقت الصدور',gregDate(0)+' — '+time],['آخر مزامنة',state.lastSync],
+    ['العملة','ليرة سورية جديدة ('+state.currencyUnit+')'],['نطاق التقرير',scope]];
+}
+function reportDocData(tab){
+  var d=ROLE_NUMBERS[state.viewRole][state.reportPeriod]||roleNumbers();
+  var scope=scopeLabel(),period=periodLabel();
+  if(tab==='dayclose'){
+    var names=reportRepNames();
+    var rep=names.indexOf(state.reportRep)>-1?state.reportRep:names[0];
+    var x=dayCloseData(rep);
+    var closed=(state.dayClose&&state.dayClose.rep===rep)?state.dayClose:null;
+    return {title:'إغلاق يوم المندوب — '+rep,period:'اليوم — '+gregDate(0),scope:scope,
+      inds:[[fmt(x.sales),'مبيعات اليوم '+state.currencyUnit],[fmt(x.collected),'قبض اليوم '+state.currencyUnit],[fmt(x.expectedCash),'عهدة نقدية متوقعة '+state.currencyUnit]],
+      cols:[{t:'البند'},{t:'القيمة',num:1}],
+      rows:[['فواتير اليوم',docCell(fmt(x.invCount)+' فاتورة',1)],['مبيعات اليوم',docCell(fmt(x.sales),1)],
+        ['قبض نقدًا',docCell(fmt(x.cash),1)],['قبض تحويل',docCell(fmt(x.transfer),1)],['قبض شيكات',docCell(fmt(x.cheque),1)],
+        ['مصاريف اليوم',docCell(fmt(x.expenses),1)],['منها نقدًا',docCell(fmt(x.expCash),1)],
+        ['مرتجعات اليوم',docCell(fmt(x.returnsCount)+' — '+fmt(x.returnsValue),1)],
+        ['الزيارات',docCell(x.visits,1)],['تغطية شوارع قسمه',docCell(fmt(x.coverage)+'%',1)],
+        ['مخزون السيارة آخر اليوم',docCell(fmt(x.vanUnits)+' وحدة — '+fmt(x.vanValue),1)],
+        ['النقد المعدود',closed?docCell(fmt(closed.counted),1):'لم يُغلق يومه بعد'],
+        ['فرق العهدة',closed?(closed.variance===0?'مطابقة':(closed.variance>0?'زائد ':'ناقص ')+fmt(Math.abs(closed.variance))):'—'],
+        ['سُلّمت العهدة إلى',closed?closed.receiver:'—'],
+        ['فروق جرد السيارة',closed?(closed.vanVariances.length?closed.vanVariances.map(function(v){return v.name+': مسجل '+fmt(v.system)+' ومعدود '+fmt(v.counted);}).join(' — '):'مطابق'):'—'],
+        ['اعتماد المشرف',closed&&closed.approvedBy?closed.approvedBy:'بانتظار الاعتماد']],
+      totals:[['العهدة النقدية المتوقعة',fmt(x.expectedCash)+' '+state.currencyUnit,1]],
+      tempNo:'DC-'+rep.length+fmt(x.sales)};
+  }
+  if(tab==='aging'){
+    var debtors=agingDebtors();
+    var total=debtors.reduce(function(a,c){return a+(viewBalance(c)||0);},0);
+    var over60=debtors.filter(function(c){return c.debtDays>60;}).reduce(function(a,c){return a+(viewBalance(c)||0);},0);
+    var list=debtors.slice().sort(function(a,b){return (b.debtDays||0)-(a.debtDays||0);});
+    return {title:'أعمار الديون',period:period,scope:scope,
+      inds:[[fmt(total),'إجمالي الدين '+state.currencyUnit],[fmt(over60),'دين فوق 60 يومًا '+state.currencyUnit],[fmt(debtors.length),'عميلًا عليه رصيد']],
+      cols:[{t:'الشريحة'},{t:'عملاء',num:1},{t:'المبلغ',num:1},{t:'النسبة',num:1}],
+      rows:AGING_BUCKETS.map(function(b){
+        var sub=debtors.filter(function(c){return agingBucketOf(c).id===b.id;});
+        var amt=sub.reduce(function(a,c){return a+(viewBalance(c)||0);},0);
+        return [b.name,docCell(fmt(sub.length),1),docCell(fmt(amt),1),docCell(fmt(total?Math.round(amt/total*100):0)+'%',1)];
+      }).concat(list.map(function(c){
+        return [c.name+' — '+districtLabel(c.district)+' — دين منذ '+fmt(c.debtDays)+' يومًا',docCell('',1),docCell(fmt(viewBalance(c)||0),1),docCell('',1)];
+      })),
+      totals:[['إجمالي الدين',fmt(total)+' '+state.currencyUnit,1]],long:list.length>12};
+  }
+  if(tab==='dormant'){
+    var dm=dormantList();
+    return {title:'العملاء الخاملون — منذ '+fmt(state.dormantDays)+' يومًا فأكثر',period:period,scope:scope,
+      inds:[[fmt(dm.length),'عميلًا خاملًا'],[fmt(dm.reduce(function(a,c){return a+(viewBalance(c)||0);},0)),'أرصدة الخاملين '+state.currencyUnit],[fmt(dm.length?(dm[0].lastOrderDays||0):0),'يومًا أطول خمول']],
+      cols:[{t:'العميل'},{t:'الحي'},{t:'آخر طلب قبل',num:1},{t:'الرصيد',num:1}],
+      rows:dm.map(function(c){return [c.name,districtLabel(c.district),docCell(fmt(c.lastOrderDays)+' يومًا',1),docCell(fmt(viewBalance(c)||0),1)];}),
+      totals:[['عدد الخاملين',fmt(dm.length)+' عميلًا',1]],long:dm.length>12};
+  }
+  if(tab==='noorder'){
+    var nd=noorderData();
+    var tot=nd.reduce(function(a,x){return a+x.total;},0);
+    return {title:'اتجاه أسباب لم يطلب',period:state.noorderPeriod==='months'?'آخر 4 أشهر':'آخر 6 أسابيع',scope:scope,
+      inds:[[fmt(nd.reduce(function(a,x){return a+x.vals[x.vals.length-1];},0)),'مرة في الفترة الأخيرة'],[fmt(tot),'مرة في كامل المدى'],[fmt(nd.length),'سببًا مسجلًا']],
+      cols:[{t:'السبب'},{t:'الأخير',num:1},{t:'السابق',num:1},{t:'مجموع المدى',num:1}],
+      rows:nd.map(function(x){return [x.reason,docCell(fmt(x.vals[x.vals.length-1]),1),docCell(fmt(x.vals[x.vals.length-2]),1),docCell(fmt(x.total),1)];}),
+      totals:[['مجموع مرات لم يطلب',fmt(tot)+' مرة',1]]};
+  }
+  if(tab==='exceptions'){
+    var ex=exceptionRows();
+    var open=ex.filter(function(r){return !reviewedExceptions[r.id];}).length;
+    return {title:'استثناءات اليوم',period:'اليوم — '+gregDate(0),scope:scope,
+      inds:[[fmt(open),'بانتظار المراجعة'],[fmt(ex.length-open),'رُوجع'],[fmt(ex.length),'استثناء كليًا']],
+      cols:[{t:'الاستثناء'},{t:'الوقت'},{t:'الحالة'}],
+      rows:ex.map(function(r){return [r.title+' — '+r.sub.replace(/<[^>]*>/g,''),r.when,reviewedExceptions[r.id]?'رُوجع':'بانتظار المراجعة'];}),
+      totals:[['بانتظار المراجعة',fmt(open)+' استثناء',1]],long:ex.length>12};
+  }
+  if(tab==='variance'){
+    var vr=varianceRows();
+    return {title:'فروق الجرد والتحميل',period:period,scope:scope,
+      inds:[[fmt(vr.reduce(function(a,r){return a+r.loaded;},0)),'وحدة حُمّلت'],[fmt(vr.reduce(function(a,r){return a+r.sold;},0)),'وحدة بيعت'],[fmt(vr.reduce(function(a,r){return a+Math.abs(r.diff);},0)),'وحدة فرق جرد مطلق']],
+      cols:[{t:'السيارة — المندوب'},{t:'حُمّل',num:1},{t:'بيع',num:1},{t:'رجع',num:1},{t:'المتوقع',num:1},{t:'المعدود',num:1},{t:'الفرق',num:1}],
+      rows:vr.map(function(r){return [r.name,docCell(fmt(r.loaded),1),docCell(fmt(r.sold),1),docCell(fmt(r.returned),1),docCell(fmt(r.expected),1),docCell(fmt(r.counted),1),docCell((r.diff>0?'+':'')+fmt(r.diff),1)];}),
+      totals:[['فرق الجرد المطلق',fmt(vr.reduce(function(a,r){return a+Math.abs(r.diff);},0))+' وحدة',1]]};
+  }
+  if(tab==='chequesdue'){
+    var win=parseInt(state.chequeWindow,10);
+    var list=visibleCheques().slice().sort(function(a,b){return chequeDueDays(a)-chequeDueDays(b);});
+    var soon=list.filter(function(ch){return ch.status!=='مرتجع'&&ch.status!=='محصّل'&&chequeDueDays(ch)<=win;});
+    var bounced=list.filter(function(ch){return ch.status==='مرتجع';});
+    return {title:'شيكات مستحقة قريبًا ومرتجعة',period:'الاستحقاق خلال '+fmt(win)+' يومًا',scope:scope,
+      inds:[[fmt(soon.length),'شيك يستحق قريبًا'],[fmt(soon.reduce(function(a,c){return a+c.amount;},0)),'قيمتها '+state.currencyUnit],[fmt(bounced.length),'شيك مرتجع']],
+      cols:[{t:'العميل'},{t:'البنك'},{t:'الاستحقاق',num:1},{t:'المبلغ',num:1},{t:'الحالة'}],
+      rows:list.map(function(ch){return [ch.customer,ch.bank,docCell(fmtDateInput(ch.due),1),docCell(fmt(ch.amount),1),ch.status];}),
+      totals:[['قيمة المستحقة قريبًا',fmt(soon.reduce(function(a,c){return a+c.amount;},0))+' '+state.currencyUnit,1],
+        ['قيمة المرتجعة',fmt(bounced.reduce(function(a,c){return a+c.amount;},0))+' '+state.currencyUnit,1]],long:list.length>12};
+  }
+  if(tab==='covtrend'){
+    var dists=scopedDistricts();
+    var weekly=state.covTrendMode==='weekly';
+    var rows=dists.map(function(dist){
+      var now=coveragePct(dist);
+      return {dist:dist,now:now,customers:districtCustomers(dist).length};
+    }).sort(function(a,b){return a.now-b.now;});
+    var avg=rows.length?Math.round(rows.reduce(function(a,r){return a+r.now;},0)/rows.length):0;
+    return {title:'تغطية الأحياء عبر الزمن',period:weekly?'آخر 6 أسابيع':'آخر 4 أشهر',scope:scope,
+      inds:[[fmt(avg)+'%','متوسط التغطية الآن'],[fmt(rows.length),'حيًا في النطاق'],[fmt(rows.filter(function(r){return r.now<50;}).length),'حيًا تغطيته دون 50%']],
+      cols:[{t:'الحي'},{t:'عملاء مسجلون',num:1},{t:'التغطية الآن',num:1}],
+      rows:rows.map(function(r){return [districtLabel(r.dist),docCell(fmt(r.customers),1),docCell(fmt(r.now)+'%',1)];}),
+      totals:[['متوسط التغطية',fmt(avg)+'%',1]],long:rows.length>12};
+  }
+  if(tab==='fair'){
+    var fr=fairRows();
+    return {title:'أداء مندوب مقارن بعدل',period:state.fairPeriod==='month'?'الشهر':'الأسبوع',scope:scope,
+      note:'المقارنة منسوبة لعملاء خطة كل مندوب وأيام عمله: الأرقام لكل 10 عملاء خطة في يوم عمل واحد.',
+      inds:[[fmt(fr.length),'مندوبًا في المقارنة'],[fmt(fr.reduce(function(a,r){return a+r.sales;},0)),'مبيعات الفترة '+state.currencyUnit],[fmt(fr.reduce(function(a,r){return a+r.visits;},0)),'زيارة في الفترة']],
+      cols:[{t:'المندوب'},{t:'عملاء خطته',num:1},{t:'أيام عمله',num:1},{t:'زيارات /10/يوم',num:1},{t:'مبيعات /10/يوم',num:1}],
+      rows:fr.map(function(r){return [r.name,docCell(fmt(r.planCust),1),docCell(fmt(r.workdays),1),docCell(fmt(r.visitsPer10),1),docCell(fmt(r.salesPer10),1)];}),
+      totals:[['مبيعات الفترة',fmt(fr.reduce(function(a,r){return a+r.sales;},0))+' '+state.currencyUnit,1]]};
+  }
+  if(tab==='followups'){
+    var fu=followUps.filter(function(f){
+      if(state.viewRole==='manager')return true;
+      if(state.viewRole==='supervisor')return teamRepNames().indexOf(f.rep)>-1||f.rep===ME;
+      return f.rep===ME;
+    }).slice().sort(function(a,b){return a.date<b.date?-1:1;});
+    var due=fu.filter(function(f){return !f.done&&f.date<=datePlus(0);});
+    var over=fu.filter(function(f){return !f.done&&f.date<datePlus(0);});
+    return {title:'متابعات مستحقة',period:period,scope:scope,
+      inds:[[fmt(due.length),'متابعة مستحقة اليوم'],[fmt(over.length),'متابعة متأخرة'],[fmt(fu.filter(function(f){return f.done;}).length),'متابعة أُنجزت']],
+      cols:[{t:'العميل'},{t:'الحي'},{t:'الموعد',num:1},{t:'السبب'},{t:'الحالة'}],
+      rows:fu.map(function(f){var c=custById(f.customerId);
+        return [c.name,districtLabel(c.district),docCell(fmtDateInput(f.date),1),f.reason,f.done?'أُنجزت':(f.date<datePlus(0)?'متأخرة':'مستحقة')];}),
+      totals:[['مستحقة اليوم',fmt(due.length)+' متابعة',1]],long:fu.length>12};
+  }
+  if(tab==='syncqueue'){
+    return {title:'طابور المزامنة',period:'حتى '+gregDate(0),scope:scope,
+      inds:[[fmt(syncItems.length),'عملية معلقة'],[fmt(syncItems.reduce(function(a,x){return a+x.tries;},0)),'محاولة إرسال'],[state.lastSync,'آخر مزامنة ناجحة']],
+      cols:[{t:'النوع'},{t:'العملية'},{t:'الوقت'},{t:'سبب التأخر'},{t:'محاولات',num:1}],
+      rows:syncItems.map(function(x){return [x.type,x.title,x.when,x.reason,docCell(fmt(x.tries),1)];}),
+      totals:[['عمليات معلقة',fmt(syncItems.length)+' عملية',1]]};
+  }
+  if(tab==='audit'){
+    var al=auditLog;
+    return {title:'سجل تدقيق بشري',period:period,scope:scope,
+      inds:[[fmt(al.length),'حدثًا مسجلًا'],[fmt(al.filter(function(a){return a.kind==='price';}).length),'تغيير سعر'],[fmt(al.filter(function(a){return a.kind==='perm';}).length),'تغيير صلاحية']],
+      cols:[{t:'الحدث'},{t:'الفاعل'},{t:'الوقت'}],
+      rows:al.map(function(a){return [a.text,a.who,a.when];}),
+      totals:[['أحداث مسجلة',fmt(al.length)+' حدثًا',1]],long:al.length>12};
+  }
+  if(tab==='sales'){
+    var maxD={today:0,week:6,month:29}[state.reportPeriod];
+    var invs=visibleInvoices().filter(function(inv){return inv.status!=='cancelled'&&(inv.daysAgo||0)<=maxD;});
+    return {title:'المبيعات والفواتير',period:period,scope:scope,
+      inds:[[fmt(invs.reduce(function(a,i){return a+i.total;},0)),'مبيعات الفترة '+state.currencyUnit],
+        [fmt(invs.reduce(function(a,i){return a+(i.paid||0);},0)),'محصّل '+state.currencyUnit],
+        [fmt(invs.reduce(function(a,i){return a+invRemaining(i);},0)),'متبقٍ '+state.currencyUnit]],
+      cols:[{t:'الفاتورة'},{t:'العميل'},{t:'المندوب'},{t:'الإجمالي',num:1},{t:'المتبقي',num:1}],
+      rows:invs.map(function(inv){return [docCell(String(inv.no),1),inv.who,inv.rep||'—',docCell(fmt(inv.total),1),docCell(fmt(invRemaining(inv)),1)];}),
+      totals:[['مبيعات الفترة',fmt(invs.reduce(function(a,i){return a+i.total;},0))+' '+state.currencyUnit,1]],long:invs.length>12};
+  }
+  if(tab==='balances'){
+    var sorted=visibleCustomers(customers).slice().sort(function(a,b){return (viewBalance(b)||0)-(viewBalance(a)||0);});
+    return {title:'أرصدة العملاء وسقوف الدين',period:period,scope:scope,
+      inds:[[fmt(debtsTotal()),balanceLabel()+' — ديون '+state.currencyUnit],
+        [fmt(sorted.filter(function(c){return (viewBalance(c)||0)>c.credit;}).length),'عميلًا متجاوزًا سقفه'],
+        [fmt(sorted.length),'عميلًا في النطاق']],
+      cols:[{t:'العميل'},{t:'الحي'},{t:balanceLabel(),num:1},{t:'سقف الدين',num:1}],
+      rows:sorted.map(function(c){return [c.name,districtLabel(c.district),docCell(fmt(viewBalance(c)||0),1),docCell(fmt(c.credit),1)];}),
+      totals:[['إجمالي الديون',fmt(debtsTotal())+' '+state.currencyUnit,1]],long:sorted.length>12};
+  }
+  if(tab==='visits'){
+    var list=visibleCustomers(customers);
+    return {title:'الزيارات',period:period,scope:scope,
+      inds:[[d.visits,'زيارة منجزة في النطاق'],[fmt(list.filter(function(c){return c.status==='done';}).length),'عميلًا مزارًا اليوم'],[fmt(list.length),'عميلًا في النطاق']],
+      cols:[{t:'العميل'},{t:'الحي'},{t:'الحالة'},{t:'آخر زيارة'}],
+      rows:list.map(function(c){return [c.name,districtLabel(c.district),
+        {done:'مزار اليوم',closed:'مغلق — غير موجود',waiting:'بانتظار الزيارة',order:'طلب جديد',unvisited:'لم يُزر بعد'}[c.status]||c.status,
+        gregDate(c.lastDays)];}),
+      totals:[['زيارات الفترة',d.visits+' زيارة',1]],long:list.length>12};
+  }
+  if(tab==='coverage'){
+    var covSecs=state.viewRole==='manager'?citySections(state.city)
+      :state.viewRole==='supervisor'?citySections(state.city).filter(funct

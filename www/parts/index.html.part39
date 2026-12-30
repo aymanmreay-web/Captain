@@ -1,0 +1,698 @@
+|null,
+    postponed_to:r==='defer'?(document.getElementById('deferDate')||{}).value||null:null,
+    closed_reason:r==='closed'&&CLOSED_REASONS[state.visitReason]?CLOSED_REASONS[state.visitReason][0]:null,
+    note:note||reasonName||null,
+    lat:realGPS?realGPS.lat:null,lng:realGPS?realGPS.lng:null,
+    accuracy_m:realGPS?Math.round(realGPS.acc):null,
+    visited_at:new Date().toISOString(),client_uuid:visitUuid,created_by:ctx.profile_id,
+    proof_method:state.proof&&state.proof.indexOf('مسح الكود')===0?'qr_scan':state.proof&&state.proof.indexOf('رقم مرجعي')===0?'manual_reference':state.proof?'exception_approved':null,
+    match_status:state.proofMatch||null,
+    match_distance_m:state.proofDistance!=null?Math.round(state.proofDistance):null};
+  if(r==='sold'){
+    var total=roundMoney(visitTotal(c));
+    var pay=document.getElementById('visitPay').value;
+    if(pay==='credit'&&totalBalance(c)+total>c.credit){
+      toast('هذه الفاتورة تتجاوز سقف دين العميل — السقف '+moneyText(c.credit)+' والرصيد بعدها '+moneyText(totalBalance(c)+total));
+      return;
+    }
+    var seenMats={};
+    for(var vi=0;vi<visitItems.length;vi++){
+      var vit=visitItems[vi];
+      if(vit.qty<=0){toast('كمية كل مادة أكبر من صفر');return;}
+      if(seenMats[vit.mat]){toast('المادة مكررة في البنود — اجمع كميتها في بند واحد');return;}
+      seenMats[vit.mat]=1;
+    }
+    enqueue('insert',{table:'visits',row:row},'زيارة '+c.name);
+    var invUuid=luuid();
+    enqueue('rpc',{name:'create_invoice',onResult:'invoiceNumber',args:{p_customer:c._uuid,
+      p_items:visitItems.map(function(it){var m=matById(it.mat);return {item_id:m._uuid,quantity:it.qty,unit_price:m[tierForCustomer(c)]};}),
+      p_client_uuid:invUuid,p_discount:0}},'فاتورة '+c.name);
+    if(pay!=='credit'){
+      enqueue('rpc',{name:'record_payment',onResult:'receiptNumber',args:{p_customer:c._uuid,p_amount:total,
+        p_method:pay==='cheque'?'check':pay,p_client_uuid:luuid()}},'قبض '+c.name);
+    }
+    visitItems.forEach(function(it){var m=matById(it.mat);m.van=Math.max(0,m.van-it.qty);});
+    note=note||'فاتورة بقيمة '+moneyText(total)+' — '+payById(pay).name;
+  }else{
+    enqueue('insert',{table:'visits',row:row},'زيارة '+c.name);
+    if(r==='noorder')note=note||reasonName;
+    else if(r==='defer')note=note||DEFER_REASONS[state.visitReason][0];
+    else note=note||CLOSED_REASONS[state.visitReason][0];
+  }
+  c.visits.unshift({result:labels[r],when:gregDate(0),by:ME,proof:state.proof||'بلا إثبات',note:note});
+  c.status=r==='sold'||r==='noorder'?'done':r==='defer'?'waiting':'closed';
+  c.lastDays=0;
+  visitItems=null;state.proof=null;state.proofMatch=null;state.proofDistance=null;
+  afterSave('سُجلت الزيارة: '+labels[r]+' — '+c.name);
+  back();back();
+};
+openInvoice=function(){
+  if(!state.invCustomerId&&customers.length)state.invCustomerId=customers[0].id;
+  go('invoice');
+};
+saveInvoice=function(){
+  var c=state.invType==='customer'?custById(state.invCustomerId):null;
+  var total=invTotal();
+  if(total<=0){toast('أضف بندًا واحدًا على الأقل بكمية أكبر من صفر');return;}
+  if(state.invType!=='customer'){
+    toast('الفاتورة النقدية بلا عميل والحساب العام يحتاجان عميلًا مسجلًا في القاعدة — اختر عميلًا أو أنشئ حسابًا عامًا من العملاء');
+    return;
+  }
+  var paid=parseInt((document.getElementById('invPaid')||{}).value,10)||0;
+  var seenInv={};
+  for(var ii=0;ii<state.invItems.length;ii++){
+    var iit=state.invItems[ii];
+    if(iit.qty<=0){toast('كمية كل بند أكبر من صفر');return;}
+    if(seenInv[iit.mat]){toast('المادة مكررة في البنود — اجمع كميتها في بند واحد');return;}
+    seenInv[iit.mat]=1;
+  }
+  if(c&&state.invPay==='credit'&&totalBalance(c)+(total-paid)>c.credit){
+    toast('هذه الفاتورة تتجاوز سقف دين العميل — السقف '+moneyText(c.credit)+' والرصيد بعدها '+moneyText(totalBalance(c)+(total-paid)));
+    return;
+  }
+  enqueue('rpc',{name:'create_invoice',onResult:'invoiceNumber',args:{p_customer:c._uuid,
+    p_items:state.invItems.map(function(it){var m=matById(it.mat);return {item_id:m._uuid,quantity:it.qty,unit_price:m[tierForCustomer(c)]};}),
+    p_client_uuid:luuid(),p_discount:0}},'فاتورة '+c.name);
+  if(paid>0&&state.invPay!=='credit'){
+    enqueue('rpc',{name:'record_payment',onResult:'receiptNumber',args:{p_customer:c._uuid,p_amount:paid,
+      p_method:state.invPay==='cheque'?'check':state.invPay,p_client_uuid:luuid()}},'قبض '+c.name);
+  }
+  state.invItems.forEach(function(it){var m=matById(it.mat);m.van=Math.max(0,m.van-it.qty);});
+  var itemsCopy=state.invItems.slice();
+  state.invItems=null;
+  afterSave(null);
+  openSheet('حُفظت الفاتورة',esc(c.name),
+    '<div class="card">'+kv('الإجمالي',money(total))+kv('المدفوع',money(paid))+kv('المتبقي',money(total-paid))
+    +kv('طريقة الدفع',payById(state.invPay).name)
+    +kv('رقم الفاتورة',state.lastInvoiceNumber?'<span class="ltr">'+state.lastInvoiceNumber+'</span>':'يُمنح من الخادم عند المزامنة')+'</div>'
+    +'<div class="menu-list"><button class="btn primary" onclick="closeSheet();go(\'invoices\')">المبيعات والفواتير</button>'
+    +'<button class="btn ghost" onclick="closeSheet();back()">رجوع</button></div>');
+};
+saveCollect=function(no){
+  var inv=invByNo(no);
+  var amount=parseInt((document.getElementById('collectAmount')||{}).value,10)||0;
+  var method=(document.getElementById('collectMethod')||{}).value||'cash';
+  if(!inv||amount<=0){toast('أدخل مبلغ القبض');return;}
+  enqueue('rpc',{name:'record_payment',onResult:'receiptNumber',args:{p_customer:inv._customerUuid,
+    p_amount:amount,p_method:method,p_client_uuid:luuid()}},'قبض '+inv.who);
+  inv.paid=(inv.paid||0)+amount;
+  inv.payments=inv.payments||[];
+  inv.payments.push({amount:amount,method:method,when:'اليوم',by:ME});
+  closeSheet();afterSave('سُجل قبض '+moneyText(amount)+' من '+inv.who+' — رقم السند من الخادم عند المزامنة');
+  renderScreen(state.screen);
+};
+doCancelInvoice=function(no){
+  var inv=invByNo(no);
+  var reason=(document.getElementById('cancelReason')||{}).value||'';
+  if(inv&&inv._uuid)enqueue('patch',{table:'invoices',filter:'id=eq.'+inv._uuid,
+    row:{status:'cancelled',cancelled_at:new Date().toISOString(),cancelled_by:ctx.profile_id,cancel_reason:reason}},'إلغاء فاتورة '+no);
+  if(inv){inv.status='cancelled';inv.cancelledBy=ME;inv.cancelReason=reason;}
+  closeSheet();afterSave('أُلغيت الفاتورة '+fmt(no)+' وبقيت في السجل');
+  renderScreen(state.screen);
+};
+saveReturnFromInvoice=function(no){
+  var inv=invByNo(no);
+  var qty=parseInt((document.getElementById('retInvQty')||{}).value,10)||0;
+  if(!inv||qty<=0){toast('أدخل كمية المرتجع');return;}
+  var m=matById((document.getElementById('retInvMat')||{}).value);
+  var docId=luuid();
+  enqueue('insert',{table:'stock_return_documents',row:{id:docId,company_id:ctx.company_id,document_type:'customer_return',
+    customer_id:inv._customerUuid,invoice_id:inv._uuid,created_by:ctx.profile_id,status:'approved',client_uuid:docId}},'مرتجع '+inv.who);
+  if(m)enqueue('insert',{table:'stock_return_items',row:{company_id:ctx.company_id,stock_return_document_id:docId,
+    item_id:m._uuid,quantity:qty,condition:'good'}},'بند مرتجع '+inv.who);
+  closeSheet();afterSave('سُجل المرتجع من فاتورة '+inv.who);
+  renderScreen(state.screen);
+};
+saveMaterial=function(){
+  var name=document.getElementById('matName').value.trim();
+  if(!name){toast('أدخل اسم المادة');return;}
+  var data={name:name,code:document.getElementById('matCode').value.trim(),
+    cat:document.getElementById('matCat').value,unit:document.getElementById('matUnit').value,
+    subUnit:document.getElementById('matSubUnit').value,factor:parseInt(document.getElementById('matFactor').value,10)||1,
+    buy:parseInt(document.getElementById('matBuy').value,10)||0,
+    wholesale:parseInt(document.getElementById('matWholesale').value,10)||0,
+    half:parseInt(document.getElementById('matHalf').value,10)||0,
+    consumer:parseInt(document.getElementById('matConsumer').value,10)||0};
+  var unitRow=(DB.units||[]).filter(function(u){return u.name_ar===data.unit;})[0];
+  if(!unitRow){
+    var unitId=luuid();
+    enqueue('insert',{table:'units_of_measure',row:{id:unitId,company_id:ctx.company_id,name_ar:data.unit}},'وحدة '+data.unit);
+    unitRow={id:unitId,name_ar:data.unit};
+    DB.units=DB.units||[];DB.units.push(unitRow);
+  }
+  var catRow=(DB.itemCats||[]).filter(function(c){return c.name_ar===data.cat;})[0];
+  var editing=state.editMatId?matById(state.editMatId):null;
+  if(editing&&editing._uuid){
+    enqueue('patch',{table:'items',filter:'id=eq.'+editing._uuid,row:{name_ar:data.name,barcode:data.code||null,
+      item_category_id:catRow?catRow.id:null,base_unit_id:unitRow?unitRow.id:null,
+      wholesale_price:data.wholesale,half_wholesale_price:data.half,consumer_price:data.consumer,
+      updated_by:ctx.profile_id}},'تعديل مادة '+data.name);
+    if(state.viewRole==='manager'){
+      enqueue('insert',{table:'item_costs',row:{item_id:editing._uuid,company_id:ctx.company_id,
+        purchase_price:data.buy,updated_by:ctx.profile_id}},'سعر شراء '+data.name);
+    }
+    Object.assign(editing,data);
+  }else{
+    var id=luuid();
+    enqueue('insert',{table:'items',row:{id:id,company_id:ctx.company_id,name_ar:data.name,
+      item_category_id:catRow?catRow.id:null,barcode:data.code||null,
+      base_unit_id:unitRow?unitRow.id:null,wholesale_price:data.wholesale,
+      half_wholesale_price:data.half,consumer_price:data.consumer,created_by:ctx.profile_id}},'مادة '+data.name);
+    if(state.viewRole==='manager'&&data.buy>0){
+      enqueue('insert',{table:'item_costs',row:{item_id:id,company_id:ctx.company_id,
+        purchase_price:data.buy,updated_by:ctx.profile_id}},'سعر شراء '+data.name);
+    }
+    MATERIALS.push(Object.assign({id:'m'+(MATERIALS.length+1),_uuid:id,active:true,van:0,warehouse:0},data));
+  }
+  afterSave('حُفظت المادة');back();
+};
+toggleMaterialActive=function(id){
+  var m=matById(id);
+  m.active=!m.active;
+  if(m._uuid)enqueue('patch',{table:'items',filter:'id=eq.'+m._uuid,row:{is_active:m.active,updated_by:ctx.profile_id}},(m.active?'تفعيل مادة ':'إيقاف مادة ')+m.name);
+  closeSheet();afterSave(m.active?'فُعّلت المادة':'أُوقفت المادة');renderMaterials();
+};
+savePlan=function(){
+  var name=document.getElementById('planName').value.trim();
+  if(!name){toast('أدخل اسم الخطة');return;}
+  var sec=document.getElementById('planSection').value;
+  var dists=[].slice.call(document.querySelectorAll('.plan-dist-switch.on')).map(function(el){return el.getAttribute('data-district');});
+  if(!dists.length){
+    dists=[].slice.call(document.querySelectorAll('#planDistricts input:checked')).map(function(el){return el.value;});
+  }
+  if(!dists.length){toast('اختر حيًا واحدًا على الأقل للخطة');return;}
+  var dayName=document.getElementById('planDay').value;
+  var repName=document.getElementById('planRep').value;
+  var planId=luuid();
+  var secRow=SECTIONS.filter(function(s){return s.id===sec;})[0];
+  enqueue('insert',{table:'distribution_plans',row:{id:planId,company_id:ctx.company_id,name:name,
+    representative_id:repUuidByName(repName),section_id:secRow?secRow._uuid:null,
+    weekday:WEEK_DAYS.indexOf(dayName),status:'approved',created_by:ctx.profile_id}},'خطة '+name);
+  dists.forEach(function(d,i){
+    var nb=nbUuidByName(d);
+    if(nb)enqueue('insert',{table:'plan_neighborhoods',row:{company_id:ctx.company_id,plan_id:planId,
+      neighborhood_id:nb,sort_order:i+1}},'حي خطة '+d);
+    customers.filter(function(c){return c.district===d;}).forEach(function(c,j){
+      enqueue('insert',{table:'plan_customers',row:{company_id:ctx.company_id,plan_id:planId,
+        customer_id:c._uuid,sort_order:(j+1)*10,added_by:ctx.profile_id}},'عميل خطة '+c.name);
+    });
+  });
+  var custCount=customers.filter(function(c){return dists.indexOf(c.district)>-1;}).length;
+  plans.unshift({id:plans.length+1,_uuid:planId,name:name,day:dayName,rep:repName,section:sec,
+    districts:dists,customers:custCount,done:0,status:'مجدولة'});
+  closeSheet();afterSave('حُفظت الخطة الأسبوعية');renderPlans();
+};
+saveException=function(){
+  var date=document.getElementById('exDate').value;
+  var repName=document.getElementById('exRep').value;
+  var reason=document.getElementById('exReason').value;
+  var note=document.getElementById('exNote').value||'';
+  enqueue('insert',{table:'plan_exceptions',row:{company_id:ctx.company_id,
+    representative_id:repName&&repName!=='كل المندوبين'?repUuidByName(repName):null,
+    exception_date:date,exception_type:'skip_day',reason:reason+(note?' — '+note:''),created_by:ctx.profile_id}},'استثناء خطة');
+  planExceptions.unshift({id:planExceptions.length+1,date:date,rep:repName,reason:reason,note:note||'—'});
+  closeSheet();afterSave('حُفظ استثناء العطلة');renderPlans();
+};
+saveExpense=function(){
+  var title=(document.getElementById('expTitle')||{}).value||'';
+  var amount=parseInt((document.getElementById('expAmount')||{}).value,10)||0;
+  if(!title.trim()||amount<=0){toast('أدخل عنوان المصروف ومبلغه');return;}
+  var cat=(document.getElementById('expCat')||{}).value||'أخرى';
+  var method=(document.getElementById('expMethod')||{}).value||'cash';
+  var catRow=(DB.expenseCats||[]).filter(function(c){return c.name_ar===cat;})[0];
+  var id=luuid();
+  enqueue('insert',{table:'expenses',row:{id:id,company_id:ctx.company_id,category_id:catRow?catRow.id:null,
+    created_by:ctx.profile_id,amount:amount,expense_date:datePlus(0),description:title.trim(),
+    status:'approved',payment_method:method==='cheque'?'check':method,client_uuid:id}},'مصروف '+title.trim());
+  expensesLog.unshift({id:expensesLog.length+1,_uuid:id,title:title.trim(),cat:cat,amount:amount,
+    method:method,when:'اليوم',by:ME});
+  closeSheet();afterSave('سُجل المصروف: '+title.trim()+' — '+moneyText(amount));renderFin();
+};
+deleteExpense=function(id){
+  var e=expensesLog.filter(function(x){return x.id===id;})[0];
+  if(e&&e._uuid)enqueue('patch',{table:'expenses',filter:'id=eq.'+e._uuid,row:{deleted_at:new Date().toISOString()}},'حذف مصروف');
+  expensesLog=expensesLog.filter(function(x){return x.id!==id;});
+  closeSheet();afterSave('حُذف المصروف');renderFin();
+};
+saveCheque=function(){
+  var c=custById(parseInt(document.getElementById('chCustomer').value,10));
+  var amount=parseInt(document.getElementById('chAmount').value,10)||0;
+  if(!c._uuid||amount<=0){toast('اختر العميل وأدخل مبلغ الشيك');return;}
+  var bank=document.getElementById('chBank').value||'—';
+  var due=document.getElementById('chDue').value||datePlus(14);
+  var id=luuid();
+  enqueue('insert',{table:'cheques',row:{id:id,company_id:ctx.company_id,customer_id:c._uuid,
+    received_by:ctx.profile_id,bank_name:bank,amount:amount,due_date:due,status:'received',client_uuid:id}},'شيك '+c.name);
+  cheques.unshift({id:cheques.length+1,_uuid:id,customer:c.name,bank:bank,amount:amount,due:due,
+    status:'مستلم',invoiceNo:null,rep:ME});
+  closeSheet();afterSave('حُفظ الشيك المستلم من '+c.name);refreshFinOrStock();
+};
+collectCheque=function(id){
+  var ch=cheques.filter(function(x){return x.id===id;})[0];
+  if(ch&&ch._uuid)enqueue('patch',{table:'cheques',filter:'id=eq.'+ch._uuid,row:{status:'cleared',cleared_at:new Date().toISOString()}},'تحصيل شيك '+ch.customer);
+  if(ch)ch.status='محصّل';
+  afterSave('حُصّل شيك '+(ch?ch.customer:''));refreshFinOrStock();
+};
+bounceCheque=function(id){
+  var ch=cheques.filter(function(x){return x.id===id;})[0];
+  if(ch&&ch._uuid)enqueue('patch',{table:'cheques',filter:'id=eq.'+ch._uuid,row:{status:'bounced',bounced_at:new Date().toISOString()}},'شيك مرتجع '+ch.customer);
+  if(ch)ch.status='مرتجع';
+  afterSave('سُجل شيك '+(ch?ch.customer:'')+' مرتجعًا — تابع التحصيل مع العميل');refreshFinOrStock();
+};
+function vehicleForRepName(name){
+  var uuid=repUuidByName(name);
+  return uuid?(DB._vehicleByRep||{})[uuid]:null;
+}
+saveLoad=function(){
+  var van=document.getElementById('loadVan').value;
+  var m=matById(document.getElementById('loadMat').value);
+  var qty=parseInt(document.getElementById('loadQty').value,10)||0;
+  if(qty<=0){toast('أدخل كمية التحميل');return;}
+  var veh=vehicleForRepName(van);
+  var wh=(DB.warehouses||[])[0];
+  if(!veh){toast('لا سيارة مسجلة لهذا المندوب في القاعدة — سجّل سيارته أولًا من إدارة الشركة');return;}
+  enqueue('insert',{table:'inventory_movements',row:{company_id:ctx.company_id,item_id:m._uuid,
+    location_type:'vehicle',vehicle_id:veh.id,warehouse_id:null,movement_type:'loading_in',
+    quantity:qty,unit_id:m._unitUuid||null,created_by:ctx.profile_id,client_uuid:luuid()}},'تحميل '+m.name);
+  enqueue('insert',{table:'inventory_movements',row:{company_id:ctx.company_id,item_id:m._uuid,
+    location_type:'warehouse',warehouse_id:wh?wh.id:null,movement_type:'loading_out',
+    quantity:-qty,unit_id:m._unitUuid||null,created_by:ctx.profile_id,client_uuid:luuid()}},'إخراج مستودع '+m.name);
+  addToVan(van,m.id,qty);
+  m.warehouse=Math.max(0,m.warehouse-qty);
+  vanLoads.unshift({id:vanLoads.length+1,mat:m.id,qty:qty,when:'اليوم',by:ME,rep:van});
+  afterSave('حُمّل '+fmt(qty)+' '+m.unit+' من '+m.name+' على سيارة '+van);renderStock();
+};
+saveCount=function(rep){
+  var veh=vehicleForRepName(rep);
+  var countId=luuid();
+  enqueue('insert',{table:'inventory_counts',row:{id:countId,company_id:ctx.company_id,
+    location_type:'vehicle',vehicle_id:veh?veh.id:null,counted_by:ctx.profile_id,
+    status:'submitted',counted_at:new Date().toISOString(),client_uuid:countId}},'جرد سيارة '+rep);
+  var diffs=[];
+  MATERIALS.forEach(function(m){
+    var el=document.getElementById('count-'+m.id);
+    if(!el)return;
+    var counted=parseInt(el.value,10)||0;
+    var system=vanQty(rep,m.id);
+    enqueue('insert',{table:'inventory_count_items',row:{company_id:ctx.company_id,
+      inventory_count_id:countId,item_id:m._uuid,system_quantity:system,counted_quantity:counted,
+      difference_quantity:counted-system}},'بند جرد '+m.name);
+    if(counted!==system)diffs.push(m.name+': مسجل '+fmt(system)+' ومعدود '+fmt(counted));
+    if(rep===ME)m.van=counted;
+    else{VAN_STOCK[rep]=VAN_STOCK[rep]||{};VAN_STOCK[rep][m.id]=counted;}
+  });
+  var box=document.getElementById('countResult');
+  if(box)box.innerHTML='<div class="card"><h3>نتيجة مطابقة جرد سيارة '+esc(rep)+'</h3>'
+    +(diffs.length?diffs.map(function(d){return kv('فرق',esc(d));}).join(''):kv('الجرد',badge('مطابق','green')))+'</div>';
+  afterSave('حُفظ جرد سيارة '+rep+(diffs.length?' بفروق معلنة':' مطابقًا'));
+};
+saveOrder=function(){
+  var rep=state.viewRole==='rep'?ME:document.getElementById('orderRep').value;
+  var m=matById(document.getElementById('orderMat').value);
+  var qty=parseInt(document.getElementById('orderQty').value,10)||0;
+  if(qty<=0){toast('أدخل كمية الطلبية');return;}
+  var veh=vehicleForRepName(rep);
+  var wh=(DB.warehouses||[])[0];
+  var orderId=luuid();
+  enqueue('insert',{table:'loading_orders',row:{id:orderId,company_id:ctx.company_id,
+    representative_id:repUuidByName(rep),vehicle_id:veh?veh.id:null,warehouse_id:wh?wh.id:null,
+    status:'requested',client_uuid:orderId}},'طلبية تحميل '+rep);
+  enqueue('insert',{table:'loading_order_items',row:{company_id:ctx.company_id,loading_order_id:orderId,
+    item_id:m._uuid,unit_id:m._unitUuid||null,requested_quantity:qty}},'بند طلبية '+m.name);
+  loadOrders.unshift({id:loadOrders.length+1,_uuid:orderId,rep:rep,mat:m.id,qty:qty,
+    status:'بانتظار التحميل',when:'اليوم',by:ME});
+  afterSave('أُرسلت طلبية التحميل');renderStock();
+};
+approveOrder=function(id){
+  var o=loadOrders.filter(function(x){return x.id===id;})[0];
+  if(o&&o._uuid)enqueue('patch',{table:'loading_orders',filter:'id=eq.'+o._uuid,
+    row:{status:'loaded',approved_by:ctx.profile_id,loaded_at:new Date().toISOString()}},'اعتماد طلبية '+o.rep);
+  if(o){o.status='حُمّلت';addToVan(o.rep,o.mat,o.qty);}
+  afterSave('حُمّلت طلبية '+(o?o.rep:''));renderStock();
+};
+rejectOrder=function(id){
+  var o=loadOrders.filter(function(x){return x.id===id;})[0];
+  if(o&&o._uuid)enqueue('patch',{table:'loading_orders',filter:'id=eq.'+o._uuid,row:{status:'rejected'}},'رفض طلبية '+o.rep);
+  if(o)o.status='مرفوضة';
+  afterSave('رُفضت طلبية '+(o?o.rep:''));renderStock();
+};
+cancelOrder=function(id){
+  var o=loadOrders.filter(function(x){return x.id===id;})[0];
+  if(o&&o._uuid)enqueue('patch',{table:'loading_orders',filter:'id=eq.'+o._uuid,row:{status:'cancelled'}},'إلغاء طلبية');
+  if(o)o.status='ملغاة';
+  afterSave('أُلغيت طلبيتك');renderStock();
+};
+saveReturn=function(){
+  var c=custById(parseInt(document.getElementById('retCustomer').value,10));
+  var m=matById(document.getElementById('retMat').value);
+  var qty=parseInt(document.getElementById('retQty').value,10)||0;
+  if(!c._uuid||qty<=0){toast('اختر العميل وأدخل كمية المرتجع');return;}
+  var reason=document.getElementById('retReason').value;
+  var linkedNo=parseInt(document.getElementById('retInvoice').value,10)||null;
+  var linked=linkedNo?invByNo(linkedNo):null;
+  var docId=luuid();
+  enqueue('insert',{table:'stock_return_documents',row:{id:docId,company_id:ctx.company_id,
+    document_type:'customer_return',customer_id:c._uuid,invoice_id:linked?linked._uuid:null,
+    created_by:ctx.profile_id,status:'approved',note:reason,client_uuid:docId}},'مرتجع '+c.name);
+  enqueue('insert',{table:'stock_return_items',row:{company_id:ctx.company_id,
+    stock_return_document_id:docId,item_id:m._uuid,quantity:qty,condition:'good',note:reason}},'بند مرتجع '+c.name);
+  returnsLog.unshift({id:returnsLog.length+1,_uuid:docId,customer:c.name,mat:m.id,qty:qty,reason:reason,
+    when:'اليوم',invoiceNo:linkedNo,value:qty*m.half,rep:ME});
+  afterSave('سُجل مرتجع '+c.name);refreshFinOrStock();
+};
+/* ===== الجولة والتتبع الحقيقي ===== */
+startTourHere=function(fromPlan){
+  var district=state.district;
+  var sec=sectionOfDistrict(district);
+  var me=reps.filter(function(r){return r.name===ME;})[0];
+  if(state.viewRole==='rep'&&ctx&&ctx.section_id){
+    var myKey=(DB._secKey||{})[ctx.section_id];
+    if(myKey&&sec.id!==myKey){
+      openSheet('خارج قسمك المخصص','',
+        '<div class="card"><p class="para">أنت مخصص ل'+secById(myKey).name+'، ولا يمكن بدء جولة في '+sec.name+'.</p></div>'
+        +'<button class="btn primary" onclick="closeSheet()">فهمت</button>');
+      return;
+    }
+  }
+  if(state.viewRole==='rep'&&me&&me.tourMode==='plan'&&!fromPlan){
+    openSheet('جولة بخطة مرسومة','',
+      '<div class="card"><p class="para">وضع جولتك: خطة مرسومة فقط. ابدأ من خطة اليوم في خطط التوزيع.</p></div>'
+      +'<button class="btn primary" onclick="closeSheet();go(\'plans\')">فتح خطط التوزيع</button>');
+    return;
+  }
+  state.tourDistrict=district;
+  state.tourTab='tour';
+  state.tourOn=true;state.tourPaused=false;
+  state.tourQueue=districtCustomers(district).map(function(c){return c.id;});
+  state.tourUuid=luuid();
+  var plan=myPlanToday();
+  enqueue('insert',{table:'tours',row:{id:state.tourUuid,company_id:ctx.company_id,
+    representative_id:ctx.profile_id,plan_id:plan?plan._uuid:null,
+    section_id:sec?sec._uuid:null,status:'running',started_at:new Date().toISOString(),
+    start_lat:realGPS?realGPS.lat:null,start_lng:realGPS?realGPS.lng:null,
+    client_uuid:state.tourUuid}},'بدء جولة '+district);
+  lstore('captain-tour',{uuid:state.tourUuid,district:district,startedAt:Date.now()});
+  startGPSWatch(function(p){
+    if(state.tourPaused||!state.tourOn)return;
+    enqueue('insert',{table:'tracking_points',row:{company_id:ctx.company_id,tour_id:state.tourUuid,
+      representative_id:ctx.profile_id,lat:p.lat,lng:p.lng,accuracy_m:Math.round(p.acc),
+      recorded_at:new Date().toISOString(),client_uuid:luuid()}},'نقطة تتبع');
+    syncQueueNow(false);
+  });
+  getGPSOnce().catch(function(e){toast(e.message);});
+  go('tour');
+  afterSave('بدأت الجولة في '+districtLabel(district)+' — التتبع يعمل');
+};
+toggleTour=function(){
+  state.tourPaused=!state.tourPaused;
+  if(state.tourUuid)enqueue('patch',{table:'tours',filter:'id=eq.'+state.tourUuid,
+    row:{status:state.tourPaused?'paused':'running'}},state.tourPaused?'إيقاف جولة مؤقتًا':'استكمال جولة');
+  renderTour();
+  if(state.screen==='map')renderMap();
+  afterSave(state.tourPaused?'أُوقفت الجولة مؤقتًا — التتبع متوقف':'استُكملت الجولة — التتبع يعمل');
+};
+confirmEndTour=function(){
+  state.tourOn=false;state.tourPaused=false;
+  stopGPSWatch();
+  if(state.tourUuid)enqueue('patch',{table:'tours',filter:'id=eq.'+state.tourUuid,
+    row:{status:'finished',ended_at:new Date().toISOString(),
+      end_lat:realGPS?realGPS.lat:null,end_lng:realGPS?realGPS.lng:null}},'إنهاء جولة');
+  state.tourUuid=null;
+  lstore('captain-tour',null);
+  closeSheet();renderTour();
+  if(state.screen==='map')renderMap();
+  afterSave('انتهت الجولة — ملخصها في التقارير');
+};
+/* ===== مسح كود إثبات الزيارة: تحقق خادمي + مطابقة موقع حقيقية ===== */
+var issuedCodes={}; /* كود صادر الآن في الذاكرة فقط، لا يُحفظ على الجهاز */
+renderScan=function(){
+  var c=custById(state.visitCustomerId);
+  var dist=realGPS&&c.lat?haversineM(realGPS.lat,realGPS.lng,c.lat,c.lon):null;
+  document.getElementById('scanBody').innerHTML=
+    '<div class="scan-frame"><div class="scan-box">'+ic('qr',72)+'</div>'
+    +'<div class="scan-shop"><div class="t">'+esc(c.name)+'</div><div class="s">'+districtLabel(c.district)+' — وجّه الكاميرا إلى كود المحل أو أدخل الكود المطبوع</div></div></div>'
+    +'<div class="card">'+kv('حالة كود المحل',codeBadge(c))
+    +kv('موقعك الآن',realGPS?('دقة GPS: '+fmt(Math.round(realGPS.acc))+' م'+(dist!=null?' — المسافة عن المحل '+fmt(dist)+' م':'')):'جارٍ تحديد الموقع…')
+    +(state.viewRole!=='rep'?kv('الرقم المرجعي المطبوع','<span class="ltr">'+esc(c.ref||'—')+'</span>'):'')+'</div>'
+    +field('كود الزيارة المطبوع','<input class="input ltr" id="scanCodeInput" placeholder="XXXX-XXXX" autocomplete="off">')
+    +'<button class="btn amber" onclick="scanCode()">'+ic('qr',20)+' التحقق من الكود</button>'
+    +'<button class="btn ghost" onclick="retryLocation()">إعادة التقاط الموقع</button>'
+    +'<div class="sec-title">تعذر المسح؟</div>'
+    +field('الرقم المرجعي يدويًا','<input class="input ltr" id="manualRef" placeholder="الرقم المرجعي تحت الكود">')
+    +'<button class="btn ghost" onclick="manualRefSubmit()">التحقق بالرقم المرجعي</button>'
+    +'<div class="sec-title">مسارات الاستثناء</div><div class="menu-list">'
+    +'<button class="btn ghost" onclick="scanException(\'pending\')">الكود لم يصل بعد</button>'
+    +'<button class="btn ghost" onclick="scanException(\'damaged\')">الورقة مفقودة أو تالفة</button>'
+    +'<button class="btn ghost" onclick="scanException(\'approved\')">زيارة بلا مسح بموافقة مشرف</button>'
+    +'<button class="btn ghost" onclick="scanException(\'closed\')">المحل مغلق — بلا مسح</button>'
+    +'</div>'+signHtml(false);
+  if(!realGPS)getGPSOnce().then(function(){if(state.screen==='scan')renderScan();}).catch(function(){});
+};
+function proofDistance(c){
+  if(!realGPS||!c.lat)return null;
+  return haversineM(realGPS.lat,realGPS.lng,c.lat,c.lon);
+}
+function acceptVerifiedProof(c,methodLabel){
+  var d=proofDistance(c);
+  var match=d==null?'no_signal':d<=50?'matched':d<=150?'near':'far';
+  state.proofDistance=d;
+  state.proofMatch=match;
+  if(match==='far'){
+    openSheet('نتيجة المطابقة: بعيد',esc(c.name),
+      '<div class="card">'+kv('المسافة عن المحل',fmt(d)+' مترًا')
+      +'<p class="para mt8">موقعك بعيد عن المحل — أعد التقاط الموقع أو تابع بسبب مكتوب يظهر في التقارير.</p></div>'
+      +field('سبب المتابعة','<input class="input" id="farReason" placeholder="مثال: إشارة ضعيفة داخل السوق">')
+      +'<div class="menu-list"><button class="btn primary" onclick="retryLocation()">إعادة التقاط الموقع</button>'
+      +'<button class="btn amber" onclick="closeSheet();acceptProof(\'مسح الكود — بعيد ('+d+' مترًا)\')">المتابعة بسبب مكتوب</button></div>');
+    return;
+  }
+  var label=match==='matched'?'مطابق':match==='near'?'قريب':'بلا إشارة موقع';
+  acceptProof(methodLabel+' — '+label+(d!=null?' ('+fmt(d)+' مترًا)':''));
+}
+scanCode=async function(){
+  var c=custById(state.visitCustomerId);
+  var code=(document.getElementById('scanCodeInput').value||'').trim().toUpperCase();
+  if(!code){toast('أدخل كود الزيارة المطبوع على ورقة المحل');return;}
+  try{
+    toast('جارٍ التحقق من الكود…');
+    var res=await rpc('verify_visit_code',{p_customer:c._uuid,p_code:code});
+    var ok=res&&(res.ok===true||res.valid===true||res.status==='verified'||res.status==='active');
+    if(!ok){toast('الكود غير صحيح لهذا المحل — تحقق من الورقة وحاول مجددًا');return;}
+    if(!realGPS)await getGPSOnce().catch(function(){});
+    acceptVerifiedProof(c,'مسح الكود');
+  }catch(e){toast('تعذّر التحقق من الكود: '+e.message);}
+};
+manualRefSubmit=function(){
+  var c=custById(state.visitCustomerId);
+  var v=(document.getElementById('manualRef').value||'').trim();
+  if(!v){toast('أدخل الرقم المرجعي المطبوع تحت الكود');return;}
+  if(c.ref&&v.toUpperCase()!==String(c.ref).toUpperCase()){
+    toast('الرقم المرجعي لا يطابق كود هذا المحل');return;
+  }
+  state.proofMatch=proofDistance(c)!=null&&proofDistance(c)<=150?'matched':'no_signal';
+  state.proofDistance=proofDistance(c);
+  acceptProof('رقم مرجعي يدوي');
+};
+retryLocation=function(){
+  closeSheet();
+  getGPSOnce().then(function(p){
+    toast('أُعيد التقاط الموقع — دقة GPS: '+fmt(Math.round(p.acc))+' م');
+    if(state.screen==='scan')renderScan();
+  }).catch(function(e){toast(e.message);});
+};
+codeSheet=async function(id){
+  var c=custById(id);
+  if(!issuedCodes[c._uuid]&&navigator.onLine){
+    try{
+      toast('جارٍ إصدار كود الزيارة من الخادم…');
+      var res=await rpc('issue_visit_code',{p_customer:c._uuid});
+      if(res&&res.code){issuedCodes[c._uuid]=res.code;c.ref=res.short_reference||c.ref;c.code='pending';}
+    }catch(e){toast('تعذّر إصدار الكود: '+e.message);}
+  }
+  var code=issuedCodes[c._uuid]||'';
+  openSheet('ورقة كود الزيارة',esc(c.name)+' — '+COMPANY.name,
+    '<div class="print-sheet" id="printArea"><h3>'+esc(c.name)+'</h3>'
+    +'<div class="muted fs12 mb12">'+COMPANY.name+' — '+districtLabel(c.district)+'</div>'
+    +'<div class="qr-box"><div id="qrCode"></div></div>'
+    +(code?'<div class="center b700">الكود: <span class="ltr">'+esc(code)+'</span></div>'
+      :'<div class="center b700">الكود يُصدر من الخادم عند الاتصال ويظهر هنا مرة واحدة للطباعة</div>')
+    +'<div class="center b700">الرقم المرجعي: <span class="ltr">'+esc(c.ref||'—')+'</span></div>'
+    +instructionText(c)+signHtml(false)+'</div><div class="sp12"></div>'
+    +exportBar('code:'+id)
+    +(c.code==='pending'?'<button class="btn amber" onclick="confirmCodeDelivery('+id+')">تأكيد تسليم الورقة للعميل</button>':''));
+  var el=document.getElementById('qrCode');
+  if(el&&code&&typeof QRCode!=='undefined'){
+    el.innerHTML='';
+    new QRCode(el,{text:code,width:180,height:180,colorDark:'#14313D',colorLight:'#F2F7F9',correctLevel:QRCode.CorrectLevel.M});
+  }
+};
+confirmCodeDelivery=function(id){
+  var c=custById(id);
+  c.code='delivered';
+  if(c._codeUuid)enqueue('patch',{table:'customer_visit_codes',filter:'id=eq.'+c._codeUuid,
+    row:{status:'delivered',delivered_by:ctx.profile_id,delivered_at:new Date().toISOString()}},'تسليم كود '+c.name);
+  closeSheet();afterSave('أُكّد تسليم ورقة الكود إلى '+c.name);
+  renderScreen(state.screen);
+};
+confirmRegenerate=async function(id){
+  var c=custById(id);
+  delete issuedCodes[c._uuid];
+  closeSheet();
+  await codeSheet(id);
+  toast('وُلد كود جديد — الرقم المرجعي '+c.ref);
+};
+/* ===== الإدارة: طلبات حسابات وموافقة مدير وصلاحيات وشركة ===== */
+var origRenderEmployees=renderEmployees;
+renderEmployees=function(){
+  origRenderEmployees();
+  if(state.viewRole!=='manager')return;
+  var pending=(DB.requests||[]).filter(function(r){return r.status==='pending';});
+  var body=document.getElementById('employeesBody');
+  if(!body)return;
+  var h='<div class="sec-title">طلبات الحسابات المعلقة — '+fmt(pending.length)+'</div>';
+  if(!pending.length)h+='<div class="card">'+emptyState('users','لا طلبات حسابات معلقة.')+'</div>';
+  h+=pending.map(function(r){
+    return '<div class="card"><div class="flex-c"><span class="tile-icon amber">'+ic('users',22)+'</span>'
+      +'<div class="f1m"><div class="title16">'+esc(r.full_name)+'</div>'
+      +'<div class="muted fs12 mt4">'+esc(r.email||'')+' — <span class="ltr">'+esc(r.phone||'')+'</span> — طلب '+(r.requested_role==='supervisor'?'مشرفًا':'مندوبًا')+'</div></div></div>'
+      +field('الدور عند الموافقة',sel('apRole-'+r.id,[['representative','مندوب'],['supervisor','مشرف'],['general_manager','مدير عام']],r.requested_role||'representative'))
+      +field('القسم المخصص',sel('apSection-'+r.id,[['','بلا قسم']].concat(SECTIONS.map(function(s){return [s._uuid||'',s.name];})),''))
+      +'<div class="btn-row"><button class="btn amber" onclick="approveRequest(\''+r.id+'\')">موافقة وإنشاء الحساب</button>'
+      +'<button class="btn danger" onclick="rejectRequest(\''+r.id+'\')">رفض</button></div></div>';
+  }).join('');
+  body.innerHTML=h+body.innerHTML;
+};
+RENDERERS.employees=renderEmployees;
+approveRequest=async function(id){
+  var role=document.getElementById('apRole-'+id).value;
+  var section=document.getElementById('apSection-'+id).value||null;
+  try{
+    await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section});
+    toast('تمت الموافقة على الحساب');
+    await loadAll(false);refreshRoleNumbers();renderEmployees();
+  }catch(e){toast('تعذّرت الموافقة: '+e.message);}
+};
+rejectRequest=async function(id){
+  try{
+    await rpc('reject_account_request',{p_request:id});
+    toast('رُفض طلب الحساب');
+    await loadAll(false);renderEmployees();
+  }catch(e){toast('تعذّر الرفض: '+e.message);}
+};
+saveAccount=async function(){
+  if(!can('createAccounts')){denyPerm('createAccounts');return;}
+  var name=document.getElementById('acctName').value.trim();
+  if(!name){toast('أدخل الاسم الكامل');return;}
+  if(!checkPhone('acctPhone','رقم الجوال',true))return;
+  var role=document.getElementById('acctRole').value;
+  var secId=document.getElementById('acctSection').value;
+  var pass=document.getElementById('acctPass').value;
+  if(pass.length<6){toast('كلمة المرور المؤقتة 6 أحرف فأكثر');return;}
+  var phone=phoneValue('acctPhone');
+  var managerSession=session;
+  try{
+    toast('جارٍ إنشاء حساب الموظف…');
+    var d=await authFetch('signup',{email:phoneToEmail(phone),password:pass,data:{full_name:name,phone:phone}});
+    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في الخادم فلا جلسة للموظف الجديد');
+    session=sessionFromAuth(d);
+    await rpc('request_account',{p_full_name:name,p_phone:phone,p_email:phoneToEmail(phone),
+      p_requested_role:role==='supervisor'?'supervisor':'representative',p_company_id:ctx.company_id});
+    session=managerSession;saveSession(managerSession);
+    var reqs=await rest('account_requests','select=id&company_id=eq.'+ctx.company_id+'&status=eq.pending&order=created_at.desc&limit=5');
+    var secRow=SECTIONS.filter(function(s){return s.id===secId;})[0];
+    if(reqs&&reqs[0]){
+      await rpc('approve_account_request',{p_request:reqs[0].id,
+        p_role_code:role==='supervisor'?'supervisor':'representative',
+        p_section_id:secRow?secRow._uuid:null});
+    }
+    toast('أُنشئ حساب '+name+' — يدخل برقم جواله وكلمة المرور المؤقتة');
+    await loadAll(false);refreshRoleNumbers();
+    back();
+  }catch(e){
+    session=managerSession;saveSession(managerSession);
+    toast('تعذّر إنشاء الحساب: '+e.message);
+  }
+};
+toggleAccountActive=function(name){
+  var r=reps.filter(function(x){return x.name===name;})[0];
+  if(!r)return;
+  r.active=!r.active;
+  if(r._uuid)enqueue('patch',{table:'profiles',filter:'id=eq.'+r._uuid,row:{is_active:r.active}},(r.active?'تفعيل حساب ':'إيقاف حساب ')+name);
+  closeSheet();afterSave(r.active?'فُعّل حساب '+name:'أُوقف حساب '+name);
+  renderScreen(state.screen);
+};
+resetPasswordSheet=function(name){
+  openSheet('إعادة تعيين كلمة المرور',esc(name),
+    '<div class="card"><p class="para">كلمة مرور الموظف بيده وحده: يطلب استعادتها من شاشة الدخول «نسيت كلمة المرور» فتصله على إيميله، أو يغيرها من إعدادات حسابه. لا يطلع المدير على كلمات مرور موظفيه.</p></div>'
+    +'<button class="btn ghost" onclick="closeSheet()">فهمت</button>');
+};
+saveRepSettings=function(name){
+  var r=reps.filter(function(x){return x.name===name;})[0];
+  var secEl=document.getElementById('repSection'),modeEl=document.getElementById('repTourMode'),supEl=document.getElementById('repSupervisor');
+  if(r&&r._uuid){
+    var row={};
+    if(secEl){var secRow=SECTIONS.filter(function(s){return s.id===secEl.value;})[0];row.section_id=secRow?secRow._uuid:null;r.section=secEl.value;}
+    if(modeEl){row.tour_mode=modeEl.value==='plan'?'fixed_plans':'free_in_section';r.tourMode=modeEl.value;}
+    if(Object.keys(row).length)enqueue('patch',{table:'profiles',filter:'id=eq.'+r._uuid,row:row},'إعدادات '+name);
+    if(supEl&&supEl.value){
+      enqueue('insert',{table:'supervisor_representatives',row:{company_id:ctx.company_id,
+        supervisor_id:repUuidByName(supEl.value),representative_id:r._uuid,assigned_by:ctx.profile_id}},'إشراف '+name);
+      r.supervisor=supEl.value;
+    }
+  }
+  closeSheet();afterSave('حُفظت إعدادات '+name);renderScreen(state.screen);
+};
+togglePerm=function(id){
+  state.perms[state.permRole][id]=!state.perms[state.permRole][id];
+  var code=PERM_CODE_BY_MOCK[id];
+  var roleCode=state.permRole==='supervisor'?'supervisor':'representative';
+  var roleRow=(DB.roles||[]).filter(function(r){return r.code===roleCode;})[0];
+  var permRow=(DB.permissions||[]).filter(function(p){return p.code===code;})[0];
+  if(roleRow&&permRow){
+    enqueue('upsert',{table:'role_permissions',onConflict:'company_id,role_id,permission_id',
+      row:{company_id:ctx.company_id,role_id:roleRow.id,permission_id:permRow.id,
+        is_granted:state.perms[state.permRole][id],updated_by:ctx.profile_id}},'صلاحية '+permById(id).name);
+  }
+  afterSave(null);
+  renderScreen(state.screen);
+};
+toggleSection=function(id){
+  state.enabledSections[id]=state.enabledSections[id]===false?true:false;
+  lstore('captain-enabled-sections',state.enabledSections);
+  renderScreen(state.screen);
+};
+saveCompanySettings=function(){
+  var name=document.getElementById('coName').value.trim()||COMPANY.name;
+  var sector=document.getElementById('coSector').value.trim();
+  var address=document.getElementById('coAddress').value.trim();
+  var prefix=document.getElementById('coPrefix').value.trim()||COMPANY.invPrefix;
+  enqueue('patch',{table:'companies',filter:'id=eq.'+ctx.company_id,row:{name:name,address:address||null}},'بيانات الشركة');
+  enqueue('upsert',{table:'company_settings',onConflict:'company_id',
+    row:{company_id:ctx.company_id,invoice_number_prefix:prefix,updated_by:ctx.profile_id}},'إعدادات الشركة');
+  COMPANY.name=name;COMPANY.sector=sector;COMPANY.address=address;COMPANY.invPrefix=prefix;
+  closeSheet();afterSave('حُفظت إعدادات شركتك');renderAdmin();
+};
+sendGeoRequest=function(){
+  var name=(document.getElementById('reqGeoName')||{}).value||'';
+  var note=(document.getElementById('reqGeoNote')||{}).value||'';
+  if(!name.trim()){toast('أدخل اسم الحي أو القسم المطلوب');return;}
+  enqueue('insert',{table:'geography_requests',row:{company_id:ctx.company_id,requested_by:ctx.profile_id,
+    request_type:'add_neighborhood',proposed_name_ar:name.trim(),status:'pending'}},'طلب جغرافيا '+name.trim());
+  geoRequests.unshift({id:geoRequests.length+1,company:COMPANY.name,kind:'إضافة حي',name:name.trim(),
+    where:note,by:ME,status:'بانتظار الاعتماد'});
+  closeSheet();afterSave('أُرسل طلب الجغرافيا إلى مالك المنصة');renderScreen(state.screen);
+};
+/* ===== إشعارات وشوارع ومتابعات وإغلاق يوم ===== */
+markAllNotif=function(){
+  notifications.forEach(function(n){
+    if(!n.read&&n._uuid)enqueue('patch',{table:'notifications',filter:'id=eq.'+n._uuid,
+      row:{is_read:true,read_at:new Date().toISOString()}},'قراءة إشعار');
+    n.read=true;
+  });
+  renderNotifications();updateChrome();afterSave('عُلّمت كل الإشعارات كمقروءة');
+};
+var origOpenNotif=openNotif;
+openNotif=function(id){
+  var n=notifications.filter(function(x){return x.id===id;})[0];
+  if(n&&n._uuid&&!n.read)enqueue('patch',{table:'notifications',filter:'id=eq.'+n._uuid,
+    row:{is_read:true,read_at:new Date().toISOString()}}

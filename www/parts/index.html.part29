@@ -1,0 +1,689 @@
+yncLayersBtn(){
+    var sat=tileKind==='satellite';
+    el.classList.toggle('tiles-sat',sat);
+    el.classList.toggle('tiles-streets',!sat);
+    layersBtn.classList.toggle('on',sat);
+    layersBtn.setAttribute('aria-pressed',String(sat));
+    layersBtn.innerHTML=ic('layers',16)+(sat?' قمر صناعي':' شوارع');
+  }
+  layersBtn.addEventListener('click',function(e){
+    e.preventDefault();e.stopPropagation();
+    tileKind=tileKind==='satellite'?'streets':'satellite';
+    state.mapLayer=tileKind;
+    tileIdx=0;tileErrors=0;
+    map.removeLayer(tiles);
+    tiles=tileLayerAt(tileKind,0);
+    watchTiles(tiles);
+    tiles.addTo(map);
+    tiles.bringToBack();
+    syncLayersBtn();
+  });
+  syncLayersBtn();
+  el.appendChild(layersBtn);
+  /* زر إغلاق يظهر في ملء الشاشة فقط ويعيد الخريطة إلى إطارها */
+  var closeBtn=document.createElement('button');
+  closeBtn.type='button';
+  closeBtn.className='map-close-btn';
+  closeBtn.setAttribute('aria-label','إغلاق ملء الشاشة');
+  closeBtn.innerHTML=ic('x',20);
+  closeBtn.addEventListener('click',function(e){
+    e.preventDefault();e.stopPropagation();
+    toggleMapFull(false);
+  });
+  el.appendChild(closeBtn);
+  ['touchstart','mousedown','dblclick'].forEach(function(ev){
+    layersBtn.addEventListener(ev,function(e){e.stopPropagation();},{passive:true});
+    closeBtn.addEventListener(ev,function(e){e.stopPropagation();},{passive:true});
+  });
+  function toggleMapFull(on){
+    el.classList.toggle('map-full',on);
+    document.body.style.overflow=on?'hidden':'';
+    requestAnimationFrame(function(){
+      if(maps[elId]!==map)return;
+      map.invalidateSize({animate:false});
+      fitDistrict(false);
+    });
+  }
+  var capDark=document.documentElement.dataset.capTheme==='dark';
+  if(state.mapShow.boundary){
+    /* قناع باهت خارج الحي فقط: مستطيل حول الحي بثقب على شكله، فيبقى داخل الحي ملونًا وحده */
+    var ob=bounds.pad(1.6);
+    var outer=[[ob.getSouth(),ob.getWest()],[ob.getSouth(),ob.getEast()],[ob.getNorth(),ob.getEast()],[ob.getNorth(),ob.getWest()]];
+    if(capDark){
+      /* ليلًا: غلاف داكن تحت كل خط حالة، حدود منقطة حمراء مفتّحة، وتعبئة كهرمانية شفافة خفيفة داخل الحي */
+      L.polygon([outer,ring],{stroke:false,fillColor:'#081C26',fillOpacity:0.62,interactive:false}).addTo(map);
+      L.polygon(ring,{stroke:false,fillColor:'#F5A623',fillOpacity:0.05,interactive:false}).addTo(map);
+      L.polygon(ring,{color:'#081C26',weight:8,opacity:0.85,fill:false,interactive:false}).addTo(map);
+      L.polygon(ring,{color:'#E0655A',weight:3,opacity:1,dashArray:'0.1 7',lineCap:'round',fill:false,interactive:false}).addTo(map);
+    }else{
+      L.polygon([outer,ring],{stroke:false,fillColor:'#F4F7F8',fillOpacity:0.78,interactive:false}).addTo(map);
+      L.polygon(ring,{color:'#FFFFFF',weight:6,opacity:0.9,fill:false,interactive:false}).addTo(map);
+      L.polygon(ring,{color:'#C0392B',weight:3,fill:false,interactive:false}).addTo(map);
+    }
+  }
+  var routes=STREET_GEO[district]||null;
+  if(state.mapShow.streets&&routes){
+    var st=streetList(district);
+    routes.forEach(function(r,i){
+      var covered=st[i]&&st[i].covered;
+      if(capDark){
+        L.polyline(r.p,{color:'#081C26',weight:9,opacity:0.85,lineCap:'round',lineJoin:'round',interactive:false}).addTo(map);
+        L.polyline(r.p,{color:covered?'#2FA67E':'#F5A623',weight:5,opacity:1,lineCap:'round',lineJoin:'round',interactive:false}).addTo(map);
+      }else{
+        L.polyline(r.p,{color:covered?'#1E7D5A':'#9FB3BC',weight:4,opacity:0.95,lineCap:'round',lineJoin:'round',interactive:false}).addTo(map);
+      }
+    });
+  }
+  if(state.mapShow.pins!==false){
+    districtCustomers(district).forEach(function(c){
+      if(state.mapCat!=='all'&&c.cat!==state.mapCat)return;
+      if(!pointInRing([c.lat,c.lon],ring))return;
+      var ps=pinStatus(c);
+      var icon=L.divIcon({className:'',html:'<div class="pin-hit" title="'+esc(c.name)+' — '+ps.label+'"><span class="pin-dot'+(ps.cls?' '+ps.cls:'')+'"></span></div>',iconSize:[30,30],iconAnchor:[15,15]});
+      L.marker([c.lat,c.lon],{icon:icon,title:c.name+' — '+ps.label}).addTo(map).on('click',function(){
+        if(el.classList.contains('map-full'))toggleMapFull(false);
+        customerMiniSheet(c.id);
+      });
+    });
+  }
+  if(opts.me){
+    /* نقطة الموقع من جدول DISTRICT_GPS: على شارع فعلي داخل حد الحي، بلا أي إزاحة حسابية */
+    var mePos=(typeof realGPS!=='undefined'&&realGPS)?[realGPS.lat,realGPS.lng]:center;
+    if(routes&&routes.length){
+      /* خط سير المندوب على الشارع نفسه حتى نقطة موقعه إن كانت على أحد مسارات الحي */
+      var bestSeg=null;
+      routes.forEach(function(r){
+        for(var i=0;i<r.p.length-1;i++){
+          var a=r.p[i],b=r.p[i+1];
+          var dx=b[1]-a[1],dy=b[0]-a[0];
+          var t=dx*dx+dy*dy?((mePos[1]-a[1])*dx+(mePos[0]-a[0])*dy)/(dx*dx+dy*dy):0;
+          t=Math.max(0,Math.min(1,t));
+          var d=Math.hypot(mePos[0]-(a[0]+t*dy),mePos[1]-(a[1]+t*dx));
+          if(!bestSeg||d<bestSeg.d)bestSeg={d:d,route:r,i:i};
+        }
+      });
+      if(bestSeg&&bestSeg.d<0.00025){
+        var track=bestSeg.route.p.slice(Math.max(0,bestSeg.i-7),bestSeg.i+1).concat([mePos]);
+        if(capDark)L.polyline(track,{color:'#081C26',weight:8,opacity:0.85,lineCap:'round',lineJoin:'round',interactive:false}).addTo(map);
+        L.polyline(track,{color:capDark?'#7FC4DE':'#0B3B4D',weight:capDark?4:3.5,opacity:0.95,lineCap:'round',lineJoin:'round',interactive:false}).addTo(map);
+      }
+    }
+    L.circle(mePos,{radius:(typeof realGPS!=='undefined'&&realGPS&&realGPS.acc)?Math.max(15,realGPS.acc):45,color:capDark?'#F5A623':'#0B3B4D',weight:capDark?1.5:1,opacity:capDark?0.85:0.4,fillColor:capDark?'#F5A623':'#0B3B4D',fillOpacity:0.08,interactive:false}).addTo(map);
+    var gpsAcc=(typeof realGPS!=='undefined'&&realGPS)?Math.round(realGPS.acc):null;var gpsIcon=L.divIcon({className:'',html:'<div class="gps-wrap"><span class="gps-pulse"></span><span class="gps-dot"></span><span class="gps-chip">'+(gpsAcc!=null?'دقة GPS: <span class="ltr">'+gpsAcc+'</span> م':'جارٍ تحديد الموقع…')+'</span></div>',iconSize:[0,0],iconAnchor:[0,0]});
+    L.marker(mePos,{icon:gpsIcon,interactive:false,zIndexOffset:1000}).addTo(map);
+  }
+  /* ضبط واحد فقط عند الفتح: الحي يملأ الإطار، ولا مؤقتات تعيد ضبط زوم المستخدم وتعلق الصفحة */
+  var userMoved=false,fitting=false;
+  map.on('zoomstart movestart',function(){if(!fitting)userMoved=true;});
+  map.on('zoomend',syncZoomBtns);
+  function fitDistrict(animate){
+    if(maps[elId]!==map)return;
+    fitting=true;
+    map.invalidateSize({animate:false});
+    var full=el.classList.contains('map-full');
+    map.fitBounds(bounds,full
+      ?{paddingTopLeft:[8,64],paddingBottomRight:[64,28],maxZoom:17,animate:!!animate}
+      :{paddingTopLeft:[8,8],paddingBottomRight:[8,(opts.panelH||0)+16],maxZoom:16,animate:!!animate});
+    fitting=false;
+    var fz=map.getZoom();
+    map.setMinZoom(Math.max(12,fz-2));
+    syncZoomBtns();
+  }
+  requestAnimationFrame(function(){
+    if(maps[elId]!==map||userMoved)return;
+    fitDistrict(false);
+  });
+  if(window.ResizeObserver&&!el._ro){
+    el._ro=new ResizeObserver(function(){if(maps[elId])maps[elId].invalidateSize({animate:false});});
+    el._ro.observe(el);
+  }
+  syncZoomBtns();
+}
+function customerMiniSheet(id){
+  var c=custById(id);
+  openSheet(esc(c.name),districtLabel(c.district)+' — '+secById(c.section).name,
+    '<div class="card">'+kv('التصنيف',catById(c.cat).name)+kv('حالة الزيارة',visitBadge(c))+kv(balanceLabel(),money(viewBalance(c)||0))+kv('كود الزيارة',codeBadge(c))+'</div>'
+    +'<div class="btn-row"><button class="btn ghost" onclick="closeSheet();openCustomer('+c.id+')">ملف العميل</button>'
+    +'<button class="btn amber" onclick="closeSheet();startVisit('+c.id+')">بدء زيارة</button></div>');
+}
+function myPlanToday(){
+  var mine=plans.filter(function(p){return p.rep===ME;});
+  return mine.filter(function(p){return p.status==='جارية الآن';})[0]
+    ||mine.filter(function(p){return p.day===todayName();})[0]||mine[0]||null;
+}
+function repPlanDistricts(){
+  var p=myPlanToday();
+  return p?p.districts.slice():[];
+}
+function setMapTab(t){state.mapTab=t;renderMap();}
+function pickMapDistrict(d){state.district=d;renderMap();}
+function mapTabsHtml(){
+  var items=[['map','الخريطة'],['options','الاختيارات'],['coverage','التغطية'],['customers','العملاء']];
+  return '<div class="tabs compact" role="tablist">'+items.map(function(it){
+    return '<button role="tab" class="'+(it[0]===state.mapTab?'on':'')+'" onclick="setMapTab(\''+it[0]+'\')">'+it[1]+'</button>';
+  }).join('')+'</div>';
+}
+function mapShowToggles(){
+  return '<div class="card"><h3>إظهار على الخريطة</h3>'
+    +switchRow('حدود الحي والقناع الباهت خارجه','',state.mapShow.boundary,"state.mapShow.boundary=!state.mapShow.boundary;renderMap()")
+    +switchRow('خطوط تغطية الشوارع','الأخضر مغطى والرمادي غير مغطى',state.mapShow.streets,"state.mapShow.streets=!state.mapShow.streets;renderMap()")
+    +switchRow('نقاط العملاء','صغيرة بألوان حالة الزيارة داخل الحي',state.mapShow.pins!==false,"state.mapShow.pins=state.mapShow.pins===false;renderMap()")
+    +'</div>';
+}
+function renderMap(){
+  var wasFull=!!document.querySelector('#mainMap.map-full');
+  var role=state.viewRole;
+  var planDistricts=repPlanDistricts();
+  if(role==='rep'){
+    /* المندوب يختار من أحياء خطته اليوم فقط، بترتيب الخطة */
+    if(planDistricts.indexOf(state.district)<0)state.district=planDistricts[0]||state.district;
+    var psec=sectionOfDistrict(state.district);
+    state.section=psec.id;state.city=psec.city||'حمص';
+  }
+  var sec=secById(state.section);
+  var dists=allDistricts(sec);
+  if(role!=='rep'&&dists.indexOf(state.district)<0)state.district=dists[0];
+  var dc=districtCustomers(state.district);
+  var st=distStats(state.district);
+  var cov=coveragePct(state.district);
+  var title=document.querySelector('#scr-map .appbar h2');
+  if(title)title.textContent='الخريطة — '+districtLabel(state.district);
+  var h='<div class="map-screen">'+mapTabsHtml();
+  if(state.mapTab==='map'){
+    if(role==='rep'){
+      h+=field('حي خطة اليوم',sel('mapPlanDistrict',planDistricts.map(function(d,i){return [d,'المحطة '+(i+1)+' — '+districtLabel(d)];}),state.district,"pickMapDistrict(this.value)"));
+    }
+    if(role!=='rep'){
+      h+='<div class="map-strip"><span class="grow">'+districtLabel(state.district)+' — '+fmt(dc.length)+' عميلًا مسجلًا</span>'
+        +'<span>تغطية '+cov+'%</span></div>';
+    }
+    h+='<div class="map-stage" style="--panel-h:72px"><div class="mapbox hero" id="mainMap"></div>';
+    if(role==='rep'){
+      var plan=myPlanToday();
+      h+='<div class="track-bar overlay-panel"><span class="track-dot'+(state.tourOn&&!state.tourPaused?' on':'')+'"></span>'
+        +'<div class="grow"><div class="t">'+(state.tourOn?(state.tourPaused?'التتبع متوقف مؤقتًا':'التتبع جارٍ الآن'):'التتبع متوقف')+'</div>'
+        +'<div class="s">'+(plan?plan.name+' — '+fmt(dc.length)+' عميلًا — تغطية '+cov+'%':'')+'</div></div>'
+        +(state.tourOn
+          ?'<button class="btn amber sm" onclick="go(\'tour\')">فتح الجولة</button>'
+          :'<button class="btn amber sm" onclick="startTourHere()">بدء خطة اليوم</button>')
+        +'</div>';
+    }else{
+      h+='<div class="btn-row overlay-panel"><button class="btn primary" onclick="setMapTab(\'customers\')">عملاء الحي</button>'
+        +'<button class="btn amber" onclick="startTourHere()">بدء جولة هنا</button></div>';
+    }
+    h+='</div>';
+  }else if(state.mapTab==='options'){
+    h+='<div class="tab-panel">';
+    if(role==='rep'){
+      var plan2=myPlanToday();
+      h+='<div class="sec-title">خططي اليوم</div>'
+        +(plan2?'<div class="map-strip"><span class="grow">'+plan2.name+' — '+plan2.status+'</span><span>زيارات '+fmt(plan2.done)+' من '+fmt(plan2.customers)+'</span></div><div class="sp8"></div>':'')
+        +planDistricts.map(function(d,i){
+          return '<button class="rowitem plan-row" onclick="pickMapDistrict(\''+esc(d)+'\')"><span class="tile-icon'+(d===state.district?' amber':'')+'">'+ic('pin',22)+'</span>'
+            +'<span class="grow"><span class="t">'+districtLabel(d)+'</span><span class="s">المحطة '+(i+1)+' — '+fmt(districtCustomers(d).length)+' عميلًا — تغطية '+coveragePct(d)+'%</span></span>'
+            +(d===state.district?badge('معروض الآن','amber'):ic('chev',20))+'</button>';
+        }).join('');
+    }else{
+      h+='<div class="sec-title">'+(role==='manager'?'أحياء شركتي':'أحياء فريقي')+'</div>'
+        +'<div class="filters">'
+        +field('المدينة',sel('mapCity',companyCities(),state.city,"mapCityChanged(this.value)"))
+        +field('القسم',sel('mapSection',allowedSections(state.city).map(function(s){return [s.id,s.name];}),state.section,"state.section=this.value;state.district=allDistricts(secById(this.value))[0];renderMap()"))
+        +field('الحي',sel('mapDistrict',dists.map(function(d){return [d,districtLabel(d)];}),state.district,"state.district=this.value;renderMap()"))
+        +field('تصنيف العملاء',sel('mapCat',[['all','كل التصنيفات']].concat(CATS.map(function(c){return [c.id,c.name];})),state.mapCat,"state.mapCat=this.value;renderMap()"))
+        +'</div>';
+    }
+    h+=field('طبقة الخريطة',sel('mapLayerSel',[['streets','خريطة الشوارع'],['satellite','قمر صناعي']],state.mapLayer,"state.mapLayer=this.value;renderMap()"))
+      +(role==='rep'?field('تصنيف العملاء',sel('mapCatRep',[['all','كل التصنيفات']].concat(CATS.map(function(c){return [c.id,c.name];})),state.mapCat,"state.mapCat=this.value;renderMap()")):'')
+      +mapShowToggles()
+      +'<div class="btn-row"><button class="btn ghost" onclick="addCustomerHere()">'+ic('userPlus',18)+' إضافة عميل هنا</button>'
+      +'<button class="btn ghost" onclick="locateMe()">'+ic('target',18)+' موقعي</button></div>'
+      +'<div class="sp8"></div><button class="btn primary" onclick="setMapTab(\'map\')">عرض '+districtLabel(state.district)+' على الخريطة</button>'
+      +'</div>';
+  }else if(state.mapTab==='coverage'){
+    var streets=streetList(state.district);
+    var coveredN=streets.filter(function(s){return s.covered;}).length;
+    h+='<div class="tab-panel">'
+      +'<div class="card"><h3>'+districtLabel(state.district)+' — '+sec.name+'</h3>'
+      +kv('شوارع مغطاة',fmt(coveredN)+' من '+fmt(streets.length)+' — '+cov+'%')
+      +'<div class="progress green mt8"><i style="width:'+cov+'%"></i></div>'
+      +'<div class="note12 mt8">'+boundarySourceLabel(state.district)+'</div></div>'
+      +streetsHtml(state.district)
+      +'</div>';
+  }else{
+    h+='<div class="tab-panel">'
+      +'<div class="sec-title">عملاء '+districtLabel(state.district)+' — '+fmt(dc.length)+' عميلًا مسجلًا</div>'
+      +(dc.length?dc.map(custRow).join(''):emptyState('users','لا عملاء مسجلون في هذا الحي بعد.','إضافة عميل جديد',"addCustomerHere()"))
+      +'<button class="btn amber" onclick="addCustomerHere()">'+ic('userPlus',20)+' إضافة عميل هنا</button>'
+      +'</div>';
+  }
+  h+='</div>';
+  destroyMap('mainMap');
+  document.getElementById('mapBody').innerHTML=h;
+  if(state.mapTab==='map'){
+    drawMap('mainMap',state.district,{me:true,panelH:72});
+    var mmap=document.getElementById('mainMap');
+    if(mmap&&state.tourOn)appendTourRail(mmap);
+    if(mmap&&wasFull){
+      mmap.classList.add('map-full');
+      document.body.style.overflow='hidden';
+      requestAnimationFrame(function(){if(maps.mainMap)maps.mainMap.invalidateSize({animate:false});});
+    }
+  }
+}
+function mapCityChanged(city){
+  state.city=city;
+  var secs=citySections(city);
+  if(secs.length){state.section=secs[0].id;state.district=allDistricts(secs[0])[0];}
+  renderMap();
+}
+function locateMe(){
+  state.mapTab='map';renderMap();toast('موقعك الحالي داخل '+districtLabel(state.district)+' — دقة GPS: 8 أمتار');
+}
+function districtCustomersSheet(){
+  var list=districtCustomers(state.district);
+  openSheet('عملاء '+districtLabel(state.district),fmt(list.length)+' عميلًا مسجلًا','<div class="menu-list">'
+    +(list.length?list.map(function(c){
+      return '<div class="rowitem visit-row"><span class="tile-icon">'+ic(catById(c.cat).icon,22)+'</span><button class="grow ta-r" onclick="closeSheet();openCustomer('+c.id+')"><span class="t">'+esc(c.name)+'</span><span class="s">'+catById(c.cat).name+' — '+balanceLabel()+' '+moneyText(viewBalance(c)||0)+'</span></button><div class="row-actions visit-actions">'+visitBadge(c)+debtAgeBadge(c)+'<button class="btn amber sm" onclick="closeSheet();startVisit('+c.id+')">بدء زيارة</button></div></div>';
+    }).join(''):emptyState('users','لا عملاء مسجلون في هذا الحي بعد.','إضافة عميل جديد',"closeSheet();addCustomerHere()"))
+    +'</div>');
+}
+function addCustomerHere(){
+  state.addDistrict=state.district;
+  go('add');
+}
+/* الأحياء والمناطق */
+function distCardHtml(d,sec){
+  var cov=coveragePct(d);
+  return '<button class="dist-card" onclick="openDistrict(\''+esc(d)+'\')">'
+    +'<div class="t">'+districtLabel(d)+'</div>'
+    +'<div class="s">'+fmt(districtCustomers(d).length)+' عميلًا مسجلًا — تغطية '+cov+'%</div>'
+    +'<div class="progress green"><i style="width:'+cov+'%"></i></div></button>';
+}
+function renderDistricts(){
+  var allowed=allowedSections(state.city);
+  if(allowed.length&&!allowed.some(function(x){return x.id===state.section;}))state.section=allowed[0].id;
+  var sec=secById(state.section);
+  var q=state.distQuery.trim();
+  var list=sec.districts.filter(function(d){return !q||d.indexOf(q)>-1;});
+  if(state.distSort==='coverage')list=list.slice().sort(function(a,b){return coveragePct(b)-coveragePct(a);});
+  else if(state.distSort==='customers')list=list.slice().sort(function(a,b){return districtCustomers(b).length-districtCustomers(a).length;});
+  else list=list.slice().sort(function(a,b){return a.localeCompare(b,'ar');});
+  var h=field('المدينة',sel('distCity',companyCities(),state.city,"distCityChanged(this.value)"))
+    +field('القسم',sel('distSection',allowedSections(state.city).map(function(s){return [s.id,s.name];}),state.section,"state.section=this.value;state.oldOpen=false;renderDistricts()"))
+    +'<div class="searchbox"><span class="sicon">'+ic('search',20)+'</span><input class="input" id="distSearch" placeholder="ابحث عن حي" value="'+esc(state.distQuery)+'" oninput="state.distQuery=this.value;renderDistricts();refocus(\'distSearch\')"></div>'
+    +field('ترتيب الأحياء',sel('distSort',[['name','حسب الاسم'],['coverage','حسب التغطية'],['customers','حسب عدد العملاء']],state.distSort,"state.distSort=this.value;renderDistricts()"))
+    +'<div class="muted fs12 mb12">'+sec.name+' — '+fmt(allDistricts(sec).length)+' حيًا</div>'
+    +'<div class="dist-grid">'+list.map(function(d){return distCardHtml(d,sec);}).join('');
+  if(sec.old&&(!q||sec.old.name.indexOf(q)>-1)){
+    var oldCov=Math.round(sec.old.districts.reduce(function(a,d){return a+coveragePct(d);},0)/sec.old.districts.length);
+    h+='<button class="dist-card" onclick="toggleOldCity()"><div class="t">'+sec.old.name+'</div>'
+      +'<div class="s">'+fmt(sec.old.districts.length)+' حيًا فرعيًا — تغطية '+oldCov+'%</div>'
+      +'<div class="progress green"><i style="width:'+oldCov+'%"></i></div>'
+      +'<div class="muted fs12 mt8">'+(state.oldOpen?'إخفاء الأحياء الفرعية':'عرض الأحياء الفرعية')+'</div></button>';
+  }
+  h+='</div>';
+  if(sec.old&&state.oldOpen){
+    h+='<div class="sec-title" id="oldSubsTitle">أحياء '+sec.old.name+' الفرعية</div><div class="dist-grid">'
+      +sec.old.districts.map(function(d){return distCardHtml(d,sec);}).join('')+'</div>'
+      +'<div class="sp8"></div><button class="btn ghost" onclick="toggleOldCity()">إخفاء الأحياء الفرعية</button>';
+  }
+  h+='<div class="sec-title">جغرافيا شركتي</div><div class="btn-row">'
+    +(state.viewRole==='manager'?'<button class="btn ghost" onclick="go(\'admin\')">تخصيص أقسام شركتي</button>':'')
+    +'<button class="btn ghost" onclick="requestGeoSheet()">طلب إضافة أو تصحيح</button></div>';
+  h+=signHtml(false);
+  document.getElementById('districtsBody').innerHTML=h;
+}
+function refocus(id){
+  var i=document.getElementById(id);
+  if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}
+}
+function distCityChanged(city){
+  state.city=city;
+  var secs=citySections(city);
+  if(secs.length)state.section=secs[0].id;
+  state.oldOpen=false;
+  renderDistricts();
+}
+function toggleOldCity(){
+  state.oldOpen=!state.oldOpen;
+  renderDistricts();
+  if(state.oldOpen)setTimeout(function(){
+    var el=document.getElementById('oldSubsTitle');
+    if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
+  },60);
+}
+function openDistrict(d){
+  state.district=d;
+  var sec=sectionOfDistrict(d);
+  state.section=sec.id;state.city=sec.city||'حمص';
+  var dc=districtCustomers(d);
+  openSheet(districtLabel(d),sec.name,
+    '<div class="card">'+kv('عملاء مسجلون',fmt(dc.length))+kv('تغطية الشوارع',coveragePct(d)+'%')+kv('زيارات اليوم',fmt(distStats(d).visited))+'</div>'
+    +'<div class="menu-list">'
+    +'<button class="btn primary" onclick="closeSheet();goRoot(\'map\')">عرض على الخريطة</button>'
+    +'<button class="btn ghost" onclick="districtCustomersSheet()">عملاء الحي</button>'
+    +'<button class="btn amber" onclick="closeSheet();startTourHere()">بدء جولة هنا</button>'
+    +'<button class="btn ghost" onclick="requestGeoSheet(\'تصحيح اسم حي\',\''+esc(d)+'\')">طلب تصحيح اسم الحي</button>'
+    +'<button class="btn ghost" onclick="requestGeoSheet(\'نقل حي إلى قسم آخر\',\''+esc(d)+'\')">طلب نقل الحي إلى قسم آخر</button>'
+    +'</div>');
+}
+function requestDistrictSheet(){requestGeoSheet();}
+function requestGeoSheet(kind,preset){
+  openSheet('طلب إضافة أو تصحيح جغرافيا','يصعد الطلب إلى مالك المنصة للاعتماد في الجغرافيا المرجعية',
+    field('نوع الطلب',sel('reqGeoKind',['إضافة حي','تصحيح اسم حي','نقل حي إلى قسم آخر','إضافة قسم','إضافة مدينة'],kind||'إضافة حي'))
+    +field('الاسم المطلوب', '<input class="input" id="reqGeoName" placeholder="مثال: حي الضاحية الجديدة" value="'+esc(preset||'')+'">')
+    +field('القسم أو المدينة',sel('reqGeoWhere',citySections(state.city).map(function(x){return x.name;}).concat(CITIES.map(function(c){return c[0];})),state.section?secById(state.section).name:state.city))
+    +field('ملاحظة','<input class="input" id="reqGeoNote" placeholder="سبب الطلب أو الاسم الصحيح">')
+    +'<button class="btn primary" onclick="sendGeoRequest()">إرسال الطلب إلى مالك المنصة</button>');
+}
+function sendGeoRequest(){
+  var v=document.getElementById('reqGeoName').value.trim();
+  if(!v){toast('أدخل الاسم المطلوب');return;}
+  geoRequests.unshift({id:Date.now(),company:COMPANY.name,kind:document.getElementById('reqGeoKind').value,name:v,where:document.getElementById('reqGeoWhere').value,by:identity().name,status:'بانتظار الاعتماد'});
+  closeSheet();
+  if(state.screen==='admin')renderAdmin();
+  toast('أُرسل الطلب إلى مالك المنصة — حالته في إدارة الشركة');
+}
+/* ===== العملاء ===== */
+function custRow(c){
+  var bal=viewBalance(c);
+  return '<div class="rowitem"><span class="tile-icon">'+ic(catById(c.cat).icon,22)+'</span>'
+    +'<button class="grow ta-r" onclick="openCustomer('+c.id+')"><span class="t">'+esc(c.name)+'</span>'
+    +'<span class="s">'+districtLabel(c.district)+' — '+catById(c.cat).name+'<br>'+balanceLabel()+': '+moneyText(bal||0)+(todayPlanFor(c)?' — ضمن خطة اليوم':'')+'</span></button>'
+    +visitBadge(c)+debtAgeBadge(c)+'</div>';
+}
+function filteredCustomers(){
+  var q=state.custQuery.trim();
+  var list=visibleCustomers(customers).filter(function(c){
+    if(state.custSection!=='all'&&c.section!==state.custSection)return false;
+    if(state.custCat!=='all'&&c.cat!==state.custCat)return false;
+    if(state.custStatus!=='all'&&c.status!==state.custStatus)return false;
+    if(q&&c.name.indexOf(q)<0&&c.owner.indexOf(q)<0&&c.district.indexOf(q)<0&&c.phone.indexOf(q.replace(/\s/g,''))<0)return false;
+    return true;
+  });
+  if(state.custSort==='balance')list.sort(function(a,b){return (viewBalance(b)||0)-(viewBalance(a)||0);});
+  else if(state.custSort==='district')list.sort(function(a,b){return a.district.localeCompare(b.district,'ar');});
+  else list.sort(function(a,b){return a.name.localeCompare(b.name,'ar');});
+  return list;
+}
+function renderCustomers(){
+  var list=filteredCustomers();
+  var sub=document.querySelector('#scr-customers .appbar-sub');
+  if(sub)sub.textContent=fmt(list.length)+' عميلًا في نطاقك — '+balanceLabel();
+  document.getElementById('customersBody').innerHTML=
+    (can('addCustomer')?'<button class="btn amber" onclick="go(\'add\')">'+ic('userPlus',20)+' إضافة عميل جديد</button><div class="sp12"></div>':'')
+    +'<div class="searchbox"><span class="sicon">'+ic('search',20)+'</span><input class="input" id="custSearch" placeholder="ابحث باسم المحل أو صاحبه أو الحي" value="'+esc(state.custQuery)+'" oninput="state.custQuery=this.value;renderCustomers();refocus(\'custSearch\')"></div>'
+    +'<div class="filters">'
+    +sel('custSectionF',[['all','كل الأقسام']].concat(allowedSections(state.city).map(function(s){return [s.id,s.name];})),state.custSection,"state.custSection=this.value;renderCustomers()",'القسم')
+    +sel('custCatF',[['all','كل التصنيفات']].concat(CATS.map(function(c){return [c.id,c.name];})),state.custCat,"state.custCat=this.value;renderCustomers()",'التصنيف')
+    +sel('custStatusF',[['all','كل حالات الزيارة'],['done','مزار اليوم'],['waiting','بانتظار الزيارة'],['order','طلب جديد'],['unvisited','غير مزار'],['closed','مغلق — غير موجود']],state.custStatus,"state.custStatus=this.value;renderCustomers()",'حالة الزيارة')
+    +sel('custSortF',[['name','ترتيب: الاسم'],['balance','ترتيب: الرصيد'],['district','ترتيب: الحي']],state.custSort,"state.custSort=this.value;renderCustomers()",'الترتيب')
+    +'</div>'
+    +(list.length?list.map(custRow).join(''):emptyState('users','لا عملاء مطابقين للبحث والفلاتر.',can('addCustomer')?'إضافة عميل جديد':'',can('addCustomer')?"go('add')":''))
+    +signHtml(false);
+}
+function openCustomer(id){
+  state.customerId=id;
+  go('profile');
+}
+/* ===== نموذج العميل: إضافة وتعديل ===== */
+var formContacts=[];
+function contactCardHtml(p,i,prefix){
+  var ownerVal='';
+  var ownerEl=document.getElementById(prefix+'Owner');
+  if(ownerEl)ownerVal=ownerEl.value;
+  return '<div class="contact-card"><span class="contact-num">'+(i+1)+'</span>'
+    +field('الصفة',sel(prefix+'ContactRole'+i,CONTACT_ROLES,p.role,"setContactRole('"+prefix+"',"+i+",this.value)"))
+    +field('الاسم الكامل','<input class="input" id="'+prefix+'ContactName'+i+'" value="'+esc(p.role==='صاحب المحل'?(ownerVal||p.name):p.name)+'"'+(p.role==='صاحب المحل'?' readonly':'')+' placeholder="الاسم الكامل">')
+    +switchRow('نفس الرقم الأساسي','يملأ الرقم الشخصي من رقم المحل',p.same,"toggleSameNumber('"+prefix+"',"+i+")")
+    +field('الرقم الشخصي',phoneInputHtml(prefix+'ContactPhone'+i,p.same?phoneValue(prefix+'Phone')||p.phone:p.phone,p.same))
+    +(formContacts.length>1?'<button class="btn danger sm" onclick="removeContact(\''+prefix+'\','+i+')">حذف هذا المسؤول</button>':'')
+    +'</div>';
+}
+function renderContacts(prefix){
+  var wrap=document.getElementById(prefix+'Contacts');
+  if(wrap)wrap.innerHTML=formContacts.map(function(p,i){return contactCardHtml(p,i,prefix);}).join('');
+}
+function captureContacts(prefix){
+  formContacts.forEach(function(p,i){
+    var n=document.getElementById(prefix+'ContactName'+i);
+    if(n&&p.role!=='صاحب المحل')p.name=n.value;
+    if(!p.same)p.phone=phoneValue(prefix+'ContactPhone'+i);
+  });
+}
+function setContactRole(prefix,i,role){
+  captureContacts(prefix);
+  formContacts[i].role=role;
+  renderContacts(prefix);
+}
+function toggleSameNumber(prefix,i){
+  captureContacts(prefix);
+  formContacts[i].same=!formContacts[i].same;
+  if(formContacts[i].same)formContacts[i].phone=phoneValue(prefix+'Phone');
+  renderContacts(prefix);
+}
+function addContact(prefix){
+  captureContacts(prefix);
+  formContacts.push({role:'مسؤول مشتريات',name:'',phone:'',same:false});
+  renderContacts(prefix);
+}
+function removeContact(prefix,i){
+  captureContacts(prefix);
+  formContacts.splice(i,1);
+  renderContacts(prefix);
+}
+function onPhoneChanged(id){
+  ['add','edit'].forEach(function(prefix){
+    if(id===prefix+'Phone'){
+      formContacts.forEach(function(p,i){
+        if(p.same)setPhoneValue(prefix+'ContactPhone'+i,phoneValue(id));
+      });
+    }
+  });
+}
+function deliveryFormHtml(prefix,delivery){
+  return field('وقت التسليم المفضل',sel(prefix+'Delivery',DELIVERY_OPTS,delivery||'any',"toggleDeliveryRange('"+prefix+"')"))
+    +'<div id="'+prefix+'DeliveryRange"'+(delivery==='range'?'':' class="hidden"')+'>'
+    +field('من الساعة','<input class="input" type="time" id="'+prefix+'DeliveryFrom" value="09:00">')
+    +field('إلى الساعة','<input class="input" type="time" id="'+prefix+'DeliveryTo" value="12:00">')+'</div>';
+}
+function toggleDeliveryRange(prefix){
+  var v=document.getElementById(prefix+'Delivery').value;
+  document.getElementById(prefix+'DeliveryRange').classList.toggle('hidden',v!=='range');
+}
+function customerFormHtml(prefix,c){
+  c=c||{};
+  var sec=c.section||state.section;
+  var dist=c.district||state.addDistrict||state.district;
+  var credit=c.credit||5000;
+  var canCredit=can('editCredit');
+  return '<div class="sec-title">بيانات المحل</div><div class="card">'
+    +field('اسم المحل','<input class="input" id="'+prefix+'Name" value="'+esc(c.name||'')+'" placeholder="اسم المحل">')
+    +field('صاحب المحل','<input class="input" id="'+prefix+'Owner" value="'+esc(c.owner||'')+'" placeholder="الاسم الكامل" oninput="syncOwnerName(\''+prefix+'\')">')
+    +field('تصنيف المحل',sel(prefix+'Cat',CATS.map(function(x){return [x.id,x.name];}),c.cat||'mini'))
+    +field('رقم جوال المحل',phoneInputHtml(prefix+'Phone',c.phone||''))
+    +'</div>'
+    +'<div class="sec-title">العنوان والموقع</div><div class="card">'
+    +field('طريقة العنوان',sel(prefix+'AddrMode',[['gps','موقعي الحالي'],['manual','إدخال يدوي']],c.id?'manual':'gps',"addrModeChanged('"+prefix+"')"))
+    +'<div id="'+prefix+'GpsBox"><button class="btn ghost" onclick="useMyLocation(\''+prefix+'\')">'+ic('target',20)+' التقاط موقعي الحالي بدقة عالية</button>'
+    +'<div class="muted" id="'+prefix+'GpsInfo" class="note12 mt8">'+(c.lat?'الإحداثيات: <span class="ltr">'+c.lat.toFixed(5)+', '+c.lon.toFixed(5)+'</span>':'لم يُلتقط الموقع بعد')+'</div></div>'
+    +field('القسم',sel(prefix+'Section',allowedSections(state.city).map(function(s){return [s.id,s.name];}),allowedSections(state.city).some(function(s){return s.id===sec;})?sec:(allowedSections(state.city)[0]||secById(sec)).id,"formSectionChanged('"+prefix+"')"))
+    +'<div id="'+prefix+'DistrictWrap">'+field('الحي',sel(prefix+'District',allDistricts(secById(sec)).map(function(d){return [d,districtLabel(d)];}),dist))+'</div>'
+    +field('الشارع وأقرب معلم','<input class="input" id="'+prefix+'Street" value="'+esc(c.street||'')+'" placeholder="الشارع — أقرب معلم">')
+    +'</div>'
+    +'<div class="sec-title">المسؤولون عن المحل</div><div id="'+prefix+'Contacts"></div>'
+    +'<button class="btn ghost" onclick="addContact(\''+prefix+'\')">'+ic('plus',18)+' إضافة مسؤول</button>'
+    +'<div class="sec-title">الزيارة والدفع والدين</div><div class="card">'
+    +field('يوم الزيارة المفضل',sel(prefix+'VisitDay',WEEK_DAYS,c.visitDay||todayName()))
+    +deliveryFormHtml(prefix,c.delivery)
+    +field('سقف الدين','<input class="input" id="'+prefix+'Credit" inputmode="numeric" value="'+credit+'"'+(canCredit?'':' readonly onclick="creditDenied()"')+'>')
+    +'<div class="muted fs12 mb12">بين 5,000 و10,000 '+state.currencyUnit+' بحسب سياسة الشركة</div>'
+    +(can('setPaymentRules')
+      ?'<div class="b700 mb4">طرق الدفع المسموحة</div>'+PAY_METHODS.map(function(p){
+          var on=!c.id?['cash','transfer','credit'].indexOf(p.id)>-1:payAllowed(c).indexOf(p.id)>-1;
+          return '<div class="switch-row"><div class="grow"><div class="b700">'+p.name+'</div></div><button class="switch pay-switch'+(on?' on':'')+'" data-pay="'+p.id+'" role="switch" aria-checked="'+on+'" aria-label="'+p.name+'" onclick="this.classList.toggle(\'on\')"></button></div>';
+        }).join('')
+      :kv('طرق الدفع المسموحة',c.id?payAllowedLabel(c):'نقدًا — تحويل — آجل'))
+    +'</div>'
+    +'<div class="sec-title">ملاحظات</div><div class="card">'
+    +'<textarea class="input" id="'+prefix+'Note" placeholder="ملاحظات عن المحل">'+esc(c.note||'')+'</textarea></div>';
+}
+function syncOwnerName(prefix){
+  var v=document.getElementById(prefix+'Owner').value;
+  formContacts.forEach(function(p,i){
+    if(p.role==='صاحب المحل'){
+      p.name=v;
+      var el=document.getElementById(prefix+'ContactName'+i);
+      if(el)el.value=v;
+    }
+  });
+}
+function addrModeChanged(prefix){
+  var v=document.getElementById(prefix+'AddrMode').value;
+  document.getElementById(prefix+'GpsBox').classList.toggle('hidden',v!=='gps');
+}
+function formSectionChanged(prefix){
+  var sec=document.getElementById(prefix+'Section').value;
+  document.getElementById(prefix+'DistrictWrap').innerHTML=field('الحي',
+    sel(prefix+'District',allDistricts(secById(sec)).map(function(d){return [d,districtLabel(d)];}),allDistricts(secById(sec))[0]));
+}
+function creditDenied(){toast('لا تملك صلاحية تعديل سقف الدين');}
+function useMyLocation(prefix){
+  var sec=secById(document.getElementById(prefix+'Section').value);
+  var dist=document.getElementById(prefix+'District').value;
+  var center=distCoord(dist,sec);
+  state.addPos={lat:center[0]+0.0006,lon:center[1]+0.0004};
+  document.getElementById(prefix+'GpsInfo').innerHTML='الإحداثيات: <span class="ltr">'+state.addPos.lat.toFixed(5)+', '+state.addPos.lon.toFixed(5)+'</span> — دقة 8 أمتار — '+districtLabel(dist);
+  var street=document.getElementById(prefix+'Street');
+  if(!street.value)street.value='شارع '+dist+' الرئيسي، قرب السوق';
+  toast('التُقط موقعك الحالي وصُنّف ضمن '+districtLabel(dist));
+}
+function renderAdd(){
+  formContacts=[{role:'صاحب المحل',name:'',phone:'',same:true}];
+  state.addPos=null;
+  document.getElementById('addBody').innerHTML=customerFormHtml('add',null)
+    +'<button class="btn amber" onclick="saveCustomer(false)">حفظ العميل</button>'+signHtml(false);
+  renderContacts('add');
+}
+function haversineM(lat1,lon1,lat2,lon2){
+  var R=6371000,dLat=(lat2-lat1)*Math.PI/180,dLon=(lon2-lon1)*Math.PI/180;
+  var a=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
+  return Math.round(R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a)));
+}
+function sharedNameWord(a,b){
+  var wa=a.split(/\s+/),wb=b.split(/\s+/);
+  return wa.some(function(w){return w.length>2&&wb.indexOf(w)>-1;});
+}
+function findDuplicate(name,lat,lon){
+  if(lat==null)return null;
+  for(var i=0;i<customers.length;i++){
+    var c=customers[i];
+    var d=haversineM(lat,lon,c.lat,c.lon);
+    if(d<=60&&sharedNameWord(name,c.name))return {c:c,d:d};
+  }
+  return null;
+}
+function readCustomerForm(prefix){
+  captureContacts(prefix);
+  return {
+    name:document.getElementById(prefix+'Name').value.trim(),
+    owner:document.getElementById(prefix+'Owner').value.trim(),
+    cat:document.getElementById(prefix+'Cat').value,
+    phone:phoneValue(prefix+'Phone'),
+    section:document.getElementById(prefix+'Section').value,
+    district:document.getElementById(prefix+'District').value,
+    street:document.getElementById(prefix+'Street').value.trim(),
+    visitDay:document.getElementById(prefix+'VisitDay').value,
+    delivery:document.getElementById(prefix+'Delivery').value,
+    credit:Math.min(10000,Math.max(5000,parseInt(document.getElementById(prefix+'Credit').value,10)||5000)),
+    pay:[].slice.call(document.querySelectorAll('.pay-switch.on')).map(function(el){return el.getAttribute('data-pay');}),
+    note:document.getElementById(prefix+'Note').value.trim(),
+    contacts:JSON.parse(JSON.stringify(formContacts))
+  };
+}
+function saveCustomer(force){
+  if(!can('addCustomer')){denyPerm('addCustomer');return;}
+  var data=readCustomerForm('add');
+  if(!data.name){toast('أدخل اسم المحل');return;}
+  if(!checkPhone('addPhone','رقم جوال المحل',true))return;
+  var pos=state.addPos||distCoord(data.district,secById(data.section));
+  var lat=Array.isArray(pos)?pos[0]:pos.lat,lon=Array.isArray(pos)?pos[1]:pos.lon;
+  if(!force){
+    var dup=findDuplicate(data.name,lat,lon);
+    if(dup){
+      openSheet('محل قريب بهذا الاسم','',
+        '<div class="card"><p class="para">يوجد محل قريب بهذا الاسم: <b>'+esc(dup.c.name)+'</b>، على بعد '+dup.d+' مترًا، أنشأه '+personRoleLabel(dup.c.createdBy)+' '+esc(dup.c.createdBy)+'. هل هو المحل نفسه؟</p></div>'
+        +'<div class="menu-list"><button class="btn primary" onclick="linkToExisting('+dup.c.id+')">نعم، اربطني به وأنشئ حسابي الفرعي</button>'
+        +'<button class="btn ghost" onclick="closeSheet();saveCustomer(true)">لا، محل مختلف</button></div>');
+      return;
+    }
+  }
+  var c={
+    id:nextCustomerId++,name:data.name,owner:data.owner||'—',district:data.district,section:data.section,
+    cat:data.cat,phone:data.phone,street:data.street,balance:0,credit:data.credit,lastDays:0,
+    status:'waiting',lat:lat,lon:lon,code:'pending',ref:String(100000+Math.floor(Math.random()*900000)),
+    createdBy:identity().name,note:data.note,contacts:data.contacts,visitDay:data.visitDay,delivery:data.delivery,pay:data.pay&&data.pay.length?data.pay:['cash','transfer','credit']
+  };
+  ensureDetails(c);
+  customers.unshift(c);
+  queueSync(1);
+  state.customerId=c.id;
+  openSheet('حُفظ العميل',esc(c.name)+' — '+districtLabel(c.district),
+    '<div class="card">'+kv('حالة كود الزيارة',codeBadge(c))+kv('الرقم المرجعي','<span class="ltr">'+c.ref+'</span>')+'</div>'
+    +'<div class="menu-list"><button class="btn primary" onclick="closeSheet();codeSheet('+c.id+')">تصدير ورقة الكود PDF</button>'
+    +'<button class="btn ghost" onclick="closeSheet();openCustomer('+c.id+')">فتح ملف العميل</button></div>');
+}
+function personRoleLabel(name){return roleById(personRole(name)).name;}
+function linkToExisting(id){
+  var c=custById(id);ensureDetails(c);
+  if(!c.repAccounts.some(function(a){return a.rep===ME;})){
+    c.repAccounts.push({rep:ME,balance:0,credit:c.credit});
+  }
+  closeSheet();queueSync(1);
+  toast('رُبطت بالمحل وأُنشئ حسابك الفرعي فيه');
+  openCustomer(id);
+}
+function renderEditCustomer(){
+  var c=custById(state.customerId);ensureDetails(c);
+  formContacts=JSON.parse(JSON.stringify(c.contacts));
+  document.getElementById('editBody').innerHTML=customerFormHtml('edit',c)
+    +'<button class="btn primary" onclick="saveCustomerEdit()">حفظ التعديلات</button>'+signHtml(false);
+  renderContacts('edit');
+  addrModeChanged('edit');
+}
+function saveCustomerEdit(){
+  if(!can('editCustomer')){denyPerm('editCustomer');return;}
+  var c=custById(state.customerId);
+  var data=readCustomerForm('edit');
+  if(!data.name){toast('أدخل اسم المحل');return;}
+  if(!checkPhone('editPhone','رقم جوال المحل',true))return;
+  Object.assign(c,data);
+  queueSync(1);
+  toast('حُفظت تعديلات '+c.name);
+  back();
+}
+/* ===== ملف العميل ===== */
+function renderProfile(){
+  var c=custById(state.customerId);ensureDetails(c);
+  var sec=secById(c.section);
+  var title=document.querySelector('#scr-profile .appbar h2');
+  var sub=document.querySelector('#scr-profile .appbar-sub');
+  if(title)title.textContent=c.name;
+  if(sub)sub.textContent=districtLabel(c.district)+' — '+sec.name;
+  var bal=viewBalance(c);
+  var over=(bal||0)>c.credit;
+  var h='<div class="card big"><div class="flex-c">'
+    +'<span class="tile-icon amber">'+ic(catById(c.cat).icon,24)+'</span>'
+    +'<div class="f1m"><div class="title16">'+esc(c.name)+'</div>'
+    +'<div class="muted note12 mt4">'+catById(c.cat).name+' — '+esc(c.street)+'</div></div>'
+    +visitBadge(c)+'</div>'
+    +'<div class="badge-row">'+planBadge(c)+codeBadge(c)
+    +(over?badge('تجاوز سقف الدين','red'):'')+'</div>'
+    +kv('صاحب المحل',esc(c.owner))
+    +kv('رقم الجوال','<span class="ltr">'+fmtPhone(c.phone)+'</span>')
+    +kv('الإحداثيات','<span class="ltr">'+c.lat.toFixed(5)+', '+c.lon.toFixed(5)+'</span>')
+    +kv('يوم الزيارة المفضل',c.visitDay)
+    +kv('آخر زيارة',gregDate(c.lastDays))
+    +kv('أُنشئ بواسطة',personRoleLabel(c.createdBy)+' '+esc(c.createdBy))
+    +'</div>'
+    +'<div class="btn-row"><a cla

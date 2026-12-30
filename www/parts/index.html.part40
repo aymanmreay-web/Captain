@@ -1,0 +1,114 @@
+,'قراءة إشعار');
+  origOpenNotif(id);
+};
+toggleStreet=function(key){
+  state.streets[key]=!state.streets[key];
+  lstore('captain-streets',state.streets);
+  var parts=key.split('|');
+  var district=parts[0],idx=parseInt(parts[1],10);
+  var list=streetList(district);
+  var streetName=list[idx]?list[idx].name:'';
+  var nb=nbUuidByName(district);
+  var streetRow=(DB.streets||[]).filter(function(s){return s.neighborhood_id===nb&&streetName.indexOf(s.name_ar)>-1;})[0];
+  if(streetRow){
+    if(state.streets[key]){
+      enqueue('insert',{table:'street_coverage',row:{company_id:ctx.company_id,street_id:streetRow.id,
+        neighborhood_id:nb,tour_id:state.tourUuid||null,representative_id:ctx.profile_id,
+        coverage_percent:100,match_method:'manual_confirmed',coverage_source:'manual_add',created_by:ctx.profile_id}},'تغطية شارع');
+    }else{
+      enqueue('delete',{table:'street_coverage',filter:'street_id=eq.'+streetRow.id+'&representative_id=eq.'+ctx.profile_id},'إزالة تغطية شارع');
+    }
+  }
+  toast(state.streets[key]?'لُوّن الشارع مغطى':'أُزيل تلوين الشارع');
+  afterSave(null);
+  renderScreen(state.screen);
+};
+doneFollowUp=function(id){
+  var f=followUps.filter(function(x){return x.id===id;})[0];
+  if(f&&f._uuid)enqueue('patch',{table:'customer_followups',filter:'id=eq.'+f._uuid,
+    row:{status:'done',completed_at:new Date().toISOString()}},'إنجاز متابعة');
+  followUps=followUps.filter(function(x){return x.id!==id;});
+  afterSave('أُنجزت المتابعة');renderScreen(state.screen);
+};
+approveDayClose=function(){
+  var names=reportRepNames();
+  var rep=names.indexOf(state.reportRep)>-1?state.reportRep:names[0];
+  var row=(DB.dayClosures||[]).filter(function(d){return d.representative_id===repUuidByName(rep)&&daysAgoOf(d.closure_date)===0;})[0];
+  if(row)enqueue('patch',{table:'day_closures',filter:'id=eq.'+row.id,
+    row:{status:'confirmed',confirmed_by:ctx.profile_id,confirmed_at:new Date().toISOString()}},'اعتماد إغلاق يوم '+rep);
+  if(state.dayClose)state.dayClose.approvedBy=ME;
+  afterSave('اعتمدت إغلاق يوم '+rep);renderReports();
+};
+/* ===== إقلاع: جلسة محفوظة أو شاشة دخول التخيلية ===== */
+async function bootLive(){
+  state.offline=!navigator.onLine;
+  state.syncQueue=syncQueueItems().length;
+  state.lastSync=lstore('captain-last-sync')||'—';
+  var savedStreets=lstore('captain-streets');
+  if(savedStreets)state.streets=savedStreets;
+  var savedSections=lstore('captain-enabled-sections');
+  if(savedSections)state.enabledSections=savedSections;
+  if(location.hash&&location.hash.indexOf('access_token')>=0){
+    var p=new URLSearchParams(location.hash.slice(1));
+    var s={access_token:p.get('access_token'),refresh_token:p.get('refresh_token'),
+      expires_at:Date.now()+((Number(p.get('expires_in'))||3600)*1000),user:null};
+    if(s.access_token)saveSession(s);
+    history.replaceState(null,'',location.pathname+location.search);
+  }
+  var q=new URLSearchParams(location.search);
+  if(q.get('error_description')||q.get('error')){
+    toast('تعذّر الدخول عبر Google: '+(q.get('error_description')||q.get('error'))+' — مزوّد Google بانتظار تفعيل المالك في Supabase');
+    history.replaceState(null,'',location.pathname);
+  }
+  if(session&&session.access_token){
+    if(session.expires_at&&session.expires_at<Date.now())await refreshSession();
+    try{await afterLogin();return;}
+    catch(e){clearSession();}
+  }
+  state.stack=['login'];
+  showScreen('login');
+}
+
+dcSyncNow=async function(){
+  var w=state.dayCloseWizard;if(!w)return;
+  if(!navigator.onLine){toast('لا اتصال الآن — العمليات باقية في الطابور');return;}
+  var res=await syncQueueNow(false);
+  if(syncQueueItems().length){toast('بقيت '+fmt(syncQueueItems().length)+' عملية لم تُزامن — راجع طابور المزامنة');return;}
+  w.syncOk=true;
+  renderDayCloseStep();
+  toast(res&&res.done>0?'اكتملت المزامنة: '+fmt(res.done)+' عملية':'كل شيء متزامن');
+};
+retrySync=async function(){
+  if(!navigator.onLine){toast('لا اتصال الآن — بقيت '+fmt(syncQueueItems().length)+' عملية في الطابور وستُزامن عند عودة الشبكة');return;}
+  if(!syncQueueItems().length){toast('كل شيء متزامن');return;}
+  await syncQueueNow(true);
+  syncItems=syncQueueItems().map(function(q,i){return {id:i+1,type:q.label,title:q.label,when:timeLabel(q.created_at),reason:q.last_error||'بانتظار عودة الشبكة',tries:q.attempts||0};});
+  closeSheet();
+  renderScreen(state.screen);
+};
+var origDcNext=dcNext;
+dcNext=function(){
+  var wasStep=state.dayCloseWizard?state.dayCloseWizard.step:0;
+  origDcNext();
+  if(wasStep===5&&state.dayClose&&!state.dayClose._saved){
+    state.dayClose._saved=true;
+    var id=luuid();
+    enqueue('insert',{table:'day_closures',row:{id:id,company_id:ctx.company_id,
+      representative_id:ctx.profile_id,closure_date:datePlus(0),tour_id:state.tourUuid||null,
+      status:'submitted',cash_counted_amount:state.dayClose.counted,
+      cash_expected_amount:state.dayClose.expected,
+      cash_difference_amount:state.dayClose.variance,
+      sync_pending_count:syncQueueItems().length,
+      summary_snapshot:{receiver:state.dayClose.receiver,vanVariances:state.dayClose.vanVariances},
+      submitted_at:new Date().toISOString(),client_uuid:id}},'إغلاق يوم '+ME);
+    afterSave(null);
+  }
+};
+
+RENDERERS.login=renderLogin;
+RENDERERS.scan=renderScan;
+bootLive();
+
+</script>
+</body>
+</html>

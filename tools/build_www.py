@@ -1,11 +1,214 @@
 #!/usr/bin/env python3
-"""www/index.html تطبيق حقيقي مكتوب مباشرة، لا يولد من التخيلية ولا بيانات تجريبية.
-يقسمه هذا السكربت أجزاء نصية لرفع GitHub، وسير العمل يعيد تجميعها."""
+"""يولّد www/index.html حرفيًا من التخيلية المعتمدة.
+
+المصدر الوحيد للواجهة: ~/workspace/ts-spaces/ayman-van-sales-lwjh-ltkhyly-lkml/index.html
+يُخفى فقط: إطار الهاتف، مبدل الأدوار، قائمة الشاشات الجانبية، لوحة مالك المنصة
+داخل الهاتف، وشريط الحالة التجريبي. تُستبدل البيانات التجريبية بفراغ تُملأ من
+قاعدة Captain الحية عبر tools/live.js. المكتبات والخط مضمنة محليًا ليعمل
+التطبيق دون اتصال، ويُقسّم الناتج أجزاء لرفع GitHub وسير العمل يعيد تجميعها.
+"""
+import base64
 import pathlib
-root = pathlib.Path(__file__).resolve().parent.parent
-data = (root / "www/index.html").read_bytes()
-parts = root / "www/parts"; parts.mkdir(exist_ok=True)
-for old in parts.glob("index.html.part*"): old.unlink()
-for i in range(0, len(data), 60000):
-    (parts / f"index.html.part{i//60000:02d}").write_bytes(data[i:i+60000])
-print("parts:", len(list(parts.glob("index.html.part*"))))
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MOCK = pathlib.Path.home() / "workspace/ts-spaces/ayman-van-sales-lwjh-ltkhyly-lkml/index.html"
+
+
+def must_sub(pattern, repl, s, name, flags=0):
+    out, n = re.subn(pattern, repl, s, count=1, flags=flags)
+    if n != 1:
+        sys.exit(f"build_www: لم يُعثر على {name}")
+    return out
+
+
+def block(var, s):
+    """يستبدل كتلة var NAME=[...]; أو {...}; كاملة بفراغ."""
+    m = re.search(r"var " + var + r"=", s)
+    if not m:
+        sys.exit(f"build_www: لا كتلة {var}")
+    i = m.end()
+    opener = s[i]
+    closer = {"[": "]", "{": "}"}[opener]
+    depth = 0
+    in_str = None
+    esc = False
+    j = i
+    while j < len(s):
+        ch = s[j]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == in_str:
+                in_str = None
+        elif ch in "'\"`":
+            in_str = ch
+        elif ch == opener:
+            depth += 1
+        elif ch == closer:
+            depth -= 1
+            if depth == 0:
+                break
+        j += 1
+    empty = "[]" if opener == "[" else "{}"
+    return s[: m.start()] + f"var {var}={empty};" + s[j + 2 :]
+
+
+def main():
+    mock = MOCK.read_text(encoding="utf-8", errors="ignore")
+    head = mock[: mock.find("</head>")]
+    style = mock[mock.find("<style>") + 7 : mock.find("</style>")]
+    script_start = mock.rfind("<script>")
+    script = mock[script_start + 8 : mock.rfind("</script>")]
+
+    # ===== إفراغ البيانات التجريبية: تُملأ حية من Supabase =====
+    script = must_sub(r"var ME='[^']*';", "var ME='';", script, "ME")
+    script = block("PEOPLE", script)
+    script = must_sub(
+        r"var COMPANY=\{.*?\};",
+        "var COMPANY={id:'',name:'',sector:'',city:'حمص',phone:'',address:'',invPrefix:'INV',manager:'',plan:'',planLimit:0,repsUsed:0,status:'',renewal:'',since:''};",
+        script, "COMPANY", flags=re.S)
+    script = block("PLATFORM_COMPANIES", script)
+    script = script.replace("var PLATFORM_COMPANIES=[];",
+                            "var PLATFORM_COMPANIES=[COMPANY]; /* لوحة المنصة مخفية داخل الهاتف */")
+    # أعداد التصنيفات التجريبية تصير صفرًا وتُحسب حية
+    cats = re.search(r"var CATS=\[.*?\];", script, re.S)
+    if cats:
+        script = script[: cats.start()] + re.sub(r"n:\d+", "n:0", cats.group(0)) + script[cats.end():]
+    for var in ["customers", "plans", "planExceptions", "reps", "MATERIALS",
+                "GENERAL_ACCOUNTS", "invoicesLog", "cheques", "vanLoads",
+                "returnsLog", "VAN_STOCK", "loadOrders", "expensesLog",
+                "geoRequests", "proofLog", "notifications", "syncItems",
+                "followUps", "auditLog"]:
+        script = block(var, script)
+    script = script.replace("var proofLog={};", "var proofLog={noProof:[],far:[]};")
+    script = must_sub(r"var nextCustomerId=\d+;", "var nextCustomerId=1;", script, "nextCustomerId")
+    script = re.sub(r"reps\.forEach\(function\(r\)\{r\.active=true;.*?\}\);\n", "", script, count=1, flags=re.S)
+    script = re.sub(r"cheques\.push\(.*?\);\n", "", script, count=1, flags=re.S)
+    # أرقام الأدوار التجريبية أصفار وتُحسب حية
+    rn = re.search(r"var ROLE_NUMBERS=\{.*?\n\};", script, re.S)
+    if not rn:
+        sys.exit("build_www: لا ROLE_NUMBERS")
+    zero = "{sales:0,target:0,visits:'0 / 0',km:'0',results:[0,0,0,0]}"
+    script = (script[: rn.start()]
+              + "var ROLE_NUMBERS={manager:{today:%s,week:%s,month:%s},supervisor:{today:%s,week:%s,month:%s},rep:{today:%s,week:%s,month:%s}};"
+              % ((zero,) * 9)
+              + script[rn.end():])
+    # حالة ابتدائية بلا عميل/فاتورة تجريبية
+    for old, new in [("customerId:15", "customerId:null"),
+                     ("visitCustomerId:15", "visitCustomerId:null"),
+                     ("invCustomerId:15", "invCustomerId:null"),
+                     ("invNo:1042", "invNo:1"),
+                     ("lastSync:'اليوم 08:15'", "lastSync:'—'"),
+                     ("myPrinter:{name:'طابعة رول بجانبي'", "myPrinter:{name:'طابعة رول'")]:
+        if old not in script:
+            sys.exit(f"build_www: حالة {old} غير موجودة")
+        script = script.replace(old, new)
+    # بنود زيارة/فاتورة افتراضية من أول مادة حية لا مواد تجريبية
+    script = script.replace("if(!visitItems)visitItems=[{mat:'m1',qty:2},{mat:'m2',qty:4}];",
+                            "if(!visitItems)visitItems=MATERIALS.filter(function(x){return x.active;}).slice(0,1).map(function(x){return {mat:x.id,qty:1};});")
+    script = script.replace("if(!state.invItems)state.invItems=[{mat:'m1',qty:2},{mat:'m2',qty:6}];",
+                            "if(!state.invItems)state.invItems=MATERIALS.filter(function(x){return x.active;}).slice(0,1).map(function(x){return {mat:x.id,qty:1};});")
+    script = script.replace("visitItems.push({mat:'m3',qty:1})",
+                            "visitItems.push({mat:(MATERIALS.filter(function(x){return x.active;})[0]||{}).id,qty:1})")
+    script = script.replace("state.invItems.push({mat:'m3',qty:1})",
+                            "state.invItems.push({mat:(MATERIALS.filter(function(x){return x.active;})[0]||{}).id,qty:1})")
+    script = script.replace("var pct=Math.min(100,Math.round(n.sales/n.target*100));",
+                            "var pct=n.target?Math.min(100,Math.round(n.sales/n.target*100)):0;")
+    # تغطية شوارع مخترعة بالهاش تصير صفرًا حتى يلوّنها المندوب/التتبع
+    script = must_sub(r"var h=hash\(district\),coveredCount=[^;]+;",
+                      "var h=hash(district),coveredCount=0;", script, "coveredCount")
+    # موقع GPS التجريبي يصير الموقع الحقيقي
+    script = script.replace("var mePos=DISTRICT_GPS[district]||distCoord(district,sec);",
+                            "var mePos=(typeof realGPS!=='undefined'&&realGPS)?[realGPS.lat,realGPS.lng]:distCoord(district,sec);")
+    script = script.replace("var mePos=DISTRICT_GPS[district]||center;",
+                            "var mePos=(typeof realGPS!=='undefined'&&realGPS)?[realGPS.lat,realGPS.lng]:center;")
+    script = script.replace(
+        "var gpsIcon=L.divIcon({className:'',html:'<div class=\"gps-wrap\"><span class=\"gps-pulse\"></span><span class=\"gps-dot\"></span><span class=\"gps-chip\">دقة GPS: <span class=\"ltr\">8</span> م</span></div>',iconSize:[0,0],iconAnchor:[0,0]});",
+        "var gpsAcc=(typeof realGPS!=='undefined'&&realGPS)?Math.round(realGPS.acc):null;"
+        "var gpsIcon=L.divIcon({className:'',html:'<div class=\"gps-wrap\"><span class=\"gps-pulse\"></span><span class=\"gps-dot\"></span><span class=\"gps-chip\">'+(gpsAcc!=null?'دقة GPS: <span class=\"ltr\">'+gpsAcc+'</span> م':'جارٍ تحديد الموقع…')+'</span></div>',iconSize:[0,0],iconAnchor:[0,0]});")
+    script = script.replace(
+        "L.circle(mePos,{radius:45,",
+        "L.circle(mePos,{radius:(typeof realGPS!=='undefined'&&realGPS&&realGPS.acc)?Math.max(15,realGPS.acc):45,")
+    # لا أحياء مختارة مسبقًا في إنشاء خطة
+    script = script.replace("plan-dist-switch'+(i<3?' on':'')", "plan-dist-switch'")
+    script = script.replace("aria-checked=\"'+(i<3)+'\"", "aria-checked=\"false\"")
+    # شريط الحالة التجريبي مخفي: لا عنصر له
+    script = script.replace(
+        "document.getElementById('statusbar').classList.toggle('on-dark',id==='login');",
+        "var _sb=document.getElementById('statusbar');if(_sb)_sb.classList.toggle('on-dark',id==='login');")
+    # لا بيانات تجريبية حتى في كود ميت: دخول التخيلية الأصلي ومعاينة الطباعة
+    script = script.replace("phoneInputHtml('loginPhone','0933000666')", "phoneInputHtml('loginPhone','')")
+    script = script.replace('value="12345678"', 'value=""')
+    script = script.replace("placeholder=\"مثال: سوبر ماركت النور\"", "placeholder=\"اسم المحل\"")
+    script = script.replace("avatarHtml('سوبر ماركت النور')", "avatarHtml('ع')")
+    script = script.replace("pv-name\">سوبر ماركت النور<", "pv-name\">اسم العميل<")
+    # ===== إخفاء أدوات التخيلية عند الإقلاع =====
+    tail_start = script.find("document.getElementById('sideLogo')")
+    if tail_start < 0:
+        sys.exit("build_www: ذيل الإقلاع غير موجود")
+    script = script[:tail_start] + """/* أدوات التخيلية مخفية: إطار الهاتف ومبدل الأدوار وقائمة الشاشات ولوحة المنصة */
+document.addEventListener('click',function(e){var sw=e.target.closest&&e.target.closest('.switch');if(sw)setTimeout(function(){sw.setAttribute('aria-checked',String(sw.classList.contains('on')));},0);});
+document.getElementById('sheetBackdrop').addEventListener('click',function(e){
+  if(e.target===this)closeSheet();
+});
+buildScreens();
+"""
+    # ===== مكتبات وخط محليان مضمنان =====
+    leaflet_css = (ROOT / "vendor/leaflet.css").read_text(encoding="utf-8")
+    leaflet_js = (ROOT / "vendor/leaflet.js").read_text(encoding="utf-8")
+    qrcode_js = (ROOT / "vendor/qrcode.min.js").read_text(encoding="utf-8")
+    html2canvas_js = (ROOT / "vendor/html2canvas.min.js").read_text(encoding="utf-8")
+    jspdf_js = (ROOT / "vendor/jspdf.umd.min.js").read_text(encoding="utf-8")
+    font_faces = ""
+    for weight, fname in [(400, "plex-400-arabic.woff2"), (700, "plex-700-arabic.woff2")]:
+        data = base64.b64encode((ROOT / "www/fonts" / fname).read_bytes()).decode()
+        font_faces += ("@font-face{font-family:'IBM Plex Sans Arabic';font-weight:%d;"
+                       "font-display:swap;src:url(data:font/woff2;base64,%s) format('woff2');}\n"
+                       % (weight, data))
+    live_js = (ROOT / "tools/live.js").read_text(encoding="utf-8")
+
+    # رأس التخيلية بلا روابط مكتبات خارجية للخريطة
+    head = re.sub(r'<link rel="stylesheet" href="https://unpkg\.com/leaflet[^>]*>\n?', "", head)
+    overrides = """
+/* ===== التطبيق الحقيقي: شاشة الجهاز كاملة بلا إطار هاتف تجريبي ===== */
+html,body{height:100%;margin:0;padding:0}
+body{background:var(--cap-bg)}
+.app{position:fixed;inset:0;width:100%;height:100dvh}
+.sheet-backdrop{position:fixed;inset:0;z-index:1200}
+.toast{position:fixed;z-index:1300}
+"""
+    html = (head
+            + "<style>\n" + leaflet_css + "\n" + font_faces + style + overrides + "</style>\n</head>\n"
+            + "<body>\n"
+            + '<div class="app" id="app"></div>\n'
+            + '<div class="sheet-backdrop" id="sheetBackdrop"><div class="sheet" id="sheet"></div></div>\n'
+            + '<div class="toast" id="toast"></div>\n'
+            + '<div id="printRoot" aria-hidden="true"></div>\n'
+            + "<script>\n" + leaflet_js + "\n</script>\n"
+            + "<script>\n" + qrcode_js + "\n</script>\n"
+            + "<script>\n" + html2canvas_js + "\n</script>\n"
+            + "<script>\n" + jspdf_js + "\n</script>\n"
+            + "<script>\n" + script + "\n</script>\n"
+            + "<script>\n" + live_js + "\n</script>\n"
+            + "</body>\n</html>\n")
+
+    www = ROOT / "www"
+    www.mkdir(exist_ok=True)
+    (www / "index.html").write_text(html, encoding="utf-8")
+    data = html.encode("utf-8")
+    parts = www / "parts"
+    parts.mkdir(exist_ok=True)
+    for old in parts.glob("index.html.part*"):
+        old.unlink()
+    size = 40000  # حروف لا بايتات: كل جزء UTF-8 سليم لرفع GitHub
+    for i in range(0, len(html), size):
+        (parts / f"index.html.part{i // size:02d}").write_text(html[i:i + size], encoding="utf-8")
+    print(f"www/index.html: {len(data)} bytes, parts: {len(list(parts.glob('index.html.part*')))}")
+
+
+if __name__ == "__main__":
+    main()
