@@ -1,0 +1,602 @@
+ h3{font-size:calc(16px * var(--cap-font-scale));font-weight:700;margin:0 0 4px}
+.hidden{display:none}
+.ta-r{text-align:right}
+.center{text-align:center}
+.f1{flex:1}
+.f1m{flex:1;min-width:0}
+.mt4{margin-top:4px}.mt8{margin-top:8px}.mt12{margin-top:12px}
+.mb4{margin-bottom:4px}.mb8{margin-bottom:8px}.mb12{margin-bottom:12px}
+.sp8{height:8px}.sp12{height:12px}
+.fs12{font-size:calc(12px * var(--cap-font-scale))}.fs14{font-size:calc(14px * var(--cap-font-scale))}.fs28{font-size:calc(28px * var(--cap-font-scale))}
+.b700{font-weight:700}
+.title16{font-size:calc(16px * var(--cap-font-scale));font-weight:700}
+.note12{font-size:calc(12px * var(--cap-font-scale));color:var(--muted);line-height:1.8}
+.para{margin:0;line-height:1.9}
+.flex-c{display:flex;gap:12px;align-items:center}
+.badge-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.col-actions{display:flex;flex-direction:column;gap:4px}
+.col-actions.end{align-items:flex-end}
+.rel{position:relative}
+.pass-eye{position:absolute;inset-inline-end:4px;top:4px}
+.color-input{padding:4px}
+.contact-num.static{position:static}
+.rowitem .t.sm{font-size:calc(14px * var(--cap-font-scale))}
+.cols-a{grid-template-columns:1fr 80px}
+.cols-b{grid-template-columns:1.4fr 1fr 90px}
+.cols-c{grid-template-columns:1.4fr 80px 90px}
+.cols-d{grid-template-columns:1.4fr 1fr 80px}
+.cols-e{grid-template-columns:1.2fr 90px 1fr}
+.cols-f{grid-template-columns:1.2fr 1fr 1fr}
+.fp-btn.scanning{color:var(--amber)}
+.fp-btn.done{color:var(--green)}
+.qr-fallback{width:168px;line-height:0}
+.qr-cell{display:inline-block;width:8px;height:8px}
+.qr-cell.on{background:var(--navy)}
+.qr-cell.off{background:var(--surface)}
+.instr{line-height:1.95;margin-top:12px;text-align:right}
+.instr p{margin:0 0 8px}
+.instr-step{display:flex;gap:10px;align-items:flex-start;margin:0 0 8px}
+.instr-step .step-num{flex:0 0 24px;width:24px;height:24px;border-radius:50%;background:var(--navy);color:var(--surface);display:grid;place-items:center;font-size:calc(12px * var(--cap-font-scale));font-weight:800;margin-top:3px}
+.instr-step .step-txt{flex:1;min-width:0}
+@media (max-width:900px){
+  .stage{grid-template-columns:1fr;padding:6px 8px}
+  .side{display:none}
+  .main-col{gap:6px}
+  .phone-col{gap:6px}
+  .view-switch{padding:3px}
+  .view-switch button{min-height:36px;font-size:calc(12px * var(--cap-font-scale))}
+  .role-switch{padding:3px}
+  .phone{height:min(860px,calc(100dvh - 108px));min-height:min(520px,calc(100dvh - 108px))}
+  .role-switch button{min-height:36px;padding:5px 12px;white-space:nowrap}
+}
+@media (max-height:780px){.mapbox.hero{flex-basis:260px;min-height:260px}}
+
+/* ===== أدوار المكونات على المتغيرات الدلالية: كل زوج خلفية/نص من جدول الدراسة 3 ===== */
+html{background:var(--cap-stage-bg)}
+body{font-family:var(--cap-font);background:var(--cap-stage-bg);color:var(--cap-text)}
+.leaflet-container{font-family:var(--cap-font)}
+.phone{border-color:var(--cap-frame)}
+.notch{background:var(--cap-frame)}
+.laptop{border-color:var(--cap-frame)}
+.laptop-base{background:var(--cap-frame)}
+.laptop-dots i:last-child{background:var(--cap-primary)}
+.side,.screens button,.view-switch button,.role-switch button,.login-head,.login-about,.scan-shop{color:var(--cap-on-header)}
+.screens button.on,.view-switch button.on,.role-switch button.on,.side-logo,.login-badge{color:var(--cap-on-amber)}
+.appbar,.statusbar,.platform-head,.hero,.track-bar{color:var(--cap-on-header)}
+html[data-cap-theme="dark"] .hero,html[data-cap-theme="dark"] .track-bar{border:1px solid var(--cap-border)}
+.iconbtn{color:var(--cap-on-header)}
+.iconbtn.light{background:var(--cap-tile-bg);color:var(--cap-link)}
+.btn.primary{background:var(--cap-primary);color:var(--cap-primary-text);border:1px solid var(--cap-primary-border)}
+.btn.primary:active{background:var(--cap-primary-pressed)}
+.btn.amber{color:var(--cap-on-amber)}
+.btn.amber:active{background:var(--cap-amber-pressed)}
+.btn.ghost{background:var(--cap-secondary);color:var(--cap-secondary-text);border-color:var(--cap-secondary-border)}
+.btn.danger{background:var(--cap-danger-fill);color:var(--cap-on-danger)}
+.tour-panel .btn-row .btn.danger{background:var(--cap-danger-fill);color:var(--cap-on-danger)}
+.btn.success{background:var(--cap-green-fill);color:var(--cap-on-green)}
+.btn:disabled{background:var(--cap-disabled-bg);color:var(--cap-disabled-text);border-color:transparent;opacity:1;cursor:default}
+.linkbtn{color:var(--cap-link)}
+.input,.select,textarea.input,.phone2 input{background-color:var(--cap-input);border-color:var(--cap-border-field);color:var(--cap-text)}
+.input::placeholder,textarea.input::placeholder{color:var(--cap-text-2);opacity:1}
+.input:focus,.select:focus,textarea.input:focus,.phone2 input:focus{border-color:var(--cap-focus)}
+html[data-cap-theme="dark"] .input:focus,html[data-cap-theme="dark"] .select:focus,html[data-cap-theme="dark"] textarea.input:focus,html[data-cap-theme="dark"] .phone2 input:focus{box-shadow:0 0 0 1px var(--cap-focus)}
+.input[readonly],.phone2 input[readonly]{background:var(--cap-bg);color:var(--cap-text-2)}
+html[data-cap-theme="dark"] .select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237FC4DE' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E")}
+option{background:var(--cap-surface-raised);color:var(--cap-text)}
+.switch{background:var(--cap-switch-track)}
+.switch::after{background:var(--cap-switch-knob)}
+.switch.on{background:var(--cap-primary)}
+html[data-cap-theme="dark"] .switch.on{background:var(--cap-amber)}
+html[data-cap-theme="dark"] .switch.on::after{background:var(--cap-on-amber)}
+.tabs button.on,.platform-nav button.on{background:var(--cap-primary);color:var(--cap-primary-text)}
+.tile-icon{background:var(--cap-tile-bg);color:var(--cap-tile-text)}
+.tile-icon.amber{background:var(--cap-amber-soft);color:var(--cap-badge-warn-text)}
+.stat .ic-wrap{background:var(--cap-tile-bg);color:var(--cap-tile-text)}
+.avatar{color:var(--cap-avatar-text)}
+.avatar .role-ic,.contact-num,.instr-step .step-num{background:var(--cap-primary);color:var(--cap-primary-text)}
+.badge{background:var(--cap-badge-bg);color:var(--cap-badge-text)}
+.badge.amber{background:var(--cap-badge-warn-bg);color:var(--cap-badge-warn-text)}
+.badge.green{background:var(--cap-badge-ok-bg);color:var(--cap-badge-ok-text)}
+.badge.red{background:var(--cap-badge-danger-bg);color:var(--cap-badge-danger-text)}
+.badge.navy{background:var(--cap-primary);color:var(--cap-primary-text)}
+.stat .num{color:var(--cap-stat-num);font-size:calc(28px * var(--cap-font-scale-stat))}
+.hero .num{font-size:calc(28px * var(--cap-font-scale-stat))}
+.kpi .kpi-val{color:var(--cap-stat-num)}
+.fs28{font-size:calc(28px * var(--cap-font-scale-stat))}
+.progress{background:var(--cap-progress-track)}
+.bottomnav{background:var(--cap-bottomnav)}
+.sign .who{color:var(--cap-link)}
+.sign.on-dark .who{color:var(--cap-on-header)}
+.sign::before{content:'';display:block;width:44px;height:3px;border-radius:999px;background:var(--cap-amber);margin:0 auto 8px}
+/* الدخول والبصمة: تدرج ليلي وإطار سطح لا أبيض، تبويب وزر كهرمانيان بنص داكن، بصمة كهرمانية */
+.login-wrap{background:linear-gradient(180deg,var(--cap-login-from),var(--cap-login-to))}
+.login-card{background:var(--cap-surface);border:1px solid var(--cap-border)}
+html[data-cap-theme="dark"] .login-card .tabs{background:var(--cap-surface);border-color:var(--cap-border)}
+html[data-cap-theme="dark"] .login-card .tabs button{color:var(--cap-text-2)}
+html[data-cap-theme="dark"] .login-card .tabs button.on{background:var(--cap-amber);color:var(--cap-on-amber);border-bottom-color:var(--cap-amber)}
+.fp-btn{background:var(--cap-amber-soft);color:var(--cap-tile-text)}
+html[data-cap-theme="dark"] .fp-btn{color:var(--cap-amber);border:1px solid var(--cap-border-strong)}
+.fp-btn.scanning{color:var(--cap-amber)}
+.fp-btn.done{color:var(--cap-green-text)}
+.scan-frame{background:var(--cap-scan-bg)}
+/* الخريطة: أزرار وبطاقات فوقها سطح مرتفع، بلاطات شوارع معتمة ليلًا بلا قلب ألوان، والقمر كما هو */
+.map-zoom,.map-move-btn,.map-layers-btn,.gps-chip{background:var(--cap-surface-raised);color:var(--cap-control-text);border-color:var(--cap-border-strong)}
+.map-zoom button{color:var(--cap-link)}
+.map-zoom button:active{background:var(--cap-amber-soft)}
+.map-move-btn.on{background:var(--cap-amber);color:var(--cap-on-amber);border-color:var(--cap-amber)}
+.map-layers-btn.on{background:var(--cap-primary);color:var(--cap-primary-text);border-color:var(--cap-primary-border)}
+.map-close-btn{background:var(--cap-primary);color:var(--cap-primary-text);border:1px solid var(--cap-primary-border)}
+.plan-chip{background:var(--cap-surface);color:var(--cap-control-text)}
+.plan-chip.on{background:var(--cap-amber);border-color:var(--cap-amber);color:var(--cap-on-amber)}
+.plan-chip.on .ord{background:var(--cap-primary);color:var(--cap-primary-text)}
+.leaflet-control-attribution{background:var(--cap-surface-raised);color:var(--cap-text-2)}
+html[data-cap-theme="dark"] .mapbox.tiles-streets .leaflet-tile-pane{filter:brightness(0.70) contrast(1.06) saturate(0.72) hue-rotate(-10deg)}
+.pin-dot{background:var(--cap-pin-red);border-color:var(--cap-pin-border)}
+.pin-dot.done{background:var(--cap-pin-green)}
+.track-dot{border-color:var(--cap-pin-border)}
+.track-dot.on{background:var(--cap-green-text)}
+.gps-dot{background:var(--cap-gps);border-color:var(--cap-pin-border)}
+.gps-pulse{background:var(--cap-gps-pulse)}
+/* جداول وفواصل وحوارات وهيكل تحميل */
+.tbl-head{background:var(--cap-table-head);color:var(--cap-table-head-text)}
+html[data-cap-theme="dark"] .tbl-head{border-bottom:1px solid var(--cap-border-strong)}
+.tbl-row{border-top-color:var(--cap-divider)}
+.tbl-row:nth-child(even){background:var(--cap-table-alt)}
+.kv{border-bottom-color:var(--cap-divider)}
+.more-item{border-bottom-color:var(--cap-divider)}
+.more-group-head{border-bottom-color:var(--cap-divider)}
+.visit-actions{border-top-color:var(--cap-divider)}
+.sheet,.platform-modal{background:var(--cap-sheet-bg)}
+.sheet-head{background:var(--cap-sheet-bg)}
+.sheet-backdrop,.platform-modal-backdrop{background:var(--cap-scrim)}
+.toast,.platform-toast{background:var(--cap-toast-bg);color:var(--cap-toast-text);border:1px solid var(--cap-toast-border)}
+.skeleton{background:var(--cap-skeleton);border-radius:12px;position:relative;overflow:hidden}
+.skeleton::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--cap-skeleton-shine),transparent);animation:capshine 1.6s ease-in-out infinite}
+@keyframes capshine{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){.skeleton::after{animation:none}}
+.reason.on{border-color:var(--cap-primary-border)}
+.reason.on .radio{background:var(--cap-primary);border-color:var(--cap-primary);color:var(--cap-primary-text)}
+html[data-cap-theme="dark"] .reason.on{border-color:var(--cap-amber)}
+html[data-cap-theme="dark"] .reason.on .radio{background:var(--cap-amber);border-color:var(--cap-amber);color:var(--cap-on-amber)}
+.qty-ctl button{background:var(--cap-tile-bg);color:var(--cap-link)}
+.qty-ctl input{background:var(--cap-input);border-color:var(--cap-border-field);color:var(--cap-text)}
+.swatch{border-color:var(--cap-border-strong)}
+.more-item:focus-visible{outline-color:var(--cap-focus)}
+button:focus-visible,.select:focus-visible,.input:focus-visible{outline:2px solid var(--cap-focus);outline-offset:2px}
+/* كود الزيارة والمعاينة المطبوعة نهاريان دائمًا مهما كان وضع الشاشة */
+.qr-box{background:#F2F7F9}
+.qr-cell.on{background:#14313D}
+.qr-cell.off{background:#F2F7F9}
+.print-sheet{--surface:#FFFFFF;--bg:#F4F7F8;--ink:#14313D;--muted:#5B7280;--line:#D9E4E8;--navy:#0B3B4D;--amber-light:#FDF0D5;--green:#1E7D5A;--red:#C0392B;--danger-bg:#F9E3E0;background:#FFFFFF;color:#14313D;border-color:#D9E4E8}
+.print-sheet .kv{border-bottom-color:#D9E4E8}
+.print-sheet .sign .who{color:#0B3B4D}
+@media print{
+  body{background:#FFFFFF;padding:0}
+  .stage{display:none}
+  #printRoot{display:block}
+  #printRoot .doc{box-shadow:none;width:100%;max-width:none}
+  .doc thead{display:table-header-group}
+  .doc tr{page-break-inside:avoid}
+}
+/* الكثافة: مريحة صف 64 ومدمجة صف 52، وهدف اللمس 48 لا يُكسر */
+.rowitem{min-height:64px}
+html[data-cap-density="compact"] .rowitem{min-height:52px;padding:6px 12px;margin-bottom:6px;gap:10px}
+html[data-cap-density="compact"] .rowitem .tile-icon{width:40px;height:40px;flex-basis:40px;border-radius:12px}
+html[data-cap-density="compact"] .card{padding:12px;margin-bottom:8px}
+html[data-cap-density="compact"] .scroll{padding:12px 12px 32px}
+html[data-cap-density="compact"] .sec-title{margin:14px 0 6px}
+html[data-cap-density="compact"] .kv{padding:5px 0}
+html[data-cap-density="compact"] .field{margin-bottom:8px}
+html[data-cap-density="compact"] .more-item{padding:8px 0}
+html[data-cap-density="compact"] .tbl-head,html[data-cap-density="compact"] .tbl-row{padding:8px 12px}
+html[data-cap-density="compact"] .kpi{min-height:92px;padding:10px}
+html[data-cap-density="compact"] .action-tile{min-height:60px;padding:8px}
+html[data-cap-density="compact"] .stat{padding:12px}
+html[data-cap-density="compact"] .tabs{margin-bottom:10px}
+html[data-cap-density="compact"] .appear-preview .pv-row{padding:4px 0}
+/* حجم كبير جدًا: التسمية فوق صندوقها في الدخول حتى لا ينكسر التخطيط */
+html[data-cap-fontsize="xlarge"] .login-card .field{grid-template-columns:1fr;gap:4px}
+html[data-cap-fontsize="xlarge"] .bottomnav button{white-space:nowrap;font-size:calc(10.5px * var(--cap-font-scale))}
+html[data-cap-fontsize="xlarge"] .tabs button{font-size:calc(12px * var(--cap-font-scale))}
+/* قسم المظهر: قوائم منسدلة لا شرائح، ومعاينة حية أعلى القسم */
+.appear-field{margin-bottom:12px}
+.appear-field>label{display:block;font-size:calc(13px * var(--cap-font-scale));font-weight:700;color:var(--cap-text-2);margin-bottom:6px}
+.appear-select{position:relative}
+.appear-btn{width:100%;min-height:52px;display:flex;align-items:center;gap:10px;background:var(--cap-input);border:1px solid var(--cap-border-field);border-radius:14px;padding:8px 12px;text-align:right;color:var(--cap-text)}
+.appear-btn .grow{flex:1;min-width:0}
+.appear-btn .val{display:block;font-weight:700;font-size:calc(15px * var(--cap-font-scale));line-height:1.5;overflow-wrap:break-word}
+.appear-btn .sub{display:block;font-size:calc(12px * var(--cap-font-scale));color:var(--cap-text-2);line-height:1.6}
+.appear-btn .chev-d{color:var(--cap-text-2);display:grid;place-items:center;flex:0 0 auto}
+.appear-ic{width:38px;height:38px;border-radius:11px;background:var(--cap-tile-bg);color:var(--cap-tile-text);display:grid;place-items:center;flex:0 0 38px}
+.appear-panel{position:absolute;top:calc(100% + 6px);inset-inline:0;z-index:65;background:var(--cap-surface-raised);border:1px solid var(--cap-border-strong);border-radius:14px;box-shadow:var(--cap-shadow-float);max-height:330px;overflow-y:auto;overflow-x:hidden;padding:6px;scrollbar-width:none}
+.appear-opt{width:100%;display:flex;gap:10px;align-items:center;text-align:right;padding:10px;border-radius:10px;color:var(--cap-text);min-height:52px}
+.appear-opt:hover{background:var(--cap-bg)}
+.appear-opt.on{background:var(--cap-bg);box-shadow:inset 0 0 0 1px var(--cap-amber)}
+.appear-opt .grow{flex:1;min-width:0}
+.appear-opt .nm{display:block;font-weight:700;font-size:calc(15px * var(--cap-font-scale));line-height:1.55;overflow-wrap:break-word}
+.appear-opt .nm.latin{direction:ltr;unicode-bidi:isolate;text-align:right}
+.appear-opt .pv{display:block;color:var(--cap-text-2);font-size:calc(13px * var(--cap-font-scale));margin-top:2px;line-height:1.7;overflow-wrap:break-word}
+.appear-opt .tick{color:var(--cap-link);display:grid;place-items:center;flex:0 0 24px;width:24px}
+.appear-preview .pv-row{display:flex;align-items:center;gap:12px;padding:8px 0}
+.appear-preview .pv-row .grow{flex:1;min-width:0}
+.appear-preview .pv-name{font-weight:700;font-size:calc(16px * var(--cap-font-scale));line-height:1.55}
+.appear-preview .pv-sub{font-size:calc(12px * var(--cap-font-scale));color:var(--cap-text-2);margin-top:2px;line-height:1.7}
+.appear-preview .btn-row{margin-top:10px}
+.appear-preview .btn{cursor:default}
+
+
+.visit-actions{flex-wrap:wrap}
+.dc-row{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--cap-divider)}
+.dc-row:last-child{border-bottom:0}
+.dc-row .grow{flex:1;min-width:0}
+.dc-count{width:104px;flex:0 0 104px;text-align:center}
+
+.appear-preview .btn-row{align-items:center;flex-wrap:wrap}
+.appear-preview .btn{flex:1 1 0;white-space:nowrap;justify-content:center}
+.appear-preview .badge{flex:0 0 auto}
+.view-switch button,.role-switch button{font-size:13px}
+.switch::after{box-shadow:0 1px 3px rgba(7,42,56,0.35)}
+/* دراسة 14: اتجاهات وطابور مزامنة ووضع قفاز وشمس */
+.trend-bars{display:flex;align-items:flex-end;gap:4px;height:44px;direction:ltr}
+.trend-bars i{flex:1;min-width:8px;background:var(--cap-primary);border-radius:4px 4px 0 0;display:block}
+.trend-bars i.last{background:var(--cap-amber)}
+.trend-lbls{display:flex;gap:4px;direction:ltr}
+.trend-lbls span{flex:1;text-align:center;font-size:11px;color:var(--cap-text-2)}
+.sync-row,.audit-row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--cap-divider)}
+.sync-row:last-child,.audit-row:last-child{border-bottom:0}
+.wa-preview{white-space:pre-wrap;line-height:1.9;background:var(--cap-bg);border:1px solid var(--cap-border);border-radius:14px;padding:12px;font-size:calc(14px * var(--cap-font-scale))}
+.scan-lines{display:flex;gap:3px;align-items:stretch;height:64px;justify-content:center;margin:14px 0}
+.scan-lines i{background:var(--cap-text);display:block;border-radius:2px}
+html[data-cap-glove="on"] .btn{min-height:62px;font-size:calc(17px * var(--cap-font-scale));border-width:2px}
+html[data-cap-glove="on"] .btn.sm{min-height:56px;font-size:calc(15px * var(--cap-font-scale))}
+html[data-cap-glove="on"] .rowitem,html[data-cap-glove="on"] .more-item,html[data-cap-glove="on"] .action-tile{min-height:76px}
+html[data-cap-glove="on"] .input,html[data-cap-glove="on"] .select,html[data-cap-glove="on"] .appear-btn{min-height:60px;font-size:calc(16px * var(--cap-font-scale))}
+html[data-cap-glove="on"] .bottomnav button{min-height:64px;font-weight:800}
+html[data-cap-glove="on"] .bottomnav .nav-ic{height:36px}
+html[data-cap-glove="on"] .tabs button{min-height:56px;font-weight:800}
+html[data-cap-glove="on"] .switch{width:64px;height:38px}
+html[data-cap-glove="on"] .qty-ctl button{width:52px;height:52px}
+html[data-cap-glove="on"]{--cap-text-2:var(--cap-text);--cap-border:var(--cap-border-strong)}
+html[data-cap-glove="on"] .card,html[data-cap-glove="on"] .tbl{border-width:2px}
+html[data-cap-glove="on"] .muted,html[data-cap-glove="on"] .note12,html[data-cap-glove="on"] .fs12{color:var(--cap-text)}
+
+/* أزرار الجولة الثلاثة: صغيرة في تدفق الصفحة عاديًا، وسكة جانبية يمينية في ملء الشاشة */
+.tour-stage{flex:1 1 200px;min-height:200px}
+.tour-stage .mapbox.hero{min-height:0}
+.tour-actions{display:flex;gap:6px;flex:0 0 auto}
+.tour-actions .btn{flex:1 1 0;min-width:0;min-height:40px;padding:5px 2px;border-radius:12px;font-size:calc(12px * var(--cap-font-scale));white-space:nowrap;gap:4px;overflow:hidden}
+html[data-cap-glove="on"] .tour-actions .btn{min-height:54px;font-size:calc(14px * var(--cap-font-scale))}
+.tour-rail{position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:900;display:none;flex-direction:column;gap:4px;background:var(--cap-surface-raised);border:1px solid var(--cap-border);border-radius:16px;padding:5px;box-shadow:var(--cap-shadow-float)}
+.mapbox.map-full .tour-rail{display:flex}
+.tour-rail button{width:54px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:12px;color:var(--cap-text);font-size:calc(10.5px * var(--cap-font-scale));font-weight:700;line-height:1.3}
+.tour-rail button:active{background:var(--cap-amber-soft)}
+.tour-rail button.danger{background:var(--cap-danger-fill);color:var(--cap-on-danger)}
+.map-strip .idle-btn{flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:var(--cap-amber-soft);color:var(--cap-tile-text)}
+/* شاشة توفير الطاقة الخاملة أثناء التتبع: شبه سوداء، حالة التتبع بحد أدنى */
+.power-idle{position:fixed;inset:0;z-index:2000;background:#020A0F;color:#6E93A6;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;cursor:pointer}
+.power-idle.on{display:flex}
+.power-idle .pi-clock{font-size:44px;font-weight:300;color:#9DB8C6;direction:ltr;line-height:1.1}
+.power-idle .pi-track{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:#8FB4A8}
+.power-idle .pi-dot{width:9px;height:9px;border-radius:50%;background:#2FA67E;animation:trackpulse 2.4s ease-out infinite}
+.power-idle .pi-dot.paused{background:#B98A2F;animation:none}
+.power-idle .pi-sub{font-size:13px;color:#55707F;line-height:1.9}
+.power-idle .pi-wake{margin-top:18px;font-size:12px;color:#3E5A68;display:flex;align-items:center;gap:6px}
+@media (prefers-reduced-motion:reduce){.power-idle .pi-dot{animation:none}}
+</style>
+
+<style id="captain-real-app">
+/* تنفيذ حقيقي: لا لوحة شاشات تخيلية ولا مبدل أدوار ولا لوحة منصة داخل الجوال */
+.side,.view-switch,.role-switch,.laptop-col,.notch,.statusbar{display:none!important}
+.stage{display:block;max-width:none;margin:0;padding:0}
+.main-col,.phone-col{display:block;width:100%}
+.phone{width:100%;max-width:none;height:100dvh;border:0;border-radius:0;box-shadow:none}
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <aside class="side">
+    <div class="side-brand">
+      <div class="side-logo" id="sideLogo"></div>
+      <div>
+        <h1 dir="ltr">Captain كابتن</h1>
+        <p class="side-sub">توزيع البضائع وتغطية أحياء المدن</p>
+      </div>
+    </div>
+    <h2>شاشات التطبيق</h2>
+    <div class="screens" id="sideScreens"></div>
+    <div class="sign on-dark"><div>جميع الحقوق محفوظة</div><div class="who">م. أيمن مريعي — <span class="ltr">by Eng. Ayman Mreay</span></div></div>
+  </aside>
+  <div class="main-col">
+    <div class="view-switch" role="group" aria-label="العرض">
+      <button id="viewCompanyBtn" class="on" onclick="setView('company')"><span id="viewCompanyIcon"></span>تطبيق الشركة — جوال</button>
+      <button id="viewPlatformBtn" onclick="setView('platform')"><span id="viewPlatformIcon"></span>لوحة مالك المنصة — حاسوب</button>
+    </div>
+    <div class="phone-col" id="phoneCol">
+    <div class="role-switch" id="roleSwitch" role="group" aria-label="مبدل الأدوار داخل الشركة الواحدة"></div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="statusbar" id="statusbar"><span id="clock" class="ltr">09:41</span><span class="sicons" id="statusIcons"></span></div>
+      <div class="app" id="app"></div>
+      <div class="sheet-backdrop" id="sheetBackdrop"><div class="sheet" id="sheet"></div></div>
+      <div class="toast" id="toast"></div>
+    </div>
+    </div>
+    <div class="laptop-col hidden" id="laptopCol">
+      <div class="laptop">
+        <div class="laptop-bar"><span class="laptop-dots"><i></i><i></i><i></i></span><span class="laptop-addr">لوحة مالك المنصة — Captain كابتن</span><span id="laptopBarIcon"></span></div>
+        <div id="platformBody"></div>
+        <div class="platform-modal-backdrop" id="platformModalBackdrop"><div class="platform-modal" id="platformModal"></div></div>
+        <div class="platform-toast" id="platformToast"></div>
+      </div>
+      <div class="laptop-base"></div>
+    </div>
+  </div>
+</div>
+<div id="printRoot" aria-hidden="true"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+'use strict';
+/* ===== أيقونات عائلة واحدة: شبكة 24، سماكة 1.9 ===== */
+function ic(name,size){
+  size=size||22;
+  var p={
+    truck:'<path d="M2 6h12v10H2z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="6.5" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>',
+    home:'<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
+    map:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+    users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.5 14.9c2.1.7 3.5 2.6 3.5 5.1"/>',
+    user:'<circle cx="12" cy="8" r="3.5"/><path d="M5.5 20c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5"/>',
+    plan:'<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    more:'<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
+    dotsV:'<circle cx="12" cy="5" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.7" fill="currentColor" stroke="none"/>',
+    plus:'<path d="M12 5v14M5 12h14"/>',
+    minus:'<path d="M5 12h14"/>',
+    bell:'<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>',
+    search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>',
+    pin:'<path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.8"/>',
+    nav:'<path d="M21 3L10.5 13.5M21 3l-6.8 18-3.7-7.5L3 9.8z"/>',
+    phone:'<path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+    check:'<path d="M4.5 12.5l5 5L20 6.5"/>',
+    clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    money:'<rect x="3" y="6" width="18" height="12" rx="3"/><circle cx="12" cy="12" r="2.8"/><path d="M6.5 9.5h.01M17.5 14.5h.01"/>',
+    chart:'<path d="M4 20V10M10 20V4M16 20v-8M21 20H3"/>',
+    route:'<circle cx="6" cy="19" r="2.6"/><circle cx="18" cy="5" r="2.6"/><path d="M8.6 19H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h.4"/>',
+    target:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+    layers:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+    tag:'<path d="M3 12V4h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.8"/>',
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7"/>',
+    moon:'<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
+    palette:'<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2s-.6-1.4-.6-2.3c0-1 .8-1.7 1.9-1.7H17a4.5 4.5 0 0 0 4.5-4.5C21.5 6.4 17.2 3 12 3z"/><circle cx="7.5" cy="10.5" r="1.1"/><circle cx="12" cy="7.5" r="1.1"/><circle cx="16.5" cy="10.5" r="1.1"/>',
+    type:'<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
+    rows:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+    chevDown:'<path d="M5 9l7 7 7-7"/>',
+    gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
+    sync:'<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4.5h-4.5"/>',
+    back:'<path d="M9 5l7 7-7 7"/>',
+    chev:'<path d="M15 5l-7 7 7 7"/>',
+    camera:'<rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.4"/><path d="M8.5 7L10 4h4l1.5 3"/>',
+    play:'<path d="M7 4.5l13 7.5-13 7.5z"/>',
+    pause:'<path d="M8 5v14M16 5v14"/>',
+    box:'<path d="M3 8l9-4.5L21 8v8l-9 4.5L3 16z"/><path d="M3 8l9 4.5L21 8M12 12.5V20"/>',
+    eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    x:'<path d="M6 6l12 12M18 6L6 18"/>',
+    calendar:'<rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    building:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
+    shield:'<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+    logout:'<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4M6 12h11"/>',
+    star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8L3.5 9.7l5.9-.9z"/>',
+    crown:'<path d="M3.5 18h17M4 18l-1-9 5 4 4-7 4 7 5-4-1 9z"/>',
+    wallet:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16.5 15h.01"/>',
+    edit:'<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.5 6.5l3 3"/>',
+    receipt:'<path d="M6 3h12v18l-2-1.6L14 21l-2-1.6L10 21l-2-1.6L6 21z"/><path d="M9 8h6M9 12h6"/>',
+    userPlus:'<circle cx="10" cy="8" r="3.5"/><path d="M4 20c0-3.3 2.7-5.5 6-5.5 1.2 0 2.3.3 3.2.9"/><path d="M18.5 14v6M15.5 17h6"/>',
+    finger:'<path d="M12 11a3 3 0 0 1 3 3c0 2.5-.5 4.8-1.4 6.8"/><path d="M9.2 12.6c-.1.5-.2 1-.2 1.4 0 2.2-.3 4.2-.9 6"/><path d="M6.3 10.5A6 6 0 0 1 18 14c0 1.8-.2 3.5-.6 5.1"/><path d="M5.6 15.5c-.3 1.8-.8 3.4-1.5 4.9"/><path d="M12 5a9 9 0 0 1 9 9c0 1.2-.1 2.4-.3 3.5"/><path d="M3.2 10.2A9 9 0 0 1 12 5"/>',
+    qr:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M13.5 13.5h3v3h-3zM20.5 13.5v.01M13.5 20.5v.01M17.5 17.5h3v3h-3z"/>',
+    download:'<path d="M12 4v11M7 11l5 5 5-5"/><path d="M4 20h16"/>',
+    share:'<circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="5.5" r="2.6"/><circle cx="18" cy="18.5" r="2.6"/><path d="M8.4 10.8l7.2-4M8.4 13.2l7.2 4"/>',
+    print:'<path d="M7 8V3.5h10V8"/><rect x="3.5" y="8" width="17" height="8" rx="2"/><path d="M7 13h10v7.5H7z"/>',
+    alert:'<path d="M12 3.5L22 20H2z"/><path d="M12 10v4.5M12 17.5v.01"/>',
+    info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.01"/>',
+    smartphone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+    move:'<path d="M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M12 21l-3-3m3 3 3-3M3 12l3-3M3 12l3 3M21 12l-3-3m3 3-3 3"/>',
+    laptop:'<rect x="4.5" y="4.5" width="15" height="10.5" rx="2"/><path d="M2.5 19.5h19l-1.7-3.8H4.2z"/>',
+    expand:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    skipFwd:'<path d="M18 5l-8 7 8 7z"/><path d="M7 5v14"/>',
+    stop:'<rect x="6" y="6" width="12" height="12" rx="2.5"/>',
+    battery:'<rect x="2.5" y="8" width="17" height="8" rx="2.5"/><path d="M22 11v2"/><path d="M11.5 9.8L9 12.4h2.6L9.8 14.6"/>'
+  };
+  return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(p[name]||'')+'</svg>';
+}
+function waIcon(size){
+  size=size||22;
+  return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="#25D366" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413"/></svg>';
+}
+function googleIcon(size){
+  size=size||22;
+  return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z" transform="scale(.5)"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 18.9 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" transform="scale(.5)"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" transform="scale(.5)"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z" transform="scale(.5)"/></svg>';
+}
+/* ===== أدوات ===== */
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function fmt(n){n=Math.round(Number(n)||0);var s=String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g,',');return (n<0?'-':'')+s;}
+var MONTHS_AR=['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'];
+var WEEK_DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+function todayName(){return WEEK_DAYS[new Date().getDay()];}
+function datePlus(days){var d=new Date();d.setDate(d.getDate()+days);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function fmtDateInput(v){if(!v)return '';var p=v.split('-');return parseInt(p[2],10)+' '+MONTHS_AR[parseInt(p[1],10)-1]+' '+p[0];}
+function gregDate(offset){var d=new Date();d.setDate(d.getDate()-(offset||0));return d.getDate()+' '+MONTHS_AR[d.getMonth()]+' '+d.getFullYear();}
+function money(n){var u=state.currencyUnit||'ل.س';var d=state.currencyDecimals||0;var v=Number(n)||0;var s=d>0?fmt(Math.floor(Math.abs(v)))+'.'+String(Math.round((Math.abs(v)%1)*Math.pow(10,d))).padStart(d,'0'):fmt(v);return '<span class="money"><span class="ltr">'+s+'</span> '+u+'</span>';}
+function moneyText(n){var u=state.currencyUnit||'ل.س';return fmt(n)+' '+u;}
+function roundMoney(n){var r=state.currencyRound||1;return r>1?Math.round(n/r)*r:Math.round(n);}
+function toast(msg){var t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show');},2800);}
+function openSheet(title,sub,body){
+  document.getElementById('sheet').innerHTML='<div class="sheet-head"><div class="grow f1"><h3>'+title+'</h3>'+(sub?'<div class="s">'+sub+'</div>':'')+'</div><button class="iconbtn light" onclick="closeSheet()" aria-label="إغلاق">'+ic('x',20)+'</button></div>'+body;
+  document.getElementById('sheetBackdrop').classList.add('open');
+  document.getElementById('sheet').scrollTop=0;
+}
+function closeSheet(){document.getElementById('sheetBackdrop').classList.remove('open');}
+function confirmSheet(title,body,okLabel,okFn,danger){
+  openSheet(title,'','<div class="card"><p class="para">'+body+'</p></div><div class="btn-row"><button class="btn ghost" onclick="closeSheet()">إلغاء</button><button class="btn '+(danger?'danger':'primary')+'" onclick="'+okFn+'">'+okLabel+'</button></div>');
+}
+function badge(txt,kind){return '<span class="badge '+(kind||'')+'">'+txt+'</span>';}
+function kv(k,v){return '<div class="kv"><span>'+k+'</span><b>'+v+'</b></div>';}
+function field(label,control){return '<div class="field"><label>'+label+'</label><div>'+control+'</div></div>';}
+function sel(id,options,value,onchange,aria){
+  var h='<select class="select" id="'+id+'"'+(onchange?' onchange="'+onchange+'"':'')+(aria?' aria-label="'+aria+'"':'')+'>';
+  options.forEach(function(o){var v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?o[1]:o;h+='<option value="'+esc(v)+'"'+(String(v)===String(value)?' selected':'')+'>'+esc(t)+'</option>';});
+  return h+'</select>';
+}
+function tabsHtml(items,active,fn){
+  return '<div class="tabs tabs-n'+items.length+'" role="tablist">'+items.map(function(it){return '<button role="tab" class="'+(it[0]===active?'on':'')+'" onclick="'+fn+'(\''+it[0]+'\')">'+it[1]+'</button>';}).join('')+'</div>';
+}
+function switchHtml(on,onclick,label){
+  return '<button class="switch'+(on?' on':'')+'" role="switch" aria-checked="'+!!on+'" aria-label="'+esc(label||'')+'" onclick="'+onclick+'"></button>';
+}
+function switchRow(title,sub,on,onclick){
+  return '<div class="switch-row"><div class="grow"><div class="b700">'+title+'</div>'+(sub?'<div class="muted note12 mt4">'+sub+'</div>':'')+'</div>'+switchHtml(on,onclick,title)+'</div>';
+}
+function statCard(icon,num,lbl,action){
+  var unit=state.currencyUnit||'ل.س';
+  if(lbl.slice(-(unit.length+1))===' '+unit)lbl=unit+' '+lbl.slice(0,-(unit.length+1));
+  var inner='<span class="tile-icon">'+ic(icon,22)+'</span><span class="kpi-txt"><span class="kpi-val ltr">'+num+'</span><span class="kpi-lbl">'+lbl+'</span></span>';
+  return action?'<button class="kpi" onclick="'+action+'">'+inner+'</button>':'<div class="kpi">'+inner+'</div>';
+}
+function emptyState(icon,text,btnLabel,btnFn){
+  return '<div class="empty"><div class="tile-icon">'+ic(icon,24)+'</div><p>'+text+'</p>'+(btnLabel?'<button class="btn amber" onclick="'+btnFn+'">'+btnLabel+'</button>':'')+'</div>';
+}
+/* وجهات الإخراج الأربع في كل تقرير ومستند: معاينة وPDF، A4، رول 80، رول 58 */
+var PAPERS=[['pdf','معاينة وتصدير PDF','download'],['a4','طباعة A4','print'],['r80','رول حراري 80 مم','print'],['r58','رول حراري 58 مم','print']];
+function paperName(p){return {pdf:'PDF',a4:'A4',r80:'رول 80 مم',r58:'رول 58 مم'}[p]||p;}
+function defaultPaperFor(kind){
+  if(kind.indexOf('invoice:')===0||kind.indexOf('receipt:')===0||kind.indexOf('code:')===0)return state.myPrinter.paper;
+  if(kind==='report'&&state.reportTab==='dayclose')return state.myPrinter.paper;
+  return state.companyPaper;
+}
+function exportBar(kind){
+  var def=defaultPaperFor(kind);
+  return '<div class="dest-grid" role="group" aria-label="وجهات الإخراج">'+PAPERS.map(function(p){
+    var isDef=p[0]===def;
+    return '<button class="dest-btn'+(p[0]==='pdf'?' primary':'')+(isDef?' is-default':'')+'" onclick="openPrintPreview(\''+kind+'\',\''+p[0]+'\')">'
+      +(isDef?'<span class="def-tag">افتراضي</span>':'')+ic(p[2],18)+p[1]+'</button>';
+  }).join('')+'</div>';
+}
+/* ثلاثة مؤشرات: الرقم فوق وصفه في أعمدة متحاذية */
+function ind3(cards){return '<div class="stats r3">'+cards.join('')+'</div>';}
+/* رسم أعمدة: القيمة فوق العمود ووصفه تحته */
+function barChart(title,items){
+  var max=Math.max.apply(null,items.map(function(x){return Math.abs(x[1]);}).concat([1]));
+  return '<div class="card"><h3>'+title+'</h3><div class="bchart">'+items.map(function(x){
+    var h=Math.max(5,Math.round(Math.abs(x[1])/max*92));
+    return '<div class="bc-col"><span class="bc-val ltr">'+(x[2]!=null?x[2]:fmt(x[1]))+'</span>'
+      +'<span class="bc-bar'+(Math.abs(x[1])===max?' max':'')+'" style="height:'+h+'px"></span>'
+      +'<span class="bc-lbl">'+x[0]+'</span></div>';
+  }).join('')+'</div></div>';
+}
+function scopeLine(){
+  return '<div class="scope-line">'+ic('shield',18)+'<span class="grow">نطاق التقرير: '+scopeLabel()+'</span>'+roleBadge(state.viewRole)+'</div>';
+}
+function signHtml(onDark){
+  return '<div class="sign'+(onDark?' on-dark':'')+'"><div>جميع الحقوق محفوظة</div><div class="who">م. أيمن مريعي — <span class="ltr">by Eng. Ayman Mreay</span></div></div>';
+}
+var CITIES=[
+ ['حمص',34.7324,36.7137],['دمشق',33.5138,36.2765],['حلب',36.2021,37.1343],['اللاذقية',35.5317,35.7901],
+ ['حماة',35.1318,36.7578],['طرطوس',34.8890,35.8866],['إدلب',35.9306,36.6339],['دير الزور',35.3359,40.1408],
+ ['الرقة',35.9528,39.0088],['الحسكة',36.5025,40.7477],['درعا',32.6253,36.1051],['السويداء',32.7089,36.5695],['القنيطرة',33.1256,35.8241]
+];
+/* sections table: the one source for section names everywhere */
+var SECTIONS=[
+ {id:'east',city:'حمص',name:'أحياء حمص الشرقية',dir:[0.004,0.016],
+  districts:['الخالدية','البياضة','دير بعلبة','الزهراء','جب الجندلي','السبيل','العباسية - المهاجرين','الأرمن','وادي الذهب','النزهة','عكرمة','كرم الزيتون','كرم اللوز','كرم شمشم','ضاحية الوليد','العدوية','عشيرة','حي الخضر','باب السباع','النازحين','بني سباعي','جمال الدين','المريجة'],
+  old:{name:'حمص القديمة',districts:['باب الدريب','باب التركمان','الحميدية','باب هود','باب تدمر','بستان الديوان','الورشة','وادي السايح','الصفصافة','ضهر المغارة','الفاخورة','العصياتي','سوق الحشيش','الصليبة','باب المسدود','سوق الناعورة','تحت المئذنتين','الكثيب']}},
+ {id:'west',city:'حمص',name:'أحياء حمص الغربية',dir:[0.002,-0.02],
+  districts:['الوعر','الغوطة','البغطاسية','الدبلان','الحمرا','الملعب','المحطة','الإنشاءات','كرم الشامي','القصور','القرابيص','جورة الشياح','بابا عمرو','السلطانية','جوبر','الفردوس','الميماس','البساتين','المخيم','الصناعة','الحصوية','الأدخار','الشماس']},
+ {id:'rwest',city:'حمص',name:'مدن ريف حمص الغربي',dir:[-0.03,-0.22],
+  districts:['فيروزة','زيدل','تلكلخ','شين','الحواش','الناصرة','مرمريتا','الحصن','مشتى عازار','رباح','حديدة','خربة تين نور','القبو','الربوة','المزينة','تلدو (الحولة)','كفرلاها (الحولة)','تل ذهب (الحولة)']},
+ {id:'rnorth',city:'حمص',name:'مدن ريف حمص الشمالي',dir:[0.14,0.01],
+  districts:['الرستن','تلبيسة','تيرمعلة','الدار الكبيرة','الغنطو','دير فول','الزعفرانية','أم شرشوح','الفرحانية','السعن الأسود','المجدل','عز الدين','غرناطة (الغجر)','كفرنان','تسنين','كيسين']},
+ {id:'rsouth',city:'حمص',name:'مدن ريف حمص الجنوبي',dir:[-0.17,-0.05],
+  districts:['القصير','حسياء','شنشار','قطينة','البويضة الشرقية','ربلة','الضبعة','الغسانية','صدد','مهين','حفر','القريتين']},
+ {id:'reast',city:'حمص',name:'مدن ريف حمص الشرقي',dir:[0.02,0.42],
+  districts:['المخرم الفوقاني','جب الجراح','عين النسر','الرقاما','الفرقلس','تدمر','السخنة','المشرفة','السنكري','الريان','أم صهريج']}
+];
+/* approximate real coordinates for the main neighbourhoods/towns */
+var COORDS={
+ 'الخالدية':[34.73919,36.71789],'البياضة':[34.743,36.729],'دير بعلبة':[34.756,36.746],'الزهراء':[34.7335,36.7345],
+ 'جب الجندلي':[34.7305,36.7285],'السبيل':[34.73912,36.73195],'العباسية - المهاجرين':[34.7175,36.731],'الأرمن':[34.7105,36.726],
+ 'وادي الذهب':[34.7025,36.7275],'النزهة':[34.71252,36.7198],'عكرمة':[34.711403,36.717501],'كرم الزيتون':[34.70846,36.73206],
+ 'كرم اللوز':[34.71423,36.72248],'كرم شمشم':[34.692,36.713],'ضاحية الوليد':[34.70333,36.71483],'العدوية':[34.71965,36.7231],
+ 'عشيرة':[34.7145,36.7105],'حي الخضر':[34.724,36.713],'باب السباع':[34.72221,36.71887],'الشماس':[34.696,36.705],
+ 'الأدخار':[34.69609,36.70781],'النازحين':[34.706,36.737],'الصناعة':[34.726,36.744],'الحصوية':[34.7552,36.70471],
+ 'المخيم':[34.70772,36.70872],'بني سباعي':[34.7345,36.722],'جمال الدين':[34.729,36.718],'المريجة':[34.72224,36.72458],
+ 'باب الدريب':[34.72548,36.72299],'باب التركمان':[34.737,36.714],'الحميدية':[34.73204,36.71914],'باب هود':[34.72745,36.71466],
+ 'باب تدمر':[34.73004,36.72458],'بستان الديوان':[34.73,36.7125],'الورشة':[34.728,36.71],'وادي السايح':[34.7265,36.7145],
+ 'الصفصافة':[34.7345,36.709],'ضهر المغارة':[34.7275,36.717],'الفاخورة':[34.736,36.712],'العصياتي':[34.732,36.715],
+ 'سوق الحشيش':[34.733,36.7135],'الصليبة':[34.7315,36.7105],'باب المسدود':[34.735,36.71],'سوق الناعورة':[34.7328,36.7122],
+ 'تحت المئذنتين':[34.7338,36.7142],'الكثيب':[34.7288,36.7158],
+ 'الوعر':[34.73786,36.66534],'الغوطة':[34.73215,36.70067],'البغطاسية':[34.73048,36.70608],'الدبلان':[34.732,36.7],
+ 'الحمرا':[34.738,36.702],'الملعب':[34.734,36.7045],'المحطة':[34.72508,36.70435],'الإنشاءات':[34.72268,36.69996],
+ 'كرم الشامي':[34.71652,36.71054],'القصور':[34.74449,36.70785],'القرابيص':[34.73,36.695],'جورة الشياح':[34.73857,36.70799],
+ 'بابا عمرو':[34.71095,36.69085],'السلطانية':[34.70495,36.6829],'جوبر':[34.706,36.694],'الفردوس':[34.714,36.697],
+ 'الميماس':[34.748927,36.688408],'البساتين':[34.738,36.692],
+ 'فيروزة':[34.703,36.7573],'زيدل':[34.7000,36.6550],'تلكلخ':[34.6700,36.2550],'شين':[34.7700,36.3600],
+ 'الحواش':[34.7450,36.2850],'الناصرة':[34.7550,36.2650],'مرمريتا':[34.7750,36.2450],'الحصن':[34.7550,36.2950],
+ 'مشتى عازار':[34.8000,36.2700],'رباح':[34.8300,36.3200],'حديدة':[34.7200,36.4200],'خربة تين نور':[34.6900,36.5000],
+ 'القبو':[34.7350,36.4400],'الربوة':[34.738588,36.554209],'المزينة':[34.7450,36.3300],'تلدو (الحولة)':[34.8300,36.5000],
+ 'كفرلاها (الحولة)':[34.8550,36.4800],'تل ذهب (الحولة)':[34.8450,36.5250],
+ 'الرستن':[34.9271,36.7324],'تلبيسة':[34.8426,36.7307],'تيرمعلة':[34.8000,36.7100],'الدار الكبيرة':[34.7950,36.7450],
+ 'الغنطو':[34.8400,36.6900],'دير فول':[34.8800,36.7800],'الزعفرانية':[34.8300,36.7600],'أم شرشوح':[34.8150,36.7000],
+ 'الفرحانية':[34.9000,36.6900],'السعن الأسود':[34.8700,36.6500],'المجدل':[34.8500,36.6200],'عز الدين':[34.8850,36.6600],
+ 'غرناطة (الغجر)':[34.8250,36.7250],'كفرنان':[34.7800,36.6800],'تسنين':[34.7700,36.7300],'كيسين':[34.8050,36.6600],
+ 'القصير':[34.5107,36.5769],'حسياء':[34.4200,36.7500],'شنشار':[34.6100,36.6600],'قطينة':[34.6500,36.6400],
+ 'البويضة الشرقية':[34.5800,36.7100],'ربلة':[34.4900,36.5500],'الضبعة':[34.5300,36.6000],'الغسانية':[34.598232,36.55164],
+ 'صدد':[34.3200,36.9200],'مهين':[34.2600,37.0400],'حفر':[34.314032,37.096071],'القريتين':[34.2300,37.2400],
+ 'المخرم الفوقاني':[34.8200,37.3000],'جب الجراح':[34.7900,37.1500],'عين النسر':[34.7600,37.0500],'الرقاما':[34.7200,37.1000],
+ 'الفرقلس':[34.6800,37.2800],'تدمر':[34.5500,38.2700],'السخنة':[34.8800,38.8700],'المشرفة':[34.7400,36.8500],
+ 'السنكري':[34.807244,37.140032],'الريان':[34.651921,36.853468],'أم صهريج':[34.8000,37.4500]
+};
+/* حدود الأحياء مضمنة في الكود: s:'osm' مضلع حقيقي من علاقة حدود في OpenStreetMap، وs:'approx' حد تقريبي مرسوم على طرق رئيسية فعلية حول مركز الحي الصحيح */
+var DISTRICT_GEO={
+'باب تدمر':{s:'osm',r:[[34.72873,36.72596],[34.72923,36.72609],[34.7291,36.72757],[34.72989,36.72784],[34.72999,36.7285],[34.73121,36.72662],[34.73176,36.72443],[34.73193,36.72239],[34.73144,36.72247],[34.73065,36.71992],[34.72935,36.72003],[34.729,36.72159],[34.72956,36.72532],[34.72876,36.72543]]},
+'الحميدية':{s:'osm',r:[[34.73197,36.72483],[34.73218,36.72378],[34.7333,36.7219],[34.73544,36.71715],[34.7352,36.71611],[34.73478,36.7159],[34.73512,36.71372],[34.73375,36.71379],[34.73228,36.71358],[34.73045,36.71399],[34.72954,36.71775],[34.72923,36.71834],[34.72898,36.71831],[34.72935,36.72003],[34.73065,36.71992],[34.73144,36.72247],[34.73193,36.72239],[34.73176,36.72443],[34.73143,36.72536]]},
+'جورة الشياح':{s:'osm',r:[[34.74071,36.71039],[34.74174,36.70906],[34.74096,36.70736],[34.74344,36.70654],[34.74392,36.70617],[34.74557,36.70391],[34.74779,36.69985],[34.74482,36.70007],[34.73956,36.70356],[34.73543,36.70748],[34.7338,36.7081],[34.73237,36.70822],[34.73054,36.70902],[34.73111,36.71011],[34.73242,36.71361],[34.73271,36.71368],[34.73848,36.71395],[34.73891,36.7127]]},
+'الغوطة':{s:'osm',r:[[34.73659,36.70084],[34.73825,36.70228],[34.73917,36.70394],[34.73633,36.70679],[34.73484,36.70775],[34.7309,36.70407],[34.7295,36.70299],[34.72771,36.70253],[34.72667,36.70254],[34.72514,36.69756],[34.72606,36.69717],[34.72789,36.69738],[34.7303,36.69713],[34.73135,36.6976],[34.73241,36.69779],[34.73251,36.69716],[34.73638,36.69806],[34.73667,36.69842]]},
+'البغطاسية':{s:'osm',r:[[34.72667,36.70254],[34.72871,36.70929],[34.73029,36.70917],[34.73237,36.70822],[34.73332,36.70819],[34.73484,36.70775],[34.7309,36.70407],[34.7295,36.70299],[34.72771,36.70253]]},
+'القصور':{s:'osm',r:[[34.74914,36.70476],[34.74947,36.71554],[34.74376,36.71454],[34.7429,36.71458],[34.73848,36.71395],[34.73891,36.7127],[34.74174,36.70906],[34.74096,36.70736],[34.74344,36.70654],[34.74392,36.70617],[34.74557,36.70391],[34.74788,36.69964],[34.74809,36.69964],[34.74861,36.70147]]},
+'الحصوية':{s:'osm',r:[[34.76626,36.71399],[34.763,36.71345],[34.76278,36.70862],[34.76587,36.70379],[34.76579,36.70121],[34.75926,36.69812],[34.75303,36.70181],[34.75242,36.70577],[34.75014,36.70578],[34.7489,36.69756],[34.74843,36.69744],[34.74825,36.69771],[34.74788,36.69964],[34.74809,36.69964],[34.74861,36.70147],[34.74918,36.70506],[34.74947,36.71554],[34.76629,36.71813]]},
+'الميماس':{s:'osm',r:[[34.74933,36.69371],[34.74843,36.69744],[34.74949,36.69597],[34.74987,36.69515],[34.75012,36.69119],[34.74927,36.68861],[34.7465,36.68645],[34.74968,36.67673],[34.74947,36.6765],[34.74784,36.67152],[34.73914,36.67812],[34.74195,36.68765]]},
+'الوعر':{s:'osm',r:[[34.73914,36.67812],[34.73826,36.67512],[34.73619,36.67146],[34.73147,36.66477],[34.72824,36.6619],[34.72859,36.66143],[34.73643,36.65494],[34.73851,36.65635],[34.74027,36.65855],[34.74359,36.66327],[34.74573,36.66662],[34.74784,36.67152]]},
+'الخالدية':{s:'approx',r:[[34.73919,36.72376],[34.74099,36.72319],[34.74265,36.72211],[34.74393,36.72028],[34.74405,36.71789],[34.74509,36.71491],[34.74279,36.7135],[34.74146,36.7112],[34.73919,36.7124],[34.7378,36.71379],[34.7357,36.71364],[34.73471,36.71563],[34.73509,36.71789],[34.73384,36.72059],[34.73698,36.72058],[34.73725,36.72361]]},
+'البياضة':{s:'approx',r:[[34.743,36.73448],[34.74478,36.73424],[34.74695,36.73382],[34.74649,36.73076],[34.74627,36.729],[34.74614,36.72742],[34.74602,36.72533],[34.745,36.72311],[34.743,36.72314],[34.74103,36.72319],[34.73901,36.72414],[34.73852,36.72674],[34.73815,36.729],[34.73704,36.73201],[34.73947,36.7333],[34.74108,36.73464]]},
+'دير بعلبة':{s:'approx',r:[[34.756,36.75259],[34.75763,36.75078],[34.7596,36.75038],[34.76139,36.74872],[34.76306,36.746],[34.76233,36.74281],[34.76139,36.73944],[34.75823,36.73943],[34.756,36.73889],[34.75377,36.73943],[34.75187,36.74097],[34.75275,36.74436],[34.74762,36.746],[34.75061,36.74872],[34.75187,36.75103],[34.75473,36.74974]]},
+'الزهراء':{s:'approx',r:[[34.7335,36.74041],[34.73537,36.74001],[34.73693,36.73868],[34.73687,36.7362],[34.73835,36.7345],[34.73763,36.73242],[34.73617,36.73125],[34.73501,36.73005],[34.7335,36.72811],[34.73157,36.72883],[34.72938,36.72948],[34.72928,36.73237],[34.72933,36.7345],[34.72876,36.73689],[34.72969,36.73914],[34.73164,36.73996]]},
+'جب الجندلي':{s:'approx',r:[[34.7305,36.73681],[34.73231,36.73383],[34.73393,36.73268],[34.73647,36.73151],[34.73373,36.7285],[34.73415,36.72666],[34.73352,36.72482],[34.73164,36.72514],[34.7305,36.72259],[34.72864,36.72304],[34.72834,36.72587],[34.72501,36.72573],[34.72565,36.7285],[34.72602,36.73076],[34.72707,36.73268],[34.72928,36.7321]]},
+'السبيل':{s:'approx',r:[[34.73912,36.7401],[34.74015,36.73499],[34.74313,36.73683],[34.74373,36.73428],[34.74467,36.73195],[34.74331,36.72984],[34.74219,36.72821],[34.74098,36.72647],[34.73912,36.72407],[34.73699,36.72568],[34.73569,36.72777],[34.73478,36.72976],[34.7322,36.73195],[34.73464,36.73421],[34.73558,36.73626],[34.73712,36.73784]]},
+'العباسية - المهاجرين':{s:'approx',r:[[34.7175,36.73827],[34.71965,36.73733],[34.72031,36.73442],[34.72027,36.7324],[34.72024,36.731],[34.72021,36.72963],[34.72137,36.72628],[34.71937,36.72549],[34.7175,36.72369],[34.71504,36.72377],[34.71482,36.72773],[34.71304,36.72875],[34.7133,36.731],[34.71414,36.73269],[34.7145,36.73466],[34.71601,36.73538]]},
+'الأرمن':{s:'approx',r:[[34.7105,36.73191],[34.71236,36.73146],[34.7132,36.72929],[34.71438,36.72796],[34.71524,36.726],[34.71504,36.72371],[34.71333,36.72255],[34.7124,36.72041],[34.7105,36.7214],[34.7092,36.72218],[34.70794,36.72289],[34.70628,36.72387],[34.70648,36.726],[34.70602,36.72826],[34.70791,36.72916],[34.70948,36.729]]},
+'وادي الذهب':{s:'approx',r:[[34.7025,36.73341],[34.70436,36.73296],[34.70439,36.7298],[34.70619,36.72936],[34.70735,36.7275],[34.70698,36.72524],[34.70475,36.72476],[34.70436,36.72204],[34.7025,36.71947],[34.69997,36.72007],[34.69907,36.72332],[34.69966,36.72607],[34.69765,36.7275],[34.69802,36.72976],[34.69967,36.73095],[34.70147,36.73054]]},
+'النزهة':{s:'approx',r:[[34.71252,36.7282],[34.71519,36.72764],[34.71497,36.72279],[34.71528,36.72119],[34.71737,36.7198],[34.717,36.71754],[34.71482,36.717],[34.71494,36.71269],[34.71252,36.71236],[34.70997,36.71229],[34.70909,36.71562],[34.70792,36.71748],[34.70748,36.7198],[34.70826,36.72195],[34.70821,36.72505],[34.71081,36.72482]]},
+'عكرمة':{s:'approx',r:[[34.7115,36.72637],[34.71275,36.72267],[34.71501,36.72327],[34.71488,36.7207],[34.71469,36.719],[34.71479,36.71734],[34.71495,36.7148],[34.71374,36.7124],[34.7115,36.71234],[34.70921,36.71226],[34.70681,36.71329],[34.70778,36.71712],[34.70705,36.719],[34.70781,36.72086],[34.70843,36.72274],[34.70973,36.72421]]},
+'كرم الزيتون':{s:'approx',r:[[34.70846,36.73797],[34.71032,36.73752],[34.71189,36.73624],[34.71457,36.73514],[34.71342,36.73206],[34.71315,36.72969],[34.71196,36.7278],[34.71087,36.72497],[34.70846,36.72491],[34.70641,36.72604],[34.70441,36.72713],[34.70392,36.72977],[34.70361,36.73206],[34.70398,36.73432],[34.70503,36.73624],[34.7066,36.73752]]},
+'كرم اللوز':{s:'approx',r:[[34.71423,36.728],[34.71597,36.72758],[34.71793,36.72699],[34.71861,36.72469],[34.71908,36.72248],[34.71871,36.72022],[34.71766,36.7183],[34.71609,36.71702],[34.71423,36.71657],[34.71237,36.71702],[34.71243,36.72029],[34.70884,36.71976],[34.70888,36.72248],[34.71061,36.72431],[34.71131,36.72603],[34.71227,36.72825]]},
+'ضاحية الوليد':{s:'approx',r:[[34.70333,36.71923],[34.7047,36.71885],[34.70626,36.7184],[34.70776,36.71706],[34.70688,36.71483],[34.70846,36.71224],[34.70567,36.71198],[34.70531,36.70901],[34.70333,36.70892],[34.70232,36.71187],[34.70087,36.71183],[34.69734,36.71181],[34.69768,36.71483],[34.69869,36.71717],[34.69962,36.71935],[34.7017,36.71963]]},
+'العدوية':{s:'approx',r:[[34.71965,36.7267],[34.72078,36.72642],[34.72214,36.72613],[34.72416,36.72538],[34.72485,36.7231],[34.72355,36.72113],[34.72338,36.71856],[34.72196,36.71631],[34.71965,36.71719],[34.71779,36.71764],[34.7148,36.7172],[34.71487,36.72069],[34.71499,36.7231],[34.71518,36.72536],[34.71609,36.72743],[34.71832,36.72701]]},
+'عشيرة':{s:'approx',r:[[34.7145,36.71641],[34.71636,36.71596],[34.71659,36.71304],[34.71945,36.713],[34.71935,36.7105],[34.71898,36.70824],[34.71793,36.70632],[34.71713,36.70276],[34.7145,36.70459],[34.71264,36.70504],[34.71107,36.70632],[34.71002,36.70824],[34.70965,36.7105],[34.71087,36.71233],[34.71107,36.71468],[34.71264,36.71596]]},
+'حي الخضر':{s:'approx',r:[[34.724,36.71614],[34.7263,36.71978],[34.7285,36.71848],[34.72979,36.71592],[34.72953,36.713],[34.72899,36.71048],[34.72823,36.70785],[34.72586,36.70754],[34.724,36.70709],[34.72214,36.70754],[34.72057,36.70882],[34.72101,36.71149],[34.71942,36.713],[34.72056,36.71473],[34.72191,36.71555],[34.72199,36.71892]]},
+'باب السباع':{s:'approx',r:[[34.72221,36.726],[34.72438,36.72525],[34.72477,36.72199],[34.72525,36.72041],[34.7277,36.71887],[34.72669,36.71661],[34.72564,36.71469],[34.72433,36.71264],[34.72221,36.7126],[34.72018,36.71289],[34.71781,36.71351],[34.71773,36.71661],[34.71736,36.71887],[34.71604,36.72198],[34.71798,36.72403],[34.7198,36.72594]]},
+'النازحين':{s:'approx',r:[[34.706,36.74197],[34.70782,36.74234],[34.70982,36.74165],[34.71048,36.73926],[34.71085,36.737],[34.71048,36.73474],[34.70943,36.73282],[34.70869,36.72909],[34.706,36.7294],[34.70362,36.73],[34.70257,36.73282],[34.70152,36.73474],[34.70115,36.737],[34.70152,36.73926],[34.70252,36.74124],[34.70442,36.74164]]},
+'بني سباعي':{s:'approx',r:[[34.7345,36.72946],[34.73578,36.72575],[34.73738,36.72551],[34.73891,36.72422],[34.73916,36.722],[34.73852,36.71997],[34.73862,36.71699],[34.73586,36.71801],[34.7345,36.71641],[34.73243,36.71592],[34.73139,36.71822],[34.73163,36.72055],[34.73193,36.722],[34.73187,36.72332],[34.73128,36.72592],[34.7328,36.727]]},
+'جمال الدين':{s:'approx',r:[[34.729,36.72601],[34.73148,36.72528],[34.73283,36.72266],[34.73389,36.72047],[34.73503,36.718],[34.73289,36.71604],[34.73239,36.71387],[34.73138,36.71099],[34.729,36.71051],[34.72631,36.71009],[34.7245,36.71252],[34.72442,36.71569],[34.72351,36.718],[34.72352,36.72076],[34.72484,36.72306],[34.72648,36.7254]]},
+'المريجة':{s:'approx',r:[[34.72224,36.73049],[34.7241,36.73004],[34.72425,36.72702],[34.72501,36.72598],[34.72505,36.72458],[34.72487,36.72325],[34.72611,36.71987],[34.72352,36.72081],[34.72224,36.71867],[34.72038,36.71912],[34.71881,36.7204],[34.71776,36.72232],[34.71835,36.72458],[34.71703,36.72721],[34.72008,36.72722],[34.72023,36.73049]]},
+'الدبلان':{s:'approx',r:[[34.732,36.70518],[34.7345,36.70736],[34.73547,36.70423],[34.73522,36.70162],[34.73545,36.7],[34.73659,36.69769],[34.73433,36.69716],[34.73303,36.69696],[34.732,36.69682],[34.73096,36.69694],[34.72969,36.69718],[34.7265,36.69723],[34.72596,36.7],[34.72725,36.7024],[34.72888,36.7038],[34.73003,36.70579]]},
+'الحمرا':{s:'approx',r:[[34.738,36.70813],[34.73991,36.70763],[34.74147,36.70623],[34.74029,36.70315],[34.74206,36.702],[34.74248,36.69974],[34.74143,36.69782],[34.73986,36.69654],[34.738,36.69434],[34.7364,36.6973],[34.73402,36.69715],[34.73485,36.70041],[34.7338,36.702],[34.73199,36.70503],[34.734,36.70687],[34.73635,36.70687]]},
+'الملعب':{s:'approx',r:[[34.734,36.70808],[34.73524,36.70814],[34.73746,36.70871],[34.73714,36.70608],[34.73872,36.7045],[34.73836,36.7023],[34.73686,36.70102],[34.73587,36.69901],[34.734,36.69715],[34.73244,36.6999],[34.72994,36.69956],[34.7292,36.70208],[34.72907,36.7045],[34.7285,36.70727],[34.73036,36.70893],[34.73165,36.7114]]},
+'المحطة':{s:'approx',r:[[34.72508,36.7105],[34.72695,36.70986],[34.72856,36.70858],[34.72934,36.7065],[34.72917,36.70435],[34.72917,36.70229],[34.72914,36.6994],[34.72673,36.6995],[34.72508,36.69756],[34.72322,36.69889],[34.72165,36.70017],[34.72163,36.70261],[34.72023,36.70435],[34.7206,36.70661],[34.72165,36.70853],[34.72274,36.71123]]},
+'الإنشاءات':{s:'approx',r:[[34.72268,36.70587],[34.72454,36.70542],[34.72475,36.70248],[34.72749,36.70239],[34.72603,36.69996],[34.72781,36.69737],[34.72507,36.69705],[34.72441,36.69487],[34.72268,36.69606],[34.72157,36.69669],[34.72049,36.69729],[34.71904,36.69812],[34.7162,36.69996],[34.71781,36.70242],[34.72031,36.70284],[34.72175,36.7027]]},
+'كرم الشامي':{s:'approx',r:[[34.71652,36.71645],[34.71749,36.71338],[34.71956,36.71424],[34.721,36.7128],[34.72137,36.71054],[34.721,36.70828],[34.71995,36.70636],[34.71908,36.70301],[34.71652,36.70361],[34.71536,36.70714],[34.71309,36.70636],[34.71204,36.70828],[34.71167,36.71054],[34.71288,36.71237],[34.71309,36.71472],[34.71482,36.71555]]},
+'القرابيص':{s:'approx',r:[[34.73,36.69957],[34.73201,36.70092],[34.73438,36.70034],[34.73428,36.69716],[34.73485,36.695],[34.73448,36.69274],[34.73343,36.69082],[34.73137,36.69098],[34.73,36.68909],[34.72814,36.68954],[34.72657,36.69082],[34.72552,36.69274],[34.72446,36.695],[34.72518,36.69743],[34.72605,36.69981],[34.72854,36.69928]]},
+'بابا عمرو':{s:'approx',r:[[34.71095,36.69757],[34.71308,36.69711],[34.7138,36.69432],[34.71634,36.69357],[34.71679,36.69085],[34.7167,36.68795],[34.71508,36.68582],[34.71318,36.68428],[34.71095,36.68374],[34.70872,36.68428],[34.70676,36.68575],[34.70766,36.68919],[34.70766,36.69085],[34.70617,36.69326],[34.70617,36.69668],[34.70924,36.69587]]},
+'السلطانية':{s:'approx',r:[[34.70495,36.68881],[34.70681,36.68836],[34.70816,36.68681],[34.70943,36.68516],[34.7098,36.6829],[34.70943,36.68064],[34.70838,36.67872],[34.70681,36.67744],[34.70495,36.67699],[34.70309,36.67744],[34.70152,36.67872],[34.6994,36.6801],[34.7001,36.6829],[34.70047,36.68516],[34.70224,36.6862],[34.70309,36.68836]]},
+'جوبر':{s:'approx',r:[[34.706,36.69963],[34.70786,36.69946],[34.70943,36.69818],[34.70913,36.69558],[34.70915,36.694],[34.71232,36.69081],[34.71047,36.68855],[34.70766,36.68912],[34.706,36.68809],[34.70414,36.68854],[34.70145,36.68845],[34.70183,36.6919],[34.70124,36.694],[34.70071,36.69667],[34.7017,36.69924],[34.70379,36.70049]]},
+'الفردوس':{s:'approx',r:[[34.714,36.70061],[34.71579,36.70227],[34.71634,36.69985],[34.71784,36.69894],[34.72101,36.697],[34.71848,36.69474],[34.71743,36.69282],[34.71586,36.69154],[34.714,36.69109],[34.71137,36.68925],[34.71057,36.69282],[34.71033,36.69515],[34.71038,36.697],[34.71159,36.69821],[34.71057,36.70118],
