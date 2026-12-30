@@ -1,0 +1,906 @@
+Details(c);
+    var acc=c.repAccounts.filter(function(a){return a.rep===inv.rep;})[0];
+    if(acc)acc.balance=Math.max(0,acc.balance-amount);
+  }
+  if(method==='cheque'){
+    cheques.unshift({id:Date.now(),customer:inv.who,bank:'—',amount:amount,due:datePlus(14),status:'مستلم',invoiceNo:no,rep:inv.rep});
+  }
+  queueSync(1);
+  toast('قُبضت دفعة '+moneyText(amount)+' من '+inv.who+(method==='cheque'?' وسُجل الشيك':''));
+  if(state.screen==='invoices')renderInvoices();
+  if(state.screen==='invoice')renderInvoice();
+  if(state.screen==='fin')renderFin();
+  invoiceDetailSheet(no);
+}
+function returnFromInvoiceSheet(no){
+  var inv=invByNo(no);
+  if(!inv)return;
+  var mats=(inv.lineItems&&inv.lineItems.length)?inv.lineItems.map(function(it){return it.mat;}):MATERIALS.filter(function(m){return m.active;}).map(function(m){return m.id;});
+  openSheet('مرتجع مرتبط — فاتورة '+no,esc(inv.who),
+    field('المادة',sel('retInvMat',mats.map(function(id){var m=matById(id);return [id,m.name+' — '+m.unit];}),mats[0]))
+    +field('الكمية','<input class="input" id="retInvQty" inputmode="numeric" value="1">')
+    +field('سبب الإرجاع',sel('retInvReason',['تلف في العبوة','انتهاء صلاحية قريب','طلب خاطئ','جودة غير مطابقة'],'تلف في العبوة'))
+    +'<button class="btn primary" onclick="saveReturnFromInvoice('+no+')">تسجيل المرتجع</button>');
+}
+function saveReturnFromInvoice(no){
+  var inv=invByNo(no);
+  var m=matById(document.getElementById('retInvMat').value);
+  var qty=parseInt(document.getElementById('retInvQty').value,10)||0;
+  if(qty<=0){toast('أدخل كمية أكبر من صفر');return;}
+  var line=(inv.lineItems||[]).filter(function(it){return it.mat===m.id;})[0];
+  var price=line?line.price:m.consumer;
+  var value=qty*price;
+  inv.returnsValue=(inv.returnsValue||0)+value;
+  m.van+=qty;
+  returnsLog.unshift({id:Date.now(),customer:inv.who,mat:m.id,qty:qty,reason:document.getElementById('retInvReason').value,when:'اليوم',invoiceNo:no,value:value});
+  if(inv.customerId){
+    var c=custById(inv.customerId);ensureDetails(c);
+    var acc=c.repAccounts.filter(function(a){return a.rep===inv.rep;})[0];
+    if(acc)acc.balance=Math.max(0,acc.balance-value);
+  }
+  queueSync(1);
+  toast('سُجل مرتجع بقيمة '+moneyText(value)+' مرتبطًا بالفاتورة '+no);
+  if(state.screen==='invoices')renderInvoices();
+  invoiceDetailSheet(no);
+}
+function cancelInvoiceSheet(no){
+  if(state.viewRole!=='manager'){toast('إلغاء الفواتير بيد المدير العام فقط');return;}
+  var inv=invByNo(no);
+  openSheet('إلغاء الفاتورة '+no,esc(inv.who)+' — تبقى الفاتورة في السجل ملغاة ولا تُحذف',
+    field('سبب الإلغاء','<input class="input" id="cancelReason" placeholder="مثال: أُدخلت على عميل خاطئ">')
+    +'<div class="btn-row"><button class="btn ghost" onclick="invoiceDetailSheet('+no+')">تراجع</button>'
+    +'<button class="btn danger" onclick="doCancelInvoice('+no+')">تأكيد الإلغاء</button></div>');
+}
+function doCancelInvoice(no){
+  if(state.viewRole!=='manager'){toast('إلغاء الفواتير بيد المدير العام فقط');return;}
+  var inv=invByNo(no);
+  var reason=(document.getElementById('cancelReason').value||'').trim();
+  if(!reason){toast('اكتب سبب الإلغاء');return;}
+  var remaining=invRemaining(inv);
+  inv.status='cancelled';
+  inv.cancelledBy=identity().name;
+  inv.cancelReason=reason;
+  (inv.lineItems||[]).forEach(function(it){matById(it.mat).van+=it.qty;});
+  if(inv.customerId&&remaining>0){
+    var c=custById(inv.customerId);ensureDetails(c);
+    var acc=c.repAccounts.filter(function(a){return a.rep===inv.rep;})[0];
+    if(acc)acc.balance=Math.max(0,acc.balance-remaining);
+  }
+  queueSync(1);
+  toast('أُلغيت الفاتورة '+no+' وبقيت في السجل — عادت بضاعتها إلى السيارة');
+  if(state.screen==='invoices')renderInvoices();
+  if(state.screen==='invoice')renderInvoice();
+  invoiceDetailSheet(no);
+}
+
+/* ===== المواد والأسعار ===== */
+function renderMaterials(){
+  var q=(state.matQuery||'').trim();
+  var cat=state.matCat||'all';
+  var list=MATERIALS.filter(function(m){
+    if(cat!=='all'&&m.cat!==cat)return false;
+    if(q&&m.name.indexOf(q)<0&&m.code.indexOf(q)<0)return false;
+    var ms=state.matStatus||'all';
+    if(ms==='active'&&!m.active)return false;
+    if(ms==='stopped'&&m.active)return false;
+    if(ms==='low'&&!(m.active&&vanRepNames().some(function(r){return vanQty(r,m.id)<=3;})))return false;
+    return true;
+  });
+  document.getElementById('materialsBody').innerHTML=
+    '<div class="searchbox"><span class="sicon">'+ic('search',20)+'</span><input class="input" id="matSearch" placeholder="ابحث باسم المادة أو الباركود" value="'+esc(q)+'" oninput="state.matQuery=this.value;renderMaterials();refocus(\'matSearch\')"></div>'
+    +field('تصنيف المواد',sel('matCatF',[['all','كل التصنيفات']].concat(MATERIAL_CATS),cat,"state.matCat=this.value;renderMaterials()"))
+    +field('حالة المادة',sel('matStatusF',[['all','كل الحالات'],['active','المفعلة فقط'],['stopped','الموقوفة فقط'],['low','المنخفضة في نطاقي']],state.matStatus||'all',"state.matStatus=this.value;renderMaterials()"))
+    +(list.length?list.map(function(m){
+      return '<button class="rowitem" onclick="materialSheet(\''+m.id+'\')"><span class="tile-icon">'+ic('box',22)+'</span>'
+        +'<span class="grow"><span class="t sm">'+esc(m.name)+'</span>'
+        +'<span class="s">'+m.cat+' — '+m.unit+' = '+fmt(m.factor)+' '+m.subUnit+'<br>جملة '+moneyText(m.wholesale)+' — نصف جملة '+moneyText(m.half)+' — مستهلك '+moneyText(m.consumer)+'</span></span>'
+        +(m.active?badge('مفعلة','green'):badge('موقوفة','red'))+'</button>';
+    }).join(''):emptyState('box','لا مواد مطابقة للبحث.'))
+    +(can('manageMaterials')?'<button class="btn amber" onclick="openMaterialForm()">'+ic('plus',20)+' إضافة مادة</button>':'')
+    +signHtml(false);
+}
+function materialSheet(id){
+  var m=matById(id);
+  openSheet(esc(m.name),m.cat,
+    '<div class="card">'+kv('الباركود','<span class="ltr">'+m.code+'</span>')
+    +kv('الوحدة',m.unit+' = '+fmt(m.factor)+' '+m.subUnit)
+    +(state.viewRole!=='rep'?kv('سعر الشراء',money(m.buy)):'')+kv('سعر الجملة',money(m.wholesale))
+    +kv('سعر نصف الجملة',money(m.half))+kv('سعر المبيع للمستهلك',money(m.consumer))
+    +(state.viewRole==='rep'?kv('في سيارتي',fmt(vanQty(ME,m.id))+' '+m.unit)
+      :kv(state.viewRole==='manager'?'في كل السيارات':'في سيارات فريقي',fmt(vanRepNames().reduce(function(a,r){return a+vanQty(r,m.id);},0))+' '+m.unit)
+       +(state.viewRole==='manager'?kv('في المستودع',fmt(m.warehouse)+' '+m.unit):''))+'</div>'
+    +(can('manageMaterials')?'<div class="menu-list"><button class="btn ghost" onclick="openMaterialForm(\''+id+'\')">تعديل المادة</button>'
+    +'<button class="btn ghost" onclick="toggleMaterialActive(\''+id+'\')">'+(m.active?'إيقاف المادة':'تفعيل المادة')+'</button></div>'
+    :'<button class="btn ghost" onclick="closeSheet()">إغلاق</button>'));
+}
+function toggleMaterialActive(id){
+  if(!can('manageMaterials')){denyPerm('manageMaterials');return;}
+  var m=matById(id);m.active=!m.active;
+  closeSheet();renderMaterials();toast(m.active?'فُعّلت المادة':'أُوقفت المادة');
+}
+function openMaterialForm(id){
+  if(!can('manageMaterials')){denyPerm('manageMaterials');return;}
+  state.matEditId=id||null;
+  go('materialform');
+}
+function renderMaterialForm(){
+  if(!can('manageMaterials')){
+    document.getElementById('materialFormBody').innerHTML='<div class="card">'+emptyState('shield','إدارة المواد والأسعار بيد المدير العام والمشرف المخول في '+COMPANY.name+'.')+'</div>'
+      +deptGroup('box','مخزونك أنت',[
+        deptItem('box','المواد والأسعار','أسعار البيع ورصيد سيارتك من كل مادة',"go('materials')"),
+        deptItem('truck','رصيد سيارتي','كمية كل مادة في سيارتك وقيمتها',"openStock('van')"),
+        deptItem('plan','طلبياتي','طلب تحميل ومتابعة طلبياتك',"openStock('orders')")
+      ])+signHtml(false);
+    return;
+  }
+  var m=state.matEditId?matById(state.matEditId):null;
+  document.querySelector('#scr-materialform .appbar h2').textContent=m?'تعديل مادة':'إضافة مادة';
+  document.getElementById('materialFormBody').innerHTML=
+    '<div class="card">'
+    +field('اسم المادة','<input class="input" id="matName" value="'+esc(m?m.name:'')+'" placeholder="مثال: عصير طبيعي 1 ليتر">')
+    +field('الباركود','<input class="input ltr" id="matCode" inputmode="numeric" value="'+esc(m?m.code:'')+'" placeholder="6221001xxx">')
+    +field('التصنيف',sel('matCat',MATERIAL_CATS,m?m.cat:MATERIAL_CATS[0]))
+    +field('الوحدة الرئيسية',sel('matUnit',UNITS,m?m.unit:'كرتونة'))
+    +field('الوحدة الفرعية',sel('matSubUnit',UNITS,m?m.subUnit:'علبة'))
+    +field('معامل التحويل','<input class="input" id="matFactor" inputmode="numeric" value="'+(m?m.factor:12)+'">')
+    +'</div><div class="sec-title">الأسعار لكل وحدة رئيسية</div><div class="card">'
+    +field('سعر الشراء','<input class="input" id="matBuy" inputmode="numeric" value="'+(m?m.buy:'')+'">')
+    +field('سعر الجملة','<input class="input" id="matWholesale" inputmode="numeric" value="'+(m?m.wholesale:'')+'">')
+    +field('سعر نصف الجملة','<input class="input" id="matHalf" inputmode="numeric" value="'+(m?m.half:'')+'">')
+    +field('سعر المستهلك','<input class="input" id="matConsumer" inputmode="numeric" value="'+(m?m.consumer:'')+'">')
+    +'</div><button class="btn primary" onclick="saveMaterial()">حفظ المادة</button>'+signHtml(false);
+}
+function saveMaterial(){
+  var name=document.getElementById('matName').value.trim();
+  if(!name){toast('أدخل اسم المادة');return;}
+  var data={
+    name:name,code:document.getElementById('matCode').value.trim()||('622100'+Math.floor(1000+Math.random()*9000)),
+    cat:document.getElementById('matCat').value,unit:document.getElementById('matUnit').value,
+    subUnit:document.getElementById('matSubUnit').value,factor:parseInt(document.getElementById('matFactor').value,10)||1,
+    buy:parseInt(document.getElementById('matBuy').value,10)||0,
+    wholesale:parseInt(document.getElementById('matWholesale').value,10)||0,
+    half:parseInt(document.getElementById('matHalf').value,10)||0,
+    consumer:parseInt(document.getElementById('matConsumer').value,10)||0
+  };
+  if(state.matEditId)Object.assign(matById(state.matEditId),data);
+  else MATERIALS.push(Object.assign({id:'m'+Date.now(),active:true,van:0,warehouse:0},data));
+  queueSync(1);toast('حُفظت المادة');back();
+}
+/* ===== خطط التوزيع: قالب أسبوعي وتنفيذ مؤرخ واستثناءات ===== */
+function visiblePlans(){
+  if(state.viewRole==='manager')return plans.slice();
+  var names=scopeRepNames();
+  return plans.filter(function(pl){return names.indexOf(pl.rep)>-1;});
+}
+function planCard(pl,dated){
+  var pct=pl.customers?Math.round(pl.done/pl.customers*100):0;
+  return '<div class="rowitem"><span class="tile-icon'+(pl.status==='جارية الآن'?' amber':'')+'">'+ic('plan',22)+'</span>'
+    +'<button class="grow ta-r" onclick="planDetails('+pl.id+')"><span class="t sm">'+esc(pl.name)+' — '+secById(pl.section).name+'</span>'
+    +'<span class="s">'+(dated?dated+' — ':'')+pl.day+' — '+esc(pl.rep)+'<br>'+pl.districts.map(districtLabel).join('، ')+'<br>أنجز '+fmt(pl.done)+' من '+fmt(pl.customers)+' عميلًا ('+pct+'%)</span></button>'
+    +(pl.status==='اكتملت'?badge('اكتملت','green'):pl.status==='جارية الآن'?badge('جارية الآن','amber'):badge('مجدولة',''))
+    +'</div>';
+}
+function visibleExceptions(){
+  if(state.viewRole==='manager')return planExceptions.slice();
+  var names=scopeRepNames();
+  return planExceptions.filter(function(ex){return ex.rep==='كل المندوبين'||names.indexOf(ex.rep)>-1;});
+}
+function renderPlans(){
+  var h=tabsHtml([['template','قالب أسبوعي'],['dated','تنفيذ مؤرخ'],['exceptions','استثناءات العطل']],state.planTab,'setPlanTab');
+  var planList=visiblePlans().filter(function(pl){return !state.planRepF||state.planRepF==='all'||pl.rep===state.planRepF;});
+  if(state.viewRole!=='rep')h+=field('المندوب',sel('planRepF',[['all','كل المندوبين في نطاقي']].concat(scopeRepNames().filter(function(n){return n!=='عمار';})),state.planRepF||'all',"state.planRepF=this.value;renderPlans()"));
+  if(state.planTab==='template'){
+    h+=(planList.length?planList.map(function(pl){return planCard(pl);}).join(''):emptyState('plan','لا خطط لهذا المندوب بعد.'))
+      +(can('managePlans')?'<button class="btn amber" onclick="createPlanSheet()">'+ic('plus',20)+' بناء خطة أسبوعية</button>'
+        :'<div class="muted note12">ترى خططك فقط — بناء الخطط للمشرف والمدير</div>');
+  }else if(state.planTab==='dated'){
+    var todayIdx=new Date().getDay();
+    h+=planList.map(function(pl){
+      var dayIdx=WEEK_DAYS.indexOf(pl.day);
+      var diff=(dayIdx-todayIdx+7)%7;
+      return planCard(pl,fmtDateInput(datePlus(diff)));
+    }).join('')
+    +'<div class="muted note12">يُولد التنفيذ المؤرخ من القالب الأسبوعي لكل أسبوع، وتبقى سجلات الأسابيع الماضية محفوظة</div>';
+  }else{
+    h+=visibleExceptions().map(function(ex){
+      return '<div class="rowitem"><span class="tile-icon amber">'+ic('calendar',22)+'</span>'
+        +'<span class="grow"><span class="t sm">'+esc(ex.reason)+' — '+fmtDateInput(ex.date)+'</span>'
+        +'<span class="s">'+esc(ex.rep)+' — '+esc(ex.note)+'</span></span></div>';
+    }).join('')
+    +(can('managePlans')?'<button class="btn amber" onclick="addExceptionSheet()">'+ic('plus',20)+' إضافة استثناء عطلة</button>':'')
+    +'<div class="sec-title">خطتي القادمة</div>'
+    +(visiblePlans().filter(function(pl){return pl.status==='مجدولة';}).slice(0,1).map(function(pl){return planCard(pl);}).join('')
+      ||emptyState('plan','لا خطة مجدولة قادمة في نطاقك.'))
+    +'<button class="btn ghost" onclick="setPlanTab(\'dated\')">عرض التنفيذ المؤرخ لخططي</button>';
+  }
+  h+=signHtml(false);
+  document.getElementById('plansBody').innerHTML=h;
+}
+function setPlanTab(t){state.planTab=t;renderPlans();}
+function planDetails(id){
+  var pl=plans.filter(function(x){return x.id===id;})[0];
+  var list=visibleCustomers(customers).filter(function(c){return pl.districts.indexOf(c.district)>-1;});
+  openSheet(esc(pl.name),secById(pl.section).name+' — '+pl.day,
+    '<div class="card">'+kv('المندوب',esc(pl.rep))+kv('الأحياء',pl.districts.map(districtLabel).join('، '))
+    +kv('التقدم',fmt(pl.done)+' من '+fmt(pl.customers)+' عميلًا')+kv('الحالة',esc(pl.status))+'</div>'
+    +'<div class="sec-title">عملاء الخطة بترتيب الزيارة</div><div class="menu-list">'
+    +(list.length?list.map(function(c,i){
+      return '<div class="rowitem"><span class="contact-num static">'+(i+1)+'</span>'
+        +'<button class="grow ta-r" onclick="closeSheet();openCustomer('+c.id+')"><span class="t sm">'+esc(c.name)+'</span><span class="s">'+districtLabel(c.district)+'</span></button>'
+        +visitBadge(c)+debtAgeBadge(c)+'<button class="btn amber sm" onclick="closeSheet();startVisit('+c.id+')">زيارة</button></div>';
+    }).join(''):emptyState('users','لا عملاء مسجلون في أحياء هذه الخطة بعد.'))
+    +'</div><div class="menu-list"><button class="btn primary" onclick="startPlan('+pl.id+')">بدء تنفيذ الخطة</button>'
+    +(can('managePlans')?'<button class="btn ghost" onclick="copyPlan('+pl.id+')">نسخ الخطة لأسبوع آخر</button>':'')
+    +'</div>');
+}
+function startPlan(id){
+  var pl=plans.filter(function(x){return x.id===id;})[0];
+  state.district=pl.districts[0];
+  state.section=pl.section;
+  closeSheet();
+  startTourHere(true);
+}
+function copyPlan(id){
+  var pl=plans.filter(function(x){return x.id===id;})[0];
+  plans.push({id:Date.now(),name:pl.name+' (نسخة)',day:pl.day,rep:pl.rep,section:pl.section,districts:pl.districts.slice(),customers:pl.customers,done:0,status:'مجدولة'});
+  closeSheet();renderPlans();toast('نُسخت الخطة');
+}
+function createPlanSheet(){
+  var sec=state.section;
+  openSheet('بناء خطة أسبوعية','قالب يتكرر أسبوعيًا ويُولد تنفيذًا مؤرخًا',
+    field('اسم الخطة','<input class="input" id="planName" placeholder="مثال: خطة الاثنين">')
+    +field('اليوم',sel('planDay',WEEK_DAYS,todayName()))
+    +field('المندوب',sel('planRep',reps.filter(function(r){return r.role==='rep'&&(state.viewRole==='manager'||teamRepNames().indexOf(r.name)>-1);}).map(function(r){return r.name;}),ME))
+    +field('القسم',sel('planSection',allowedSections(state.city).map(function(s){return [s.id,s.name];}),allowedSections(state.city).some(function(s){return s.id===sec;})?sec:allowedSections(state.city)[0].id,"planSectionChanged()"))
+    +'<div id="planDistricts">'+planDistrictsHtml(sec)+'</div>'
+    +'<button class="btn primary" onclick="savePlan()">حفظ الخطة</button>');
+}
+function planDistrictsHtml(secId){
+  return '<div class="b700 mb4">أحياء الخطة</div>'
+    +allDistricts(secById(secId)).map(function(d,i){
+      return '<div class="switch-row"><div class="grow"><div class="b700">'+districtLabel(d)+'</div><div class="muted note12 mt4">'+fmt(districtCustomers(d).length)+' عميلًا مسجلًا</div></div>'
+        +'<button class="switch plan-dist-switch'+(i<3?' on':'')+'" data-district="'+esc(d)+'" role="switch" aria-checked="'+(i<3)+'" aria-label="'+districtLabel(d)+'" onclick="this.classList.toggle(\'on\')"></button></div>';
+    }).join('');
+}
+function planSectionChanged(){
+  document.getElementById('planDistricts').innerHTML=planDistrictsHtml(document.getElementById('planSection').value);
+}
+function savePlan(){
+  var name=document.getElementById('planName').value.trim();
+  if(!name){toast('أدخل اسم الخطة');return;}
+  var sec=document.getElementById('planSection').value;
+  var dists=[].slice.call(document.querySelectorAll('.plan-dist-switch.on')).map(function(el){return el.getAttribute('data-district');});
+  if(!dists.length){toast('اختر حيًا واحدًا على الأقل للخطة');return;}
+  var custCount=visibleCustomers(customers).filter(function(c){return dists.indexOf(c.district)>-1;}).length;
+  plans.unshift({id:Date.now(),name:name,day:document.getElementById('planDay').value,rep:document.getElementById('planRep').value,section:sec,districts:dists,customers:custCount,done:0,status:'مجدولة'});
+  closeSheet();queueSync(1);renderPlans();toast('حُفظت الخطة الأسبوعية');
+}
+function addExceptionSheet(){
+  openSheet('استثناء عطلة أو إجازة','',
+    field('التاريخ','<input class="input" type="date" id="exDate" value="'+datePlus(1)+'">')
+    +field('المندوب',sel('exRep',['كل المندوبين'].concat(reps.filter(function(r){return r.role==='rep';}).map(function(r){return r.name;})),'كل المندوبين'))
+    +field('السبب',sel('exReason',['عطلة رسمية','إجازة','ظرف طارئ','صيانة سيارة'],'عطلة رسمية'))
+    +field('ملاحظة','<input class="input" id="exNote" placeholder="كيف تُغطى الخطة ذلك اليوم">')
+    +'<button class="btn primary" onclick="saveException()">حفظ الاستثناء</button>');
+}
+function saveException(){
+  planExceptions.unshift({id:Date.now(),date:document.getElementById('exDate').value,rep:document.getElementById('exRep').value,reason:document.getElementById('exReason').value,note:document.getElementById('exNote').value||'—'});
+  closeSheet();renderPlans();toast('حُفظ استثناء العطلة');
+}
+/* ===== الجولة والتتبع ===== */
+function mySectionId(){
+  if(state.viewRole==='rep')return 'east';
+  return state.section;
+}
+function startTourHere(fromPlan){
+  var district=state.district;
+  var sec=sectionOfDistrict(district);
+  if(state.viewRole==='rep'&&sec.id!=='east'){
+    openSheet('خارج قسمك المخصص','',
+      '<div class="card"><p class="para">أنت مخصص ل'+secById('east').name+'، ولا يمكن بدء جولة في '+sec.name+'.</p></div>'
+      +'<button class="btn primary" onclick="closeSheet()">فهمت</button>');
+    return;
+  }
+  var me=reps.filter(function(r){return r.name===ME;})[0];
+  if(state.viewRole==='rep'&&me.tourMode==='plan'&&!fromPlan){
+    openSheet('جولة بخطة مرسومة','',
+      '<div class="card"><p class="para">وضع جولتك: خطة مرسومة فقط. ابدأ من خطة اليوم في خطط التوزيع.</p></div>'
+      +'<button class="btn primary" onclick="closeSheet();go(\'plans\')">فتح خطط التوزيع</button>');
+    return;
+  }
+  state.tourDistrict=district;
+  state.tourTab='tour';
+  state.tourOn=true;state.tourPaused=false;
+  state.tourQueue=districtCustomers(district).map(function(c){return c.id;});
+  go('tour');
+  toast('بدأت الجولة في '+districtLabel(district)+' — التتبع يعمل');
+}
+function setTourTab(t){state.tourTab=t;renderTour();}
+function renderTour(){
+  var wasFull=!!document.querySelector('#tourMap.map-full');
+  var district=state.tourDistrict||state.district;
+  var queue=state.tourQueue.length?state.tourQueue.map(custById):districtCustomers(district);
+  var rank={order:0,waiting:1,unvisited:2,closed:3,done:4};
+  queue=queue.slice().sort(function(a,b){return (rank[a.status]||2)-(rank[b.status]||2);});
+  var next=queue.filter(function(c){return c.status!=='done'&&c.status!=='closed';})[0]||queue.filter(function(c){return c.status!=='done';})[0]||queue[0];
+  var done=queue.filter(function(c){return c.status==='done';}).length;
+  var cov=coveragePct(district);
+  var title=document.querySelector('#scr-tour .appbar h2');
+  if(title)title.textContent='الجولة والتتبع — '+districtLabel(district);
+  var items=[['tour','الجولة'],['coverage','التغطية'],['customers','العملاء']];
+  var h='<div class="map-screen"><div class="tabs compact" role="tablist">'
+    +items.map(function(it){
+      return '<button role="tab" class="'+(it[0]===state.tourTab?'on':'')+'" onclick="setTourTab(\''+it[0]+'\')">'+it[1]+'</button>';
+    }).join('')+'</div>';
+  if(state.tourTab==='tour'){
+    h+='<div class="map-strip"><span class="track-dot'+(state.tourOn&&!state.tourPaused?' on':'')+'"></span>'
+      +'<span class="grow">'+(state.tourOn?(state.tourPaused?'التتبع متوقف مؤقتًا':'التتبع جارٍ الآن'):'الجولة لم تبدأ')
+      +' — منجز '+fmt(done)+' من '+fmt(queue.length)+'</span>'
+      +'<span>تغطية '+cov+'%</span>'
+      +(state.tourOn&&!state.tourPaused?'<button type="button" class="idle-btn" aria-label="الشاشة الخاملة لتوفير الطاقة" title="الشاشة الخاملة لتوفير الطاقة" onclick="showPowerIdle(true)">'+ic('moon',18)+'</button>':'')
+      +'</div>'
+      +'<div class="map-stage tour-stage" style="--panel-h:0px"><div class="mapbox hero" id="tourMap"></div></div>';
+    if(next){
+      h+='<div class="rowitem tour-next"><span class="tile-icon amber">'+ic(catById(next.cat).icon,22)+'</span>'
+        +'<button class="grow" onclick="openCustomer('+next.id+')"><span class="t">'+esc(next.name)+'</span><span class="s">'+visitBadge(next)+' '+debtAgeBadge(next)+' '+esc(next.street)+'</span></button>'
+        +'<button class="btn amber sm" aria-label="وصلت — مسح الكود" onclick="startVisit('+next.id+')">'+ic('qr',18)+' وصلت</button></div>';
+    }
+    if(state.tourOn){
+      h+='<div class="tour-actions" role="group" aria-label="أفعال الجولة">'
+        +(next?'<button class="btn ghost" onclick="skipTourCustomer('+next.id+')">'+ic('skipFwd',16)+'تخطي العميل</button>':'')
+        +'<button class="btn ghost" onclick="toggleTour()">'+ic(state.tourPaused?'play':'pause',16)+(state.tourPaused?'استكمال':'إيقاف مؤقت')+'</button>'
+        +'<button class="btn danger" onclick="endTour()">'+ic('stop',15)+'إنهاء الجولة</button></div>';
+    }else{
+      h+='<button class="btn primary" onclick="startTourHere()">بدء الجولة هنا</button>';
+    }
+  }else if(state.tourTab==='coverage'){
+    var streets=streetList(district);
+    var coveredN=streets.filter(function(s){return s.covered;}).length;
+    h+='<div class="tab-panel"><div class="card"><h3>'+districtLabel(district)+'</h3>'
+      +kv('حالة الجولة',state.tourOn?(state.tourPaused?badge('متوقفة مؤقتًا','amber'):badge('جارية — التتبع يعمل','green')):badge('لم تبدأ',''))
+      +kv('شوارع مغطاة',fmt(coveredN)+' من '+fmt(streets.length)+' — '+cov+'%')
+      +'<div class="progress green mt8"><i style="width:'+cov+'%"></i></div>'
+      +'<div class="note12 mt8">'+boundarySourceLabel(district)+'</div></div>'
+      +(state.viewRole==='rep'?'<button class="btn amber" onclick="openDayCloseWizard()">'+ic('wallet',18)+' إغلاق يومي — عدّ وتسليم وجرد ومزامنة</button><div class="sp12"></div>':'')
+      +streetsHtml(district)+'</div>';
+  }else{
+    h+='<div class="tab-panel"><div class="sec-title">عملاء الجولة — '+fmt(done)+' من '+fmt(queue.length)+' منجزًا</div>'
+      +(queue.length?queue.map(custRow).join(''):emptyState('users','لا عملاء في جولة هذا الحي.','بدء الجولة هنا',"startTourHere()"))
+      +'</div>';
+  }
+  h+='</div>';
+  destroyMap('tourMap');
+  document.getElementById('tourBody').innerHTML=h;
+  if(state.tourTab==='tour'){
+    drawMap('tourMap',district,{me:true,panelH:0});
+    var tmap=document.getElementById('tourMap');
+    if(tmap&&state.tourOn)appendTourRail(tmap);
+    if(tmap&&wasFull){
+      tmap.classList.add('map-full');
+      document.body.style.overflow='hidden';
+      requestAnimationFrame(function(){if(maps.tourMap)maps.tourMap.invalidateSize({animate:false});});
+    }
+  }
+}
+/* سكة أفعال الجولة الجانبية اليمنية: تظهر في ملء الشاشة فقط، على خريطة الجولة وخريطة الحي معًا */
+function tourNextCustomer(){
+  var district=state.tourDistrict||state.district;
+  var queue=state.tourQueue.length?state.tourQueue.map(custById):districtCustomers(district);
+  var rank={order:0,waiting:1,unvisited:2,closed:3,done:4};
+  queue=queue.slice().sort(function(a,b){return (rank[a.status]||2)-(rank[b.status]||2);});
+  return queue.filter(function(c){return c.status!=='done'&&c.status!=='closed';})[0]||queue.filter(function(c){return c.status!=='done';})[0]||queue[0];
+}
+function appendTourRail(mapEl){
+  if(!mapEl||!state.tourOn)return;
+  var old=mapEl.querySelector('.tour-rail');
+  if(old)old.remove();
+  var next=tourNextCustomer();
+  var rail=document.createElement('div');
+  rail.className='tour-rail';
+  rail.setAttribute('role','group');rail.setAttribute('aria-label','أفعال الجولة');
+  rail.innerHTML=(next?'<button type="button" aria-label="تخطي العميل" onclick="skipTourCustomer('+next.id+')">'+ic('skipFwd',20)+'<span>تخطي</span></button>':'')
+    +'<button type="button" aria-label="'+(state.tourPaused?'استكمال الجولة':'إيقاف مؤقت')+'" onclick="toggleTour()">'+ic(state.tourPaused?'play':'pause',20)+'<span>'+(state.tourPaused?'استكمال':'إيقاف')+'</span></button>'
+    +'<button type="button" class="danger" aria-label="إنهاء الجولة" onclick="endTourFromRail()">'+ic('stop',19)+'<span>إنهاء</span></button>';
+  ['touchstart','mousedown','dblclick'].forEach(function(ev){rail.addEventListener(ev,function(e){e.stopPropagation();},{passive:true});});
+  mapEl.appendChild(rail);
+}
+function toggleTour(){
+  state.tourPaused=!state.tourPaused;
+  renderTour();
+  if(state.screen==='map')renderMap();
+  toast(state.tourPaused?'أُوقفت الجولة مؤقتًا — التتبع متوقف':'استُكملت الجولة — التتبع يعمل');
+}
+function skipTourCustomer(id){
+  state.tourQueue=state.tourQueue.filter(function(x){return x!==id;}).concat([id]);
+  renderTour();
+  if(state.screen==='map')renderMap();
+  toast('أُجّل العميل إلى نهاية الجولة');
+}
+function endTour(){
+  var queue=state.tourQueue.length?state.tourQueue.map(custById):districtCustomers(state.tourDistrict||state.district);
+  var left=queue.filter(function(c){return c.status!=='done';}).length;
+  confirmSheet('إنهاء الجولة','إنهاء جولة '+districtLabel(state.tourDistrict)+'؟ بقي '+fmt(left)+' عملاء لم يُزاروا في خطة اليوم.','إنهاء الجولة','confirmEndTour()',false);
+}
+function endTourFromRail(){
+  document.querySelectorAll('.mapbox.map-full').forEach(function(el){el.classList.remove('map-full');});
+  document.body.style.overflow='';
+  requestAnimationFrame(function(){
+    if(maps.tourMap)maps.tourMap.invalidateSize({animate:false});
+    if(maps.mainMap)maps.mainMap.invalidateSize({animate:false});
+  });
+  endTour();
+}
+function confirmEndTour(){
+  state.tourOn=false;state.tourPaused=false;
+  closeSheet();renderTour();
+  if(state.screen==='map')renderMap();
+  toast('انتهت الجولة — ملخصها في التقارير');
+}
+
+/* ===== إغلاق يوم المندوب وأعمار الديون والعملاء الخاملون (دراسة 14) ===== */
+function reportRepNames(){
+  if(state.viewRole==='rep')return [ME];
+  if(state.viewRole==='supervisor')return teamRepNames();
+  return reps.filter(function(r){return r.role==='rep';}).map(function(r){return r.name;});
+}
+function dayCloseData(name){
+  var r=reps.filter(function(x){return x.name===name;})[0]||{};
+  var invs=invoicesLog.filter(function(inv){return inv.rep===name&&inv.daysAgo===0&&inv.status!=='cancelled';});
+  var pays=[];
+  invoicesLog.forEach(function(inv){(inv.payments||[]).forEach(function(p){if(p.when==='اليوم'&&p.by===name)pays.push(p);});});
+  var byMethod=function(m){return pays.filter(function(p){return p.method===m;}).reduce(function(a,p){return a+p.amount;},0);};
+  var exps=expensesLog.filter(function(e){return e.by===name&&e.when==='اليوم';});
+  var expCash=exps.filter(function(e){return e.method==='cash';}).reduce(function(a,e){return a+e.amount;},0);
+  var rets=returnsLog.filter(function(x){return x.when==='اليوم'&&(x.rep===name||(!x.rep&&name===ME));});
+  var cash=byMethod('cash');
+  var cov=(r.section&&r.section!=='all')
+    ?Math.round(allDistricts(secById(r.section)).reduce(function(a,dist){return a+coveragePct(dist);},0)/allDistricts(secById(r.section)).length)
+    :scopeCoverage();
+  return {name:name,sales:invs.reduce(function(a,inv){return a+inv.total;},0),invCount:invs.length,
+    collected:pays.reduce(function(a,p){return a+p.amount;},0),cash:cash,transfer:byMethod('transfer'),cheque:byMethod('cheque'),
+    expenses:exps.reduce(function(a,e){return a+e.amount;},0),expCash:expCash,expectedCash:cash-expCash,
+    returnsValue:rets.reduce(function(a,x){return a+(x.value||0);},0),returnsCount:rets.length,
+    visits:r.visits||'—',coverage:cov,vanUnits:vanUnits(name),vanValue:vanValueOf(name),
+    vanLow:MATERIALS.filter(function(m){return m.active&&vanQty(name,m.id)<=3;}).length,
+    loadedToday:vanLoads.filter(function(l){return l.rep===name&&String(l.when).indexOf('اليوم')===0;}).reduce(function(a,l){return a+l.qty;},0)};
+}
+function dayCloseVarianceBadge(closed){
+  if(!closed)return badge('لم يُغلق بعد','');
+  if(closed.variance===0)return badge('العهدة مطابقة','green');
+  return badge('فرق عهدة '+(closed.variance>0?'زائد ':'ناقص ')+fmt(Math.abs(closed.variance))+' '+state.currencyUnit,'red');
+}
+function dayCloseReportHtml(){
+  var names=reportRepNames();
+  var selRep=names.indexOf(state.reportRep)>-1?state.reportRep:names[0];
+  state.reportRep=selRep;
+  var d=dayCloseData(selRep);
+  var closed=(state.dayClose&&state.dayClose.rep===selRep)?state.dayClose:null;
+  var h=scopeLine()
+    +'<div class="flt-grid">'
+    +(names.length>1?field('المندوب',sel('reportRepSel',names,selRep,"state.reportRep=this.value;renderReports()"))
+      :field('المندوب',sel('reportRepSel',[selRep],selRep)))
+    +field('اليوم',sel('daycloseDay',[['today','اليوم — '+gregDate(0)]],'today'))
+    +'</div>'
+    +ind3([statCard('money',fmt(d.sales),'مبيعات اليوم '+state.currencyUnit),
+      statCard('wallet',fmt(d.collected),'قبض اليوم '+state.currencyUnit),
+      statCard('wallet',fmt(d.expectedCash),'عهدة نقدية متوقعة '+state.currencyUnit)])
+    +barChart('حركة يوم '+esc(selRep),[['مبيعات',d.sales],['قبض',d.collected],['مصاريف',d.expenses],['مرتجع',d.returnsValue]])
+    +'<div class="card"><h3>إغلاق يوم '+esc(selRep)+' — '+gregDate(0)+'</h3>'
+    +kv('فواتير اليوم',fmt(d.invCount)+' فاتورة — مبيعات '+money(d.sales))
+    +kv('القبض بحسب الطريقة','نقدًا '+moneyText(d.cash)+' — تحويل '+moneyText(d.transfer)+' — شيكات '+moneyText(d.cheque))
+    +kv('مصاريف اليوم',money(d.expenses)+' — منها نقدًا '+moneyText(d.expCash))
+    +kv('العهدة النقدية المتوقعة','قبض نقدي ناقص مصاريف نقدية = '+money(d.expectedCash))
+    +kv('مرتجعات اليوم',fmt(d.returnsCount)+' مرتجع — '+money(d.returnsValue))
+    +kv('الزيارات','<span class="ltr">'+d.visits+'</span>')
+    +kv('تغطية شوارع قسمه',fmt(d.coverage)+'%')
+    +kv('مخزون السيارة آخر اليوم',fmt(d.vanUnits)+' وحدة — '+money(d.vanValue)+' — مواد منخفضة '+fmt(d.vanLow))
+    +kv('حُمّل على سيارته اليوم',fmt(d.loadedToday)+' وحدة')
+    +'</div><div class="sec-title">الفروق المعلنة وتسليم العهدة</div><div class="card">';
+  if(closed){
+    h+=kv('النقد المعدود فعليًا',money(closed.counted))
+      +kv('فرق العهدة',dayCloseVarianceBadge(closed))
+      +kv('سُلّمت العهدة إلى',esc(closed.receiver))
+      +kv('فروق جرد السيارة',closed.vanVariances.length
+        ?closed.vanVariances.map(function(v){return esc(v.name)+': مسجل '+fmt(v.system)+' ومعدود '+fmt(v.counted);}).join(' — ')
+        :badge('جرد السيارة مطابق','green'))
+      +kv('المزامنة',badge('مؤكدة عند الإغلاق','green'))
+      +kv('اعتماد المشرف',closed.approvedBy?badge('اعتمده '+esc(closed.approvedBy),'green'):badge('بانتظار اعتماد المشرف','amber'))
+      +(state.viewRole!=='rep'&&!closed.approvedBy?'<button class="btn primary mt8" onclick="approveDayClose()">'+ic('check',18)+' اعتماد إغلاق يوم '+esc(selRep)+'</button>':'');
+  }else{
+    h+='<p class="para muted">لم يُغلق '+esc(selRep)+' يومه بعد — العدّ والتسليم والجرد والمزامنة تظهر هنا بفروقها المعلنة فور إتمام المعالج.</p>'
+      +(state.viewRole==='rep'?'<button class="btn amber mt8" onclick="openDayCloseWizard()">'+ic('wallet',18)+' بدء معالج إغلاق يومي</button>':'');
+  }
+  h+='</div>';
+  if(names.length>1){
+    h+='<div class="sec-title">ملخص إغلاق اليوم في نطاقي</div><div class="tbl">'
+      +'<div class="tbl-head" style="grid-template-columns:1.1fr .7fr .7fr .8fr"><span>المندوب</span><span>مبيعات</span><span>قبض نقدي</span><span>عهدة متوقعة</span></div>'
+      +names.map(function(n){
+        var x=dayCloseData(n);
+        var cl=(state.dayClose&&state.dayClose.rep===n)?state.dayClose:null;
+        return '<button class="tbl-row" style="grid-template-columns:1.1fr .7fr .7fr .8fr" onclick="state.reportRep=\''+esc(n)+'\';renderReports()"><span class="nm">'+esc(n)+'<br>'+dayCloseVarianceBadge(cl)+'</span><span class="ltr">'+fmt(x.sales)+'</span><span class="ltr">'+fmt(x.cash)+'</span><span class="ltr">'+fmt(x.expectedCash)+'</span></button>';
+      }).join('')+'</div>';
+  }
+  return h;
+}
+function approveDayClose(){
+  if(!state.dayClose)return;
+  state.dayClose.approvedBy=identity().name;
+  renderReports();
+  toast('اعتُمد إغلاق يوم '+state.dayClose.rep+' — الفروق معلنة في التقرير');
+}
+/* معالج إغلاق اليوم للمندوب: عدّ نقد، تسليم عهدة، جرد سيارة سريع، تأكيد مزامنة، ملخص */
+function openDayCloseWizard(){
+  state.dayCloseWizard={step:1,counted:'',receiver:'عمار — المشرف',handed:false,van:{},syncOk:state.syncQueue===0&&!state.offline};
+  renderDayCloseStep();
+}
+function dcNav(step,lastLabel){
+  return '<div class="btn-row mt12">'
+    +(step>1?'<button class="btn ghost" onclick="dcBack()">السابق</button>':'')
+    +'<button class="btn '+(step===5?'amber':'primary')+'" onclick="dcNext()">'+lastLabel+'</button></div>';
+}
+function renderDayCloseStep(){
+  var w=state.dayCloseWizard;
+  if(!w)return;
+  var d=dayCloseData(ME);
+  var names=['عدّ النقد','تسليم العهدة','جرد سيارة سريع','تأكيد المزامنة','الملخص والاعتماد'];
+  var h='<div class="flex-c mb8">'+badge('خطوة '+fmt(w.step)+' من 5','amber')+'<span class="b700">'+names[w.step-1]+'</span></div>'
+    +'<div class="progress mb12"><i style="width:'+(w.step*20)+'%"></i></div>';
+  if(w.step===1){
+    h+='<div class="card">'+kv('قبض نقدي اليوم',money(d.cash))
+      +kv('مصاريف نقدية اليوم',money(d.expCash))
+      +kv('العهدة النقدية المتوقعة',money(d.expectedCash))+'</div>'
+      +field('النقد المعدود فعليًا في يدك','<input class="input" id="dcCounted" inputmode="numeric" placeholder="مثال: '+fmt(Math.max(0,d.expectedCash))+'" value="'+esc(w.counted)+'">')
+      +'<p class="note12">أي فرق بين المعدود والمتوقع يعلن في الملخص والتقرير ولا يخفى.</p>'
+      +dcNav(1,'التالي — تسليم العهدة');
+  }else if(w.step===2){
+    h+='<div class="card">'+kv('المبلغ المسلم — النقد المعدود',money(Number(w.counted)||0))
+      +kv('فرق العهدة المعلن',dayCloseVarianceBadge({variance:(Number(w.counted)||0)-d.expectedCash}))+'</div>'
+      +field('المستلم',sel('dcReceiver',['عمار — المشرف','أمين الصندوق','المدير العام'],w.receiver))
+      +'<div class="card">'+switchRow('تأكيد تسليم العهدة','سلّمت النقد المعدود للمستلم المحدد',w.handed,'toggleDayCloseHanded()')+'</div>'
+      +dcNav(2,'التالي — جرد السيارة');
+  }else if(w.step===3){
+    var items=MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;});
+    h+='<div class="card"><h3>عدّ ما في السيارة الآن</h3>'
+      +(items.length?items.map(function(m){
+        var sys=vanQty(ME,m.id);
+        var val=(w.van[m.id]==null?sys:w.van[m.id]);
+        return '<div class="dc-row"><span class="grow"><span class="b700">'+esc(m.name)+'</span><br><span class="muted fs12">المسجل '+fmt(sys)+' '+m.unit+'</span></span>'
+          +'<input class="input dc-count" id="dcVan-'+m.id+'" inputmode="numeric" aria-label="معدود '+esc(m.name)+'" value="'+esc(val)+'"></div>';
+      }).join(''):'<p class="para muted">لا مواد مسجلة في سيارتك.</p>')
+      +'</div><p class="note12">فروق الجرد تعلن في الملخص وتقرير إغلاق اليوم.</p>'
+      +dcNav(3,'التالي — تأكيد المزامنة');
+  }else if(w.step===4){
+    h+='<div class="card">'+kv('حالة الاتصال',state.offline?badge('لا اتصال — العمل محفوظ على الجهاز','amber'):badge('متصل','green'))
+      +kv('طابور معلق',fmt(state.syncQueue)+' عملية')
+      +kv('آخر مزامنة',state.lastSync)+'</div>'
+      +(state.syncQueue>0||state.offline?'<button class="btn primary" onclick="dcSyncNow()">'+ic('sync',18)+' مزامنة الآن</button><div class="sp12"></div>':'')
+      +'<div class="card">'+switchRow('تأكيد اكتمال المزامنة','كل عمليات اليوم وصلت قبل إغلاقه',w.syncOk,'toggleDayCloseSync()')+'</div>'
+      +dcNav(4,'التالي — الملخص');
+  }else{
+    var counted=Number(w.counted)||0;
+    var vars=MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;}).map(function(m){
+      var sys=vanQty(ME,m.id),cnt=Number(w.van[m.id]==null?sys:w.van[m.id]);
+      return {name:m.name,system:sys,counted:cnt,diff:cnt-sys};
+    }).filter(function(v){return v.diff!==0;});
+    h+='<div class="card">'+kv('مبيعات اليوم',money(d.sales)+' — '+fmt(d.invCount)+' فاتورة')
+      +kv('قبض اليوم',money(d.collected)+' — نقدًا '+moneyText(d.cash))
+      +kv('مصاريف اليوم',money(d.expenses))
+      +kv('العهدة المتوقعة / المعدودة',moneyText(d.expectedCash)+' / '+moneyText(counted))
+      +kv('فرق العهدة',dayCloseVarianceBadge({variance:counted-d.expectedCash}))
+      +kv('سُلّمت إلى',esc(w.receiver))
+      +kv('فروق جرد السيارة',vars.length?vars.map(function(v){return esc(v.name)+': مسجل '+fmt(v.system)+' ومعدود '+fmt(v.counted);}).join(' — '):badge('مطابق','green'))
+      +kv('الزيارات والتغطية','<span class="ltr">'+d.visits+'</span> — تغطية '+fmt(d.coverage)+'%')
+      +kv('مخزون السيارة',fmt(d.vanUnits)+' وحدة — '+money(d.vanValue))
+      +kv('المزامنة',badge('مؤكدة','green'))+'</div>'
+      +dcNav(5,'اعتماد إغلاق اليوم');
+  }
+  openSheet('إغلاق يومي',ME+' — '+gregDate(0),h);
+}
+function toggleDayCloseHanded(){
+  var w=state.dayCloseWizard;if(!w)return;
+  var selEl=document.getElementById('dcReceiver');
+  if(selEl)w.receiver=selEl.value;
+  w.handed=!w.handed;
+  renderDayCloseStep();
+}
+function toggleDayCloseSync(){
+  var w=state.dayCloseWizard;if(!w)return;
+  if(state.offline||state.syncQueue>0){toast('زامن أولًا — بقي '+fmt(state.syncQueue)+' عملية معلقة');return;}
+  w.syncOk=!w.syncOk;
+  renderDayCloseStep();
+}
+function dcSyncNow(){
+  var w=state.dayCloseWizard;if(!w)return;
+  if(state.offline){toast('لا اتصال الآن — فعّل الاتصال من الإعدادات ثم زامن');return;}
+  var n=state.syncQueue;
+  state.syncQueue=0;state.lastSync='الآن';w.syncOk=true;
+  renderDayCloseStep();
+  toast(n>0?'اكتملت المزامنة: '+fmt(n)+' عملية':'كل شيء متزامن');
+}
+function dcBack(){
+  var w=state.dayCloseWizard;if(!w||w.step<=1)return;
+  w.step--;renderDayCloseStep();
+}
+function dcNext(){
+  var w=state.dayCloseWizard;if(!w)return;
+  var d=dayCloseData(ME);
+  if(w.step===1){
+    var v=document.getElementById('dcCounted').value.trim();
+    if(v===''||isNaN(Number(v))||Number(v)<0){toast('أدخل النقد المعدود فعليًا');return;}
+    w.counted=v;
+  }else if(w.step===2){
+    var selEl=document.getElementById('dcReceiver');
+    if(selEl)w.receiver=selEl.value;
+    if(!w.handed){toast('أكّد تسليم العهدة للمستلم أولًا');return;}
+  }else if(w.step===3){
+    var bad=false;
+    MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;}).forEach(function(m){
+      var el=document.getElementById('dcVan-'+m.id);
+      var val=el?el.value.trim():'';
+      if(val===''||isNaN(Number(val))||Number(val)<0)bad=true;
+      else w.van[m.id]=Number(val);
+    });
+    if(bad){toast('أدخل معدود كل مادة في السيارة');return;}
+  }else if(w.step===4){
+    if(!w.syncOk){toast('أكّد اكتمال المزامنة قبل الملخص');return;}
+  }else if(w.step===5){
+    var counted=Number(w.counted)||0;
+    var vars=MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;}).map(function(m){
+      var sys=vanQty(ME,m.id),cnt=Number(w.van[m.id]==null?sys:w.van[m.id]);
+      return {name:m.name,system:sys,counted:cnt,diff:cnt-sys};
+    }).filter(function(v){return v.diff!==0;});
+    state.dayClose={rep:ME,date:gregDate(0),counted:counted,expected:d.expectedCash,
+      variance:counted-d.expectedCash,receiver:w.receiver,vanVariances:vars,approvedBy:null};
+    state.dayCloseWizard=null;
+    closeSheet();
+    renderScreen(state.screen);
+    toast('أُغلق يومك — ملخصه وفروقه في تقرير إغلاق يوم المندوب');
+    return;
+  }
+  w.step++;
+  renderDayCloseStep();
+}
+/* أعمار الديون بشرائح زمنية بنطاق الدور */
+var AGING_BUCKETS=[
+  {id:'current',name:'حالي',min:0,max:0},
+  {id:'d1_30',name:'1–30 يومًا',min:1,max:30},
+  {id:'d31_60',name:'31–60 يومًا',min:31,max:60},
+  {id:'d61_90',name:'61–90 يومًا',min:61,max:90},
+  {id:'d90p',name:'فوق 90 يومًا',min:91,max:99999}
+];
+function agingDebtors(){
+  return visibleCustomers(customers).filter(function(c){return (viewBalance(c)||0)>0;});
+}
+function agingBucketOf(c){
+  for(var i=0;i<AGING_BUCKETS.length;i++){
+    var b=AGING_BUCKETS[i];
+    if(c.debtDays>=b.min&&c.debtDays<=b.max)return b;
+  }
+  return AGING_BUCKETS[0];
+}
+function setAgingBucket(id){state.agingBucket=id;renderReports();}
+function agingReportHtml(){
+  var debtors=agingDebtors();
+  var total=debtors.reduce(function(a,c){return a+(viewBalance(c)||0);},0);
+  var over60=debtors.filter(function(c){return c.debtDays>60;});
+  var oldest=debtors.reduce(function(a,c){return Math.max(a,c.debtDays||0);},0);
+  var h=scopeLine()
+    +ind3([statCard('wallet',fmt(total),balanceLabel()+' — إجمالي الدين '+state.currencyUnit),
+      statCard('alert',fmt(over60.reduce(function(a,c){return a+(viewBalance(c)||0);},0)),'دين فوق 60 يومًا '+state.currencyUnit),
+      statCard('users',fmt(debtors.length),'عميلًا عليه رصيد — أقدمه '+fmt(oldest)+' يومًا')])
+    +barChart('الدين بحسب الشريحة الزمنية',AGING_BUCKETS.map(function(b){
+        var amt=debtors.filter(function(c){return agingBucketOf(c).id===b.id;})
+          .reduce(function(a,c){return a+(viewBalance(c)||0);},0);
+        return [b.name,amt];
+      }))
+    +'<div class="sec-title">الشرائح الزمنية</div><div class="tbl">'
+    +'<div class="tbl-head" style="grid-template-columns:1fr .6fr 1fr .6fr"><span>الشريحة</span><span>عملاء</span><span>المبلغ</span><span>النسبة</span></div>'
+    +AGING_BUCKETS.map(function(b){
+      var list=debtors.filter(function(c){return agingBucketOf(c).id===b.id;});
+      var amt=list.reduce(function(a,c){return a+(viewBalance(c)||0);},0);
+      var pct=total?Math.round(amt/total*100):0;
+      return '<button class="tbl-row" style="grid-template-columns:1fr .6fr 1fr .6fr" onclick="setAgingBucket(\''+b.id+'\')"><span class="nm">'+b.name+(state.agingBucket===b.id?' '+badge('معروضة','amber'):'')+'</span><span class="ltr">'+fmt(list.length)+'</span><span class="ltr">'+fmt(amt)+'</span><span class="ltr">'+fmt(pct)+'%</span></button>';
+    }).join('')+'</div>'
+    +'<div class="flt-grid">'
+    +field('شريحة العمر',sel('agingSel',[['all','كل الشرائح']].concat(AGING_BUCKETS.map(function(b){return [b.id,b.name];})),state.agingBucket,"setAgingBucket(this.value)"))
+    +field('تصنيف العميل',sel('agingCat',[['all','كل التصنيفات']].concat(CATS.map(function(c){return [c.id,c.name];})),state.agingCat||'all',"state.agingCat=this.value;renderReports()"))
+    +field('الحي',sel('agingDistrict',[['all','كل أحياء نطاقي']].concat(scopedDistricts().map(function(d){return [d,districtLabel(d)];})),state.agingDistrict||'all',"state.agingDistrict=this.value;renderReports()"))
+    +field('الترتيب',sel('agingSort',[['oldest','الأقدم دينًا أولًا'],['biggest','الأكبر مبلغًا أولًا']],state.agingSort||'oldest',"state.agingSort=this.value;renderReports()"))
+    +'</div>';
+  var list=debtors.filter(function(c){
+      return (state.agingBucket==='all'||agingBucketOf(c).id===state.agingBucket)
+        &&(!state.agingCat||state.agingCat==='all'||c.cat===state.agingCat)
+        &&(!state.agingDistrict||state.agingDistrict==='all'||c.district===state.agingDistrict);
+    })
+    .slice().sort(function(a,b){
+      return state.agingSort==='biggest'?(viewBalance(b)||0)-(viewBalance(a)||0):(b.debtDays||0)-(a.debtDays||0);
+    });
+  h+='<div class="sec-title">عملاء الشريحة المعروضة</div>'
+    +(list.length?list.map(function(c){
+      var age=c.debtDays===0?badge('حالي — لم يستحق بعد','green')
+        :badge('دين منذ '+fmt(c.debtDays)+' يومًا',c.debtDays>60?'red':c.debtDays>30?'amber':'');
+      return '<button class="rowitem" onclick="openCustomer('+c.id+')"><span class="tile-icon">'+ic(catById(c.cat).icon,22)+'</span>'
+        +'<span class="grow"><span class="t sm">'+esc(c.name)+'</span>'
+        +'<span class="s">'+districtLabel(c.district)+' — '+balanceLabel()+' '+moneyText(viewBalance(c)||0)+' — سقف الدين '+moneyText(c.credit)+'</span></span>'
+        +age+'</button>';
+    }).join(''):emptyState('wallet','لا عملاء عليهم دين في هذه الشريحة ضمن نطاقك.'));
+  var near=debtors.filter(function(c){return [28,29,30,58,59,60,88,89,90].indexOf(c.debtDays)>-1;});
+  if(near.length){
+    h+='<div class="sec-title">ينتقلون لشريحة أخطر قريبًا</div><div class="card">'
+      +near.map(function(c){
+        var next=c.debtDays<=30?'31–60 يومًا':c.debtDays<=60?'61–90 يومًا':'فوق 90 يومًا';
+        var left=(c.debtDays<=30?31:c.debtDays<=60?61:91)-c.debtDays;
+        return kv(esc(c.name)+' — دين منذ '+fmt(c.debtDays)+' يومًا','ينتقل إلى '+next+' خلال '+fmt(left)+' يومًا');
+      }).join('')+'</div>';
+  }
+  return h;
+}
+/* العملاء الخاملون: لم يطلب منذ مدة، بحيهم وآخر زيارة وآخر طلب وسببه */
+function dormantList(){
+  var list=visibleCustomers(customers)
+    .filter(function(c){return (c.lastOrderDays||0)>=state.dormantDays;})
+    .filter(function(c){return !state.dormantDistrict||state.dormantDistrict==='all'||c.district===state.dormantDistrict;});
+  return list.slice().sort(function(a,b){
+    return state.dormantSort==='balance'?(viewBalance(b)||0)-(viewBalance(a)||0)
+      :(b.lastOrderDays||0)-(a.lastOrderDays||0);
+  });
+}
+function dormantReportHtml(){
+  var list=dormantList();
+  var avg=list.length?Math.round(list.reduce(function(a,c){return a+(c.lastOrderDays||0);},0)/list.length):0;
+  var byDist={};
+  list.forEach(function(c){byDist[c.district]=(byDist[c.district]||0)+1;});
+  var distItems=Object.keys(byDist).sort(function(a,b){return byDist[b]-byDist[a];}).slice(0,6)
+    .map(function(d){return [districtLabel(d),byDist[d]];});
+  var h=scopeLine()
+    +'<div class="flt-grid">'
+    +field('خامل منذ',sel('dormantSel',[[14,'14 يومًا فأكثر'],[30,'30 يومًا فأكثر'],[45,'45 يومًا فأكثر'],[60,'60 يومًا فأكثر']],String(state.dormantDays),"state.dormantDays=parseInt(this.value,10);renderReports()"))
+    +field('الحي',sel('dormantDistrict',[['all','كل أحياء نطاقي']].concat(scopedDistricts().map(function(d){return [d,districtLabel(d)];})),state.dormantDistrict||'all',"state.dormantDistrict=this.value;renderReports()"))
+    +field('الترتيب',sel('dormantSort',[['longest','الأطول خمولًا أولًا'],['balance','الأكبر رصيدًا أولًا']],state.dormantSort||'longest',"state.dormantSort=this.value;renderReports()"))
+    +'</div>'
+    +ind3([statCard('users',fmt(list.length),'عميلًا خاملًا في نطاقي'),
+      statCard('wallet',fmt(list.reduce(function(a,c){return a+(viewBalance(c)||0);},0)),'أرصدة الخاملين '+state.currencyUnit),
+      statCard('clock',fmt(list.length?Math.max.apply(null,list.map(function(c){return c.lastOrderDays||0;})):0),'يومًا أطول خمول — المتوسط '+fmt(avg))])
+    +(distItems.length?barChart('خاملون بحسب الحي',distItems):'');
+  if(!list.length){
+    return h+'<div class="card">'+emptyState('users','لا عملاء خاملين منذ '+fmt(state.dormantDays)+' يومًا في نطاقك.','عرض الخاملين منذ 14 يومًا',"state.dormantDays=14;renderReports()")+'</div>';
+  }
+  h+='<div class="tbl"><div class="tbl-head" style="grid-template-columns:1.3fr .8fr .8fr .8fr"><span>العميل</span><span>الحي</span><span>آخر طلب قبل</span><span>الرصيد</span></div>'
+    +list.map(function(c){
+      return '<button class="tbl-row" style="grid-template-columns:1.3fr .8fr .8fr .8fr" onclick="openCustomer('+c.id+')"><span class="nm">'+esc(c.name)+'</span><span>'+districtLabel(c.district)+'</span><span class="ltr">'+fmt(c.lastOrderDays)+' يومًا</span><span class="ltr">'+fmt(viewBalance(c)||0)+'</span></button>';
+    }).join('')+'</div>'
+    +list.map(function(c){
+    return '<div class="rowitem visit-row"><span class="tile-icon">'+ic(catById(c.cat).icon,22)+'</span>'
+      +'<button class="grow ta-r" onclick="openCustomer('+c.id+')"><span class="t">'+esc(c.name)+'</span>'
+      +'<span class="s">'+districtLabel(c.district)+' — آخر زيارة '+gregDate(c.lastDays)+' — آخر طلب قبل '+fmt(c.lastOrderDays)+' يومًا'
+      +(c.dormantReason?'<br>'+esc(c.dormantReason):'')
+      +'<br>'+balanceLabel()+' '+moneyText(viewBalance(c)||0)+'</span></button>'
+      +'<div class="row-actions visit-actions">'+badge('خامل منذ '+fmt(c.lastOrderDays)+' يومًا',c.lastOrderDays>=60?'red':'amber')
+      +'<button class="btn amber sm" onclick="startVisit('+c.id+')">زيارة تنشيط</button></div></div>';
+  }).join('');
+  return h;
+}
+
+/* ===== التقارير ===== */
+/* التقارير العامة متفرعة بحسب الأقسام — تقرير كل قسم داخل قسمه هو فرعه نفسه هنا */
+var BRANCH_TABS={
+  general:[['general','ملخص عام']],
+  dist:[['visits','الزيارات'],['coverage','تغطية الأحياء'],['codes','أكواد إثبات الزيارة'],['dayclose','إغلاق يوم المندوب'],['dormant','العملاء الخاملون']],
+  wh:[['stock','أرصدة المستودع والسيارات'],['loads','التحميل والطلبيات']],
+  fin:[['sales','المبيعات والفواتير'],['balances','أرصدة العملاء وسقوف الدين'],['aging','أعمار الديون'],['dayclose','إغلاق يوم المندوب'],['expenses','المصاريف']]
+};
+var BRANCH_NAMES={general:'عام',dist:'التوزيع الميداني',wh:'المستودع والأرصدة',fin:'المحاسبة'};
+function setReportBranch(b){state.reportBranch=b;state.reportTab=BRANCH_TABS[b][0][0];renderReports();}
+function setReportTab(t){state.reportTab=t;renderReports();}
+function renderReports(){
+  var period=state.reportPeriod;
+  var d=ROLE_NUMBERS[state.viewRole][period];
+  var branch=state.reportBranch||'general';
+  if(!BRANCH_TABS[branch].some(function(t){return t[0]===state.reportTab;}))state.reportTab=BRANCH_TABS[branch][0][0];
+  var h='<div class="card flex-c"><span class="tile-icon amber">'+ic('chart',22)+'</span><div class="f1m"><div class="title16">فرع '+BRANCH_NAMES[branch]+'</div><div class="muted fs12 mt4">'+scopeLabel()+'</div></div>'+roleBadge(state.viewRole)+'</div>'
+    +tabsHtml([['general','عام'],['dist','التوزيع'],['wh','المستودع'],['fin','المحاسبة']],branch,'setReportBranch')
+    +(BRANCH_TABS[branch].length>1?field('تقرير الفرع',sel('reportTabSel',BRANCH_TABS[branch],state.reportTab,"setReportTab(this.value)")):'')
+    +(['dayclose','aging','dormant'].indexOf(state.reportTab)>-1?'':field('الفترة',sel('reportPeriod',[['today','اليوم'],['week','الأسبوع'],['month','الشهر']],period,"state.reportPeriod=this.value;renderReports()")))
+    +exportBar('report');
+  if(state.reportTab==='general'){
+    h+=scopeLine()
+      +ind3([statCard('money',fmt(d.sales),scopeSalesLabel()+' في الفترة '+state.currencyUnit),
+        statCard('check',d.visits,'زيارة منجزة في نطاقي — '+d.km+' كم جولات'),
+        statCard('wallet',fmt(debtsTotal()),balanceLabel()+' — ديون '+state.currencyUnit)])
+      +barChart('نتائج الزيارات في الفترة',[['تم البيع',d.results[0]],['لم يطلب',d.results[1]],['طلب تأجيل',d.results[2]],['محل مغلق',d.results[3]]])
+      +'<div class="sec-title">نتائج الزيارات</div><div class="tbl">'
+      +'<div class="tbl-head" ><span>النتيجة</span><span>العدد</span></div>'
+      +[['تم البيع',d.results[0]],['لم يطلب',d.results[1]],['طلب تأجيل',d.results[2]],['محل مغلق',d.results[3]]].map(function(r){
+        return '<div class="tbl-row" ><span class="nm">'+r[0]+'</span><span class="ltr">'+fmt(r[1])+'</span></div>';
+      }).join('')+'</div>';
+  }else if(state.reportTab==='sales'){
+    var maxD={today:0,week:6,month:29}[period];
+    var allInvs=visibleInvoices().filter(function(inv){return inv.status!=='cancelled'&&(inv.daysAgo||0)<=maxD;});
+    var salesReps=[];allInvs.forEach(function(inv){if(inv.rep&&salesReps.indexOf(inv.rep)<0)salesReps.push(inv.rep);});
+    var invs=allInvs.filter(function(inv){
+      return (!state.salesRep||state.salesRep==='all'||inv.rep===state.salesRep)
+        &&(!state.salesPay||state.salesPay==='all'||inv.pay===state.salesPay);
+    });
+    var ssum=function(f){return invs.reduce(function(a,inv){return a+f(inv);},0);};
+    h+=scopeLine()
+      +'<div class="flt-grid">'
+      +(state.viewRole==='rep'?field('المندوب',sel('salesRep',[ME],ME))
+        :field('المندوب',sel('salesRep',[['all','كل مندوبي نطاقي']].concat(salesReps),state.salesRep||'all',"state.salesRep=this.value;renderReports()")))
+      +field('طريقة الدفع',sel('salesPay',[['all','كل الطرق']].concat(PAY_METHODS.map(function(m){return [m.id,m.name];})),state.salesPay||'all',"state.salesPay=this.value;renderReports()"))
+      +'</div>'
+      +ind3([statCard('money',fmt(ssum(function(inv){return inv.total;})),'مبيعات الفترة '+state.currencyUnit),
+        statCard('wallet',fmt(ssum(function(inv){return inv.paid||0;})),'محصّل '+state.currencyUnit),
+        statCard('receipt',fmt(ssum(invRemaining)),'متبقٍ '+state.currencyUnit+' — '+fmt(invs.length)+' فاتورة')])
+      +barChart('المبيعات بحسب طريقة الدفع — '+state.currencyUnit,PAY_METHODS.map(function(m){
+          return [m.name,invs.filter(function(inv){return inv.pay===m.id;}).reduce(function(a,inv){return a+inv.total;},0)];
+        }))
+      +'<div class="sec-title">'+(state.viewRole==='rep'?'مبيعاتي':'المبيعات بحسب المندوب في نطاقي')+'</div><div class="tbl">'
+      +'<div class="tbl-head" style="grid-template-columns:1.2fr .6fr 1fr 1fr"><span>المندوب</span><span>فواتير</span><span>مبيعات</span><span>محصّل</span></div>';
+    var byRep={};
+    invs.forEach(function(inv){var r=inv.rep||'—';byRep[r]=byRep[r]||{n:0,total:0,paid:0};byRep[r].n++;byRep[r].total+=inv.total;byRep[r].paid+=inv.paid||0;});
+    h+=Object.keys(byRep).map(function(r){
+      return '<div class="tbl-row" style="grid-template-columns:1.2fr .6fr 1fr 1fr"><span class="nm">'+esc(r)+'</span><span class="ltr">'+fmt(byRep[r].n)+'</span><span class="ltr">'+fmt(byRep[r].total)+'</span><span class="ltr">'+fmt(byRep[r].paid)+'</span></div>';
+    }).join('')+'</div><div class="sec-title">المبيعات بحسب طريقة الدفع</div><div class="tbl">'
+      +'<div class="tbl-head cols-b"><span>الطريقة</span><span>فواتير</span><span>المبلغ</span></div>'
+      +PAY_METHODS.map(function(m){
+        var sub=invs.filter(function(inv){return inv.pay===m.id;});
+        return '<div class="tbl-row cols-b"><span class="nm">'+m.name+'</span><span class="ltr">'+fmt(sub.length)+'</span><span class="ltr">'+fmt(sub.reduce(function(a,inv){return a+inv.total;},0))+'</span></div>';
+      }).join('')+'</div>'
+      +'<button class="btn ghost" onclick="go(\'invoices\')">'+ic('receipt',18)+' فتح قائمة الفواتير</button>';
+  }else if(state.reportTab==='visits'){
+    var allList=visibleCustomers(customers);
+    var list=allList.filter(function(c){
+      return (!state.visitsState||state.visitsState==='all'||c.status===state.visitsState)
+        &&(!state.visitsDistrict||state.visitsDistrict==='all'||c.district===state.visitsDistrict);
+    });
+    var stCount=function(st){return allList.filter(function(c){return c.status===st;}).length;};
+    h+=scopeLine()
+      +'<div class="flt-grid">'
+      +field('حالة الزيارة',sel('visitsState',[['all','كل الحالات'],['done','مزار اليوم'],['waiting','بانتظار الزيارة'],['order','طلب جديد'],['closed','مغلق — غير موجود'],['unvisited','لم يُزر بعد']],state.visitsState||'all',"state.visitsState=this.value;renderReports()"))
+      +field('الحي',sel('visitsDistrict',[['all','كل أحياء نطاقي']].concat(scopedDistricts().map(function(x){return [x,districtLabel(x)];})),state.visitsDistrict||'all',"state.visitsDistrict=this.value;renderReports()"))
+      +'</div>'
+      +ind3([statCard('check',fmt(stCount('done')),'عميلًا مزارًا اليوم'),
+        statCard('clock',fmt(stCount('waiting')+stCount('order')),'عميلًا بانتظار الزيارة'),
+        statCard('users',fmt(allList.length),'عميلًا في نطاقي')])
+      +barChart('عملاء النطاق بحسب حالة الزيارة',[['مزار اليوم',stCount('done')],['بانتظار الزيارة',stCount('waiting')],['طلب جديد',stCount('order')],['مغلق',stCount('closed')],['لم يُزر',stCount('unvisited')]])
+      +'<div class="tbl"><div class="tbl-head cols-b"><span>العميل</span><span>الحالة</span><span>آخر زيارة</span></div>'
+      +list.map(function(c){
+        return '<button class="tbl-row cols-b" onclick="openCustomer('+c.id+')"><span class="nm">'+esc(c.name)+'</span><span>'+visitBadge(c)+'</span><span>'+gregDate(c.lastDays).split(' ').slice(0,2).join(' ')+'</span></button>';
+      }).join('')+'</div>'
+      +'<div class="sec-title">أسباب عدم الطلب</div><div class="tbl">'
+      +'<div class="tbl-head" ><span>السبب</span><span>العدد</span></div>'
+      +NO_ORDER_REASONS.slice(0,5).map(function(r,i){
+        return '<div class="tbl-row" ><span class="nm">'+r[0]+'</span><span class="ltr">'+fmt(Math.max(1,d.results[1]-i*2))+'</span></div>';
+      }).join('')+'</div>';
+  }else if(state.reportTab==='coverage'){
+    var covSecs=state.viewRole==='manager'?citySections(state.city)
+      :state.viewRole==='supervisor'?citySections(state.city).filter(function(sec){return reps.some(function(r){return teamRepNames().indexOf(r.name)>-1&&r.section===sec.id;});})
+      :[secById('east')];
+    var covSecId=state.covSection&&covSecs.some(function(x){return x.id===state.covSection;})?state.covSection:covSecs[0].id;
+    var covRows=allDistricts(secById(covSecId)).map(function(dist){
+      return {dist:dist,customers:districtCustomers(dist).length,pct:coveragePct(dist)};
+    }).sort(function(a,b){return state.covSort==='name'?a.dist.localeCompare(b.dist,'ar'):a.pct-b.pct;});
+    var covAvg=covRows.length?Math.round(covRows.reduce(function(a,r){return a+r.pct;},0)/covRows.length):0;
+    h+=scopeLine()
+      +'<div class="flt-grid">'
+      +field('القسم',sel('covSection',covSecs.map(function(sec){return [sec.id,sec.name];}),covSecId,"state.covSection=this.value;renderReports()"))
+      +field('الترتيب',sel('covSort',[['low','الأقل تغطية أولًا'],['name','بحسب اسم الحي']],state.covSort||'low',"state.covSort=this.value;renderReports()"))
+      +'</div>'
+      +ind3([statCard('route',fmt(covAvg)+'%','متوسط تغطية أحياء القسم'),
+        statCard('pin',fmt(covRows.length),'حيًا في القسم'),
+        statCard('users',fmt(covRows.reduce(function(a,r){return a+r.customers;},0)),'عميلًا مسجلًا في القسم')])
+      +barChart('الأقل تغطية في القسم — %',covRows.slice(0,6).map(function(r){return [districtLabel(r.dist),r.pct,fmt(r.pct)+'%'];}))
+      +'<div class="tbl"><div class="tbl-head cols-d"><span>الحي</span><span>عملاء مسجلون</span><span>التغطية</span></div>'
+      +covRows.map(function(r){
+        return '<div class="tbl-row cols-d"><span class="nm">'+districtLabel(r.dist)+'</span><span class="ltr">'+fmt(r.customers)+'</span><span class="ltr">'+fmt(r.pct)+'%</span></div>';
+      }).join('')+'</div>';
+  }else if(state.reportTab==='balances'){
+    var allBal=visibleCustomers(customers);
+    var sorted=allBal.filter(function(c){
+        return !state.balDistrict||state.balDistrict==='all'||c.district===state.balDistrict;
+      }).slice().sort(function(a,b){
+        return state.balSort==='name'?a.name.localeCompare(b.name,'ar'):(viewBalance(b)||0)-(viewBalance(a)||0);
+      });
+    h+=scopeLine()
+      +'<div class="flt-grid">'
+      +field('الحي',sel('balDistrict',[['all','كل أحياء نطاقي']].concat(scopedDistricts().map(function(x){return [x,districtLabel(x
