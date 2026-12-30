@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Build js/data/seed-geo.js for Captain كابتن.
+
+Sources (declared per neighborhood in the output):
+- Neighborhood list, sections and centers: approved mockup
+  (space ayman-van-sales-lwjh-ltkhyly-lkml, export Ayman_Van_Sales.html
+  2026-12-28) SECTIONS + COORDS (centers are approximate).
+- Real boundary polygons: OpenStreetMap admin_level=10 relations
+  (Overpass, fetched 2026-12-29) for the 10 Homs neighborhoods that
+  have them; simplified with Douglas-Peucker tol 0.00012 deg.
+- All other city neighborhoods: APPROXIMATE generated polygon
+  (Voronoi cell of the mockup centers, clipped to the city extent).
+  These are placeholders until the platform owner approves the
+  reference geography (owner decision 1, 2026-12-29) or real
+  boundaries are drawn/imported. source field says so per item.
+- Rural towns: center only, no polygon (source: mockup center).
+"""
+import json, math, os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+raw = json.load(open(os.path.join(HERE, 'geo_raw.json'), encoding='utf-8'))
+SECTIONS, COORDS, OSM = raw['sections'], raw['coords'], raw['osm_poly']
+
+CITY_SECTIONS = {'east', 'west'}
+CLIP = [(34.668, 36.648), (34.668, 36.772), (34.776, 36.772), (34.776, 36.648)]  # lat,lon
+KX = math.cos(math.radians(34.72))  # lon scale
+
+def xy(p): return (p[1] * KX, p[0])          # lat,lon -> x,y
+def latlon(p): return [round(p[1], 6), round(p[0] / KX, 6)]
+
+def clip_halfplane(poly, a, b):
+    """Keep the half-plane of points closer to a than to b (x,y space)."""
+    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    def side(p): return (p[0] - mx) * dx + (p[1] - my) * dy
+    out = []
+    for i in range(len(poly)):
+        cur, prv = poly[i], poly[i - 1]
+        sc, sp = side(cur), side(prv)
+        if sc <= 0:
+            if sp > 0:
+                t = sp / (sp - sc)
+                out.append((prv[0] + t * (cur[0] - prv[0]), prv[1] + t * (cur[1] - prv[1])))
+            out.append(cur)
+        elif sp <= 0:
+            t = sp / (sp - sc)
+            out.append((prv[0] + t * (cur[0] - prv[0]), prv[1] + t * (cur[1] - prv[1])))
+    return out
+
+
+def point_inside(ring):
+    """Pole-of-inaccessibility approximation: grid point inside the ring
+    farthest from its edges. ring = [[lat,lon],...]."""
+    def pip(pt):
+        y, x = pt; inside = False
+        for i in range(len(ring)):
+            yi, xi = ring[i]; yj, xj = ring[i - 1]
+            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                inside = not inside
+        return inside
+    lats = [p[0] for p in ring]; lons = [p[1] for p in ring]
+    best, bestd = None, -1
+    for i in range(41):
+        for j in range(41):
+            pt = (min(lats) + (max(lats) - min(lats)) * i / 40,
+                  min(lons) + (max(lons) - min(lons)) * j / 40)
+            if not pip(pt): continue
+            d = min(math.hypot(pt[0] - q[0], (pt[1] - q[1]) * KX) for q in ring)
+            if d > bestd: best, bestd = pt, d
+    return [round(best[0], 6), round(best[1], 6)] if best else ring[0]
+
+# collect city neighborhoods
+city = []   # (name, section_id, center)
+all_items = []
+for s in SECTIONS:
+    names = list(s['districts'])
+    if s.get('old'):
+        names += s['old']['districts']
+    for n in names:
+        all_items.append((n, s['id'], s.get('old', {}).get('name') if n in s.get('old', {}).get('districts', []) else None))
+        if s['id'] in CITY_SECTIONS and n in COORDS:
+            city.append((n, s['id'], COORDS[n]))
+
+centers_xy = {n: xy(c) for n, _, c in city}
+voronoi = {}
+for n, _, c in city:
+    poly = [xy(p) for p in CLIP]
+    for m, _, _ in city:
+        if m == n: continue
+        poly = clip_halfplane(poly, centers_xy[n], centers_xy[m])
+        if not poly: break
+    voronoi[n] = [latlon(p) for p in poly]
+
+neighborhoods = []
+for i, (n, sec, group) in enumerate(all_items, 1):
+    center = COORDS.get(n)
+    item = {
+        'id': f'nb-{i:03d}', 'name': n, 'city': 'حمص', 'sectionId': sec,
+        'group': group, 'center': center,
+        'polygon': None, 'boundarySource': 'center-only',
+        'boundaryNote': 'مركز تقريبي من التخيلية المعتمدة، بلا حد بعد',
+    }
+    if n in OSM:
+        ring = max(OSM[n]['rings'], key=len)
+        item['center'] = point_inside(ring)
+        item['centerSource'] = 'osm-polygon-interior'
+        item['polygon'] = OSM[n]['rings']
+        item['boundarySource'] = 'osm'
+        item['boundaryNote'] = f"حد حقيقي من OpenStreetMap (relation {OSM[n]['relation']})"
+    elif n in voronoi and voronoi[n]:
+        item['polygon'] = [voronoi[n]]
+        item['boundarySource'] = 'approx-voronoi'
+        item['boundaryNote'] = 'حد تقريبي مولّد من مراكز التخيلية، بانتظار اعتماد الجغرافيا المرجعية'
+    neighborhoods.append(item)
+
+sections = [{'id': s['id'], 'name': s['name'], 'city': s['city']} for s in SECTIONS]
+out = {'sections': sections, 'neighborhoods': neighborhoods}
+js = ('/* Generated by tools/build-geo-seed.py — do not edit by hand.\n'
+      '   Boundary source is declared per neighborhood (boundarySource).\n'
+      '   osm = real OpenStreetMap admin_level=10 polygon;\n'
+      '   approx-voronoi = generated placeholder from mockup centers;\n'
+      '   center-only = rural town, mockup center, no polygon yet. */\n'
+      'window.CAPTAIN_GEO = ' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n')
+path = os.path.join(HERE, '..', 'js', 'data', 'seed-geo.js')
+open(path, 'w', encoding='utf-8').write(js)
+from collections import Counter
+print('neighborhoods', len(neighborhoods), Counter(x['boundarySource'] for x in neighborhoods))
+print('written', path, os.path.getsize(path), 'bytes')
+ak = [x for x in neighborhoods if x['name'] == 'عكرمة'][0]
+print('عكرمة:', ak['boundarySource'], 'center', ak['center'], 'poly pts', len(ak['polygon'][0]))
