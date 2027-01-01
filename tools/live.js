@@ -463,6 +463,12 @@ function ringFromGeoJSON(g){
 var SECTION_KEY_BY_NAME={'أحياء حمص الشرقية':'east','أحياء حمص الغربية':'west','ريف حمص':'rural'};
 function mapLiveData(){
   var roleMap=byId(DB.roles);
+  var st=(DB.settings||[])[0]||{};
+  var sub=(DB.subscriptions||[])[0]||{};
+  var subPlan=(DB.subPlans||[]).filter(function(p){return p.id===sub.plan_id;})[0]||{};
+  var cityName=st.default_city_name||'';
+  var savedOp=lstore('captain-operating-cities');
+  var opCities=(Array.isArray(st.operating_cities)&&st.operating_cities.length)?st.operating_cities:((Array.isArray(savedOp)&&savedOp.length)?savedOp:(cityName?[cityName]:[]));
   var secRows=(DB.sections||[]).filter(function(s){return !s.company_id||s.company_id===ctx.company_id;});
   var secKey={}; /* uuid -> east/west/rural */
   SECTIONS=secRows.map(function(s){
@@ -471,6 +477,23 @@ function mapLiveData(){
     return {id:key,_uuid:s.id,city:'حمص',name:s.name_ar,dir:[0,0],districts:[]};
   });
   if(!SECTIONS.length)SECTIONS=[{id:'east',city:'حمص',name:'أحياء حمص الشرقية',dir:[0,0],districts:[]}];
+  /* ضمان وجود كل محافظة اختارتها الشركة في قائمة المدن بالخريطة (بما فيها طرطوس وغيرها) */
+  var GOV_CENTERS={
+    'دمشق':[33.5138,36.2765],'ريف دمشق':[33.4800,36.3200],'حلب':[36.2021,37.1343],
+    'حمص':[34.7324,36.7137],'حماة':[35.1318,36.7578],'اللاذقية':[35.5317,35.7901],
+    'طرطوس':[34.8890,35.8866],'إدلب':[35.9306,36.6339],'دير الزور':[35.3359,40.1408],
+    'الرقة':[35.9528,39.0088],'الحسكة':[36.5025,40.7477],'درعا':[32.6253,36.1051],
+    'السويداء':[32.7089,36.5695],'القنيطرة':[33.1256,35.8241]
+  };
+  CITIES=Object.keys(GOV_CENTERS).map(function(g){return [g,GOV_CENTERS[g][0],GOV_CENTERS[g][1]];});
+  opCities.forEach(function(gov){
+    if(!gov)return;
+    var hasSec=SECTIONS.some(function(s){return (s.city||'حمص')===gov;});
+    if(!hasSec&&GOV_CENTERS[gov]){
+      SECTIONS.push({id:'gov-'+gov,city:gov,name:'مناطق '+gov,dir:[0,0],districts:[gov]});
+      if(!COORDS[gov])COORDS[gov]=GOV_CENTERS[gov];
+    }
+  });
   DB._secKey=secKey;
   var nbMap={};
   (DB.neighborhoods||[]).forEach(function(n){
@@ -492,11 +515,6 @@ function mapLiveData(){
   }
   /* الشركة: بلا مدينة أو عملة مفروضة (تُطلب من المدير عند أول إعداد) */
   var co=(DB.company||[])[0]||{};
-  var st=(DB.settings||[])[0]||{};
-  var sub=(DB.subscriptions||[])[0]||{};
-  var subPlan=(DB.subPlans||[]).filter(function(p){return p.id===sub.plan_id;})[0]||{};
-  var cityName=st.default_city_name||'';
-  var opCities=Array.isArray(st.operating_cities)&&st.operating_cities.length?st.operating_cities:(cityName?[cityName]:[]);
   COMPANY={id:co.id||ctx.company_id,_uuid:co.id||ctx.company_id,name:co.name||ctx.company_name||'',sector:'',city:cityName,operatingCities:opCities,
     phone:co.phone||'',address:co.address||'',invPrefix:st.invoice_number_prefix||'INV',
     manager:'',plan:subPlan.name_ar||'',planLimit:subPlan.max_representatives||0,repsUsed:0,

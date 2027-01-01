@@ -1,4 +1,29 @@
-isibleInvoices=function(){return invoicesLog.slice();};
+tx)return[];
+  return reps.filter(function(r){return r._supervisorUuid===ctx.profile_id&&r.role==='rep';}).map(function(r){return r.name;});
+};
+scopeRepNames=function(){
+  if(state.viewRole==='manager')return reps.filter(function(r){return r.role==='rep';}).map(function(r){return r.name;});
+  if(state.viewRole==='supervisor')return teamRepNames().concat([ME]);
+  return [ME];
+};
+scopeLabel=function(){
+  if(state.viewRole==='manager')return 'الشركة كاملة — '+COMPANY.name;
+  if(state.viewRole==='supervisor')return 'فريقي — '+(teamRepNames().join('، ')||'لا مندوبين بعد');
+  return 'نطاقي أنا — '+ME;
+};
+allowedSections=function(city){
+  var secs=citySections(city||state.city);
+  if(state.viewRole==='manager')return secs;
+  if(ctx&&ctx.section_id){
+    var key=(DB._secKey||{})[ctx.section_id];
+    var mine=secs.filter(function(s){return s.id===key;});
+    if(mine.length)return mine;
+  }
+  return secs;
+};
+/* العزل الحقيقي في RLS: ما وصل من القاعدة هو نطاق الحساب */
+visibleCustomers=function(list){return list.slice();};
+visibleInvoices=function(){return invoicesLog.slice();};
 visibleCheques=function(){return cheques.slice();};
 visibleReturns=function(){return returnsLog.slice();};
 visibleNotifications=function(){return notifications.slice();};
@@ -654,20 +679,4 @@ savePlan=function(){
   }
   if(!dists.length){toast('اختر حيًا واحدًا على الأقل للخطة');return;}
   var dayName=document.getElementById('planDay').value;
-  var repName=document.getElementById('planRep').value;
-  var planId=luuid();
-  var secRow=SECTIONS.filter(function(s){return s.id===sec;})[0];
-  enqueue('insert',{table:'distribution_plans',row:{id:planId,company_id:ctx.company_id,name:name,
-    representative_id:repUuidByName(repName),section_id:secRow?secRow._uuid:null,
-    weekday:WEEK_DAYS.indexOf(dayName),status:'approved',created_by:ctx.profile_id}},'خطة '+name);
-  dists.forEach(function(d,i){
-    var nb=nbUuidByName(d);
-    if(nb)enqueue('insert',{table:'plan_neighborhoods',row:{company_id:ctx.company_id,plan_id:planId,
-      neighborhood_id:nb,sort_order:i+1}},'حي خطة '+d);
-    customers.filter(function(c){return c.district===d;}).forEach(function(c,j){
-      enqueue('insert',{table:'plan_customers',row:{company_id:ctx.company_id,plan_id:planId,
-        customer_id:c._uuid,sort_order:(j+1)*10,added_by:ctx.profile_id}},'عميل خطة '+c.name);
-    });
-  });
-  var custCount=customers.filter(function(c){return dists.indexOf(c.district)>-1;}).length;
-  plans.unshift({id:plans.le
+  var r
