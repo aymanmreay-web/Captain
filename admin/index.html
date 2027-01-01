@@ -116,7 +116,14 @@ tr:last-child td{border-bottom:0}
 .modal-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
 .modal-head h3{margin:0;font-size:18px;font-weight:900;color:var(--navy)}
 .toast{position:fixed;bottom:20px;inset-inline:16px;max-width:520px;margin:0 auto;background:var(--navy-dark);color:#fff;border-radius:12px;padding:12px 16px;font-weight:700;z-index:3500;opacity:0;pointer-events:none;transition:.2s;text-align:center;box-shadow:var(--shadow-float)}
-.geo-map-box{height:460px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:#e8eef1;position:relative;z-index:1;isolation:isolate}
+.geo-map-box{height:500px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:#e8eef1;position:relative;z-index:1;isolation:isolate}
+.geo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.geo-chip{padding:5px 10px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--text);display:inline-flex;align-items:center;gap:5px;transition:.15s}
+.geo-chip.mapped{border-color:#B7E4CC;background:var(--green-soft);color:var(--green)}
+.geo-chip.missing{border-color:#F5B7B1;background:var(--red-soft);color:var(--red)}
+.geo-chip.active{outline:2px solid var(--navy);outline-offset:1px;font-weight:900}
+.nb-lbl{background:rgba(255,255,255,.88)!important;color:#072633!important;border:1px solid rgba(11,59,77,.2)!important;border-radius:6px!important;padding:1px 6px!important;font-family:'IBM Plex Sans Arabic',sans-serif!important;font-size:11px!important;font-weight:900!important;box-shadow:0 1px 4px rgba(0,0,0,.16)!important}
+.nb-lbl:before{display:none!important}
 .toast.show{opacity:1}
 .empty{text-align:center;padding:34px 16px;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius)}
 
@@ -617,9 +624,32 @@ let geoEditLine = null;
 let geoLayerType = 'street';
 let geoSelectedCityId = '';
 let geoSelectedSectionId = '';
+let geoSelectedRuralZone = 'all';
 let geoSelectedNbId = '';
 let geoSelectedSubNbId = '';
+let geoViewMode = 'section'; // 'section' (colorful full section + mask + hatched gaps) | 'single'
 
+const RURAL_ZONES = {
+  west: { label:'الريف الغربي', names:['فيروزة','زيدل','تلكلخ','شين','الحواش','الناصرة','مرمريتا','الحصن','مشتى عازار','رباح','حديدة','خربة تين نور','القبو','الربوة','المزينة','تلدو (الحولة)','كفرلاها (الحولة)','تل ذهب (الحولة)'] },
+  north: { label:'الريف الشمالي', names:['الرستن','تلبيسة','تيرمعلة','الدار الكبيرة','الغنطو','دير فول','الزعفرانية','أم شرشوح','الفرحانية','السعن الأسود','المجدل','عز الدين','غرناطة (الغجر)','كفرنان','تسنين','كيسين'] },
+  south: { label:'الريف الجنوبي', names:['القصير','حسياء','شنشار','قطينة','البويضة الشرقية','ربلة','الضبعة','الغسانية','صدد','مهين','حفر','القريتين'] },
+  east: { label:'الريف الشرقي', names:['المخرم الفوقاني','جب الجراح','عين النسر','الرقاما','الفرقلس','تدمر','السخنة','المشرفة','السنكري','الريان','أم صهريج'] }
+};
+const NB_COLORS = [
+  '#E74C3C','#2980B9','#27AE60','#8E44AD','#E67E22','#16A085',
+  '#D35400','#2C3E50','#C0392B','#1ABC9C','#3498DB','#9B59B6',
+  '#F39C12','#34495E','#7F8C8D','#E91E63','#009688','#3F51B5'
+];
+
+function ruralZoneOf(name){
+  for(const [k,v] of Object.entries(RURAL_ZONES)){
+    if(v.names.includes(name)) return k;
+  }
+  return null;
+}
+function isRuralSection(sec){
+  return sec && String(sec.name_ar||'').includes('ريف');
+}
 function isBranchingNb(n){
   if(!n) return false;
   if(n.is_branching) return true;
@@ -640,9 +670,16 @@ function renderGeo(){
   const citySections = sections.filter(s => s.city_id === geoSelectedCityId);
   if(!geoSelectedSectionId || !citySections.some(s => s.id === geoSelectedSectionId)){
     geoSelectedSectionId = citySections[0] ? citySections[0].id : '';
+    geoSelectedRuralZone = 'all';
   }
+  const curSection = citySections.find(s => s.id === geoSelectedSectionId) || null;
+  const showRural = isRuralSection(curSection);
+
   // Top-level neighborhoods only (hide sub-neighborhoods like Old Homs children from the general list/map)
-  const secTopNbs = neighborhoods.filter(n => n.section_id === geoSelectedSectionId && !n.parent_neighborhood_id);
+  let secTopNbs = neighborhoods.filter(n => n.section_id === geoSelectedSectionId && !n.parent_neighborhood_id);
+  if(showRural && geoSelectedRuralZone !== 'all'){
+    secTopNbs = secTopNbs.filter(n => ruralZoneOf(n.name_ar) === geoSelectedRuralZone);
+  }
   if(!geoSelectedNbId || !secTopNbs.some(n => n.id === geoSelectedNbId)){
     geoSelectedNbId = secTopNbs[0] ? secTopNbs[0].id : '';
     geoSelectedSubNbId = '';
@@ -654,21 +691,23 @@ function renderGeo(){
     geoSelectedSubNbId = '';
   }
   const selTarget = neighborhoods.find(n => n.id === activeGeoTargetId()) || null;
-  const topWithBounds = neighborhoods.filter(n => !n.parent_neighborhood_id && n.boundary_geojson).length;
-  const topTotal = neighborhoods.filter(n => !n.parent_neighborhood_id).length;
+  const mappedCount = secTopNbs.filter(n => n.boundary_geojson).length;
+  const missingCount = secTopNbs.length - mappedCount;
 
   return `
     <div class="platform-stats">
-      <div class="stat"><div class="num">${fmt(cities.length)}</div><div class="lbl">المدن المرجعية</div></div>
+      <div class="stat"><div class="num">${fmt(secTopNbs.length)}</div><div class="lbl">أحياء القسم المعروض</div></div>
+      <div class="stat"><div class="num" style="color:var(--green)">${fmt(mappedCount)}</div><div class="lbl">أحياء مرسومة بحدود</div></div>
+      <div class="stat"><div class="num" style="color:var(--red)">${fmt(missingCount)}</div><div class="lbl">أحياء بلا حدود بعد</div></div>
       <div class="stat"><div class="num">${fmt(sections.length)}</div><div class="lbl">الأقسام المرجعية</div></div>
-      <div class="stat"><div class="num">${fmt(topTotal)}</div><div class="lbl">الأحياء الأساسية</div></div>
-      <div class="stat"><div class="num">${fmt(topWithBounds)}</div><div class="lbl">أحياء أساسية بحدود</div></div>
     </div>
 
     <div class="card">
       <div class="sec-title" style="margin-top:0">
-        <span>خريطة إدارة الحدود (الأحياء الأساسية بدون تداخل)</span>
+        <span>خريطة إدارة الحدود — ${esc(curSection?curSection.name_ar:'')}</span>
         <div class="btn-row">
+          <button class="btn ${geoViewMode==='section'?'primary':'ghost'} sm" onclick="geoViewMode='section';drawGeoMapLayers();renderApp()">عرض القسم كاملاً (ألوان + قناع)</button>
+          <button class="btn ${geoViewMode==='single'?'primary':'ghost'} sm" onclick="geoViewMode='single';drawGeoMapLayers();renderApp()">تركيز حي محدد</button>
           <button class="btn ghost sm" onclick="toggleGeoTileLayer()">${geoLayerType==='street'?'قمر صناعي':'خريطة شوارع'}</button>
           <button class="btn ghost sm" onclick="openGeoAddModal('city')">+ مدينة</button>
           <button class="btn ghost sm" onclick="openGeoAddModal('section')">+ قسم</button>
@@ -677,15 +716,30 @@ function renderGeo(){
       </div>
 
       <div class="filters">
-        <select class="select" onchange="geoSelectedCityId=this.value;geoSelectedSectionId='';geoSelectedNbId='';geoSelectedSubNbId='';clearGeoDraft();renderApp()">
+        <select class="select" onchange="geoSelectedCityId=this.value;geoSelectedSectionId='';geoSelectedRuralZone='all';geoSelectedNbId='';geoSelectedSubNbId='';clearGeoDraft();renderApp()">
           ${cities.map(c => `<option value="${c.id}" ${c.id===geoSelectedCityId?'selected':''}>${esc(c.name_ar)}</option>`).join('')}
         </select>
-        <select class="select" onchange="geoSelectedSectionId=this.value;geoSelectedNbId='';geoSelectedSubNbId='';clearGeoDraft();renderApp()">
+        <select class="select" onchange="geoSelectedSectionId=this.value;geoSelectedRuralZone='all';geoSelectedNbId='';geoSelectedSubNbId='';clearGeoDraft();renderApp()">
           ${citySections.length ? citySections.map(s => `<option value="${s.id}" ${s.id===geoSelectedSectionId?'selected':''}>${esc(s.name_ar)}</option>`).join('') : '<option value="">لا أقسام بعد</option>'}
         </select>
         <select class="select" onchange="geoSelectedNbId=this.value;geoSelectedSubNbId='';clearGeoDraft();renderApp()">
-          ${secTopNbs.length ? secTopNbs.map(n => `<option value="${n.id}" ${n.id===geoSelectedNbId?'selected':''}>${esc(n.name_ar)}${isBranchingNb(n)?' [متفرع]':''} ${n.boundary_geojson?'✓':'(بلا حدود)'}</option>`).join('') : '<option value="">لا أحياء بعد</option>'}
+          ${secTopNbs.length ? secTopNbs.map(n => `<option value="${n.id}" ${n.id===geoSelectedNbId?'selected':''}>${esc(n.name_ar)}${isBranchingNb(n)?' [متفرع]':''} ${n.boundary_geojson?'✓ مرسوم':'⚠ بلا حدود'}</option>`).join('') : '<option value="">لا أحياء بعد</option>'}
         </select>
+      </div>
+
+      ${showRural ? `
+      <div style="padding:10px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)">
+        <div class="b700 fs12" style="margin-bottom:8px">تقسيمات ريف حمص:</div>
+        <div class="btn-row">
+          <button class="btn ${geoSelectedRuralZone==='all'?'primary':'ghost'} sm" onclick="geoSelectedRuralZone='all';geoSelectedNbId='';renderApp()">كل الريف</button>
+          ${Object.entries(RURAL_ZONES).map(([k,v]) => `<button class="btn ${geoSelectedRuralZone===k?'primary':'ghost'} sm" onclick="geoSelectedRuralZone='${k}';geoSelectedNbId='';renderApp()">${esc(v.label)}</button>`).join('')}
+        </div>
+      </div>` : ''}
+
+      <div class="geo-chips">
+        ${secTopNbs.map(n => `<button class="geo-chip ${n.boundary_geojson?'mapped':'missing'} ${n.id===geoSelectedNbId?'active':''}" onclick="geoSelectedNbId='${n.id}';geoSelectedSubNbId='';clearGeoDraft();renderApp()">
+          <span>${n.boundary_geojson?'✓':'✕'}</span><span>${esc(n.name_ar)}</span>${isBranchingNb(n)?'<span class="fs12">[متفرع]</span>':''}
+        </button>`).join('')}
       </div>
 
       ${parentNb ? `
@@ -702,13 +756,13 @@ function renderGeo(){
         <div class="b700 fs12" style="margin-bottom:8px;color:#7A4E00">الأحياء الفرعية داخل «${esc(parentNb.name_ar)}» — حدودها تُقص تلقائياً ولا يُسمح لها بالخروج خارج حدود ${esc(parentNb.name_ar)}</div>
         <div class="btn-row">
           <button class="btn ${!geoSelectedSubNbId?'primary':'ghost'} sm" onclick="geoSelectedSubNbId='';clearGeoDraft();renderApp()">حدود «${esc(parentNb.name_ar)}» الأساسية</button>
-          ${subNbs.map(sn => `<button class="btn ${geoSelectedSubNbId===sn.id?'primary':'ghost'} sm" onclick="geoSelectedSubNbId='${sn.id}';clearGeoDraft();renderApp()">${esc(sn.name_ar)} ${sn.boundary_geojson?'✓':''}</button>`).join('')}
+          ${subNbs.map(sn => `<button class="btn ${geoSelectedSubNbId===sn.id?'primary':'ghost'} sm" onclick="geoSelectedSubNbId='${sn.id}';clearGeoDraft();renderApp()">${sn.boundary_geojson?'✓':'✕'} ${esc(sn.name_ar)}</button>`).join('')}
           ${!subNbs.length ? '<span class="muted fs12">لا أحياء فرعية مضافة بعد — اضغط «+ حي فرعي».</span>' : ''}
         </div>
       </div>` : ''}
 
       <div class="btn-row" style="margin-bottom:10px">
-        <span class="badge ${selTarget && selTarget.boundary_geojson ? 'green' : 'amber'}">${selTarget ? (geoSelectedSubNbId ? 'فرعي: ' : 'أساسي: ') + esc(selTarget.name_ar) + ' — ' + (selTarget.boundary_geojson ? ('محفوظ') : 'بلا حدود') : 'اختر حيّاً'}</span>
+        <span class="badge ${selTarget && selTarget.boundary_geojson ? 'green' : 'red'}">${selTarget ? (geoSelectedSubNbId ? 'فرعي: ' : 'أساسي: ') + esc(selTarget.name_ar) + ' — ' + (selTarget.boundary_geojson ? '✓ مرسوم' : '✕ بلا حدود') : 'اختر حيّاً'}</span>
         <span class="muted fs12">انقر على الخريطة لوضع نقاط الحدود بالترتيب</span>
         <span class="badge navy" id="geoDraftCount">${fmt(geoEditPoints.length)} نقطة جديدة</span>
         <button class="btn ghost sm" onclick="undoGeoPoint()">تراجع</button>
@@ -720,6 +774,7 @@ function renderGeo(){
       </div>
 
       <div id="geoAdminMap" class="geo-map-box"></div>
+      <div class="muted fs12" style="margin-top:8px">الأخضر (✓) = حي له حدود مرسومة — الأحمر (✕) = حي بلا حدود بعد — المساحات المخططة بالخطوط المائلة داخل إطار القسم غير منسوبة لأي حي بعد — خارج القسم مغبّش ومقنّع.</div>
     </div>
 
     <div class="sec-title"><span>طلبات الجغرافيا الواردة من الشركات (${fmt(geoRequests.length)})</span></div>
@@ -768,6 +823,17 @@ function toggleGeoTileLayer(){
   renderApp();
 }
 
+function ensureHatchPattern(){
+  if(!geoMap) return;
+  const svg = geoMap.getPanes().overlayPane.querySelector('svg');
+  if(!svg || svg.querySelector('#capHatch')) return;
+  const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+  defs.innerHTML = `<pattern id="capHatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <line x1="0" y1="0" x2="0" y2="10" stroke="#7F8C8D" stroke-width="2" stroke-opacity="0.55" />
+  </pattern>`;
+  svg.insertBefore(defs, svg.firstChild);
+}
+
 function drawGeoMapLayers(){
   if(!geoMap || !geoLayerGroup) return;
   geoLayerGroup.clearLayers();
@@ -775,47 +841,90 @@ function drawGeoMapLayers(){
   let selCenter = null;
 
   if(geoSelectedSubNbId){
-    // Sub-neighborhood mode: show parent boundary + sibling sub-neighborhoods ONLY (clean map!)
+    // Sub-neighborhood mode: dim outside parent, show parent dashed border + colorful children ONLY
     const parent = state.data.neighborhoods.find(n => n.id === geoSelectedNbId);
-    if(parent){
-      const pRing = geoRingFromJSON(parent.boundary_geojson);
-      if(pRing){
-        const pPoly = L.polygon(pRing, { color:'#0B3B4D', weight:3, dashArray:'8 6', fillColor:'#0B3B4D', fillOpacity:0.04 }).addTo(geoLayerGroup);
-        pPoly.bindTooltip('الحد الخارجي المسموح: ' + parent.name_ar, { sticky:true });
-        focusBounds = pPoly.getBounds();
-      }
+    const pRing = parent ? geoRingFromJSON(parent.boundary_geojson) : null;
+    if(pRing){
+      const world = [[-85,-180],[-85,180],[85,180],[85,-180]];
+      L.polygon([world, pRing], { color:'transparent', fillColor:'#072633', fillOpacity:0.52, interactive:false }).addTo(geoLayerGroup);
+      const pPoly = L.polygon(pRing, { color:'#0B3B4D', weight:3, dashArray:'8 6', fillColor:'url(#capHatch)', fillOpacity:0.5, interactive:false }).addTo(geoLayerGroup);
+      focusBounds = pPoly.getBounds();
     }
-    state.data.neighborhoods.filter(n => n.parent_neighborhood_id === geoSelectedNbId).forEach(sn => {
+    const kids = state.data.neighborhoods.filter(n => n.parent_neighborhood_id === geoSelectedNbId);
+    kids.forEach((sn, idx) => {
       const isSelected = sn.id === geoSelectedSubNbId;
       if(isSelected && sn.center_lat != null && sn.center_lng != null) selCenter = [Number(sn.center_lat), Number(sn.center_lng)];
       const ring = geoRingFromJSON(sn.boundary_geojson);
       if(!ring) return;
+      const col = NB_COLORS[idx % NB_COLORS.length];
       const poly = L.polygon(ring, isSelected
-        ? { color:'#C0392B', weight:3, fillColor:'#C0392B', fillOpacity:0.20 }
-        : { color:'#5B7480', weight:1.5, dashArray:'4 4', fillColor:'#5B7480', fillOpacity:0.08 }
+        ? { color:'#C0392B', weight:3.5, fillColor:col, fillOpacity:0.42 }
+        : { color:col, weight:1.8, fillColor:col, fillOpacity:0.28 }
       ).addTo(geoLayerGroup);
-      poly.bindTooltip(sn.name_ar, { sticky:true });
-      if(isSelected) focusBounds = poly.getBounds();
+      poly.bindTooltip(sn.name_ar, { permanent:true, direction:'center', className:'nb-lbl' });
+      poly.on('click', () => { if(!geoEditPoints.length){ geoSelectedSubNbId = sn.id; renderApp(); } });
+      if(isSelected && geoViewMode === 'single') focusBounds = poly.getBounds();
     });
   } else {
-    // Top-level mode: NEVER show sub-neighborhoods on the general map (only parent boundaries)
-    state.data.neighborhoods.filter(n => !n.parent_neighborhood_id).forEach(n => {
+    // Top-level mode: show ONLY neighborhoods belonging to the selected section (and rural zone if applicable)
+    const curSection = state.data.sections.find(s => s.id === geoSelectedSectionId);
+    let list = state.data.neighborhoods.filter(n => n.section_id === geoSelectedSectionId && !n.parent_neighborhood_id);
+    if(isRuralSection(curSection) && geoSelectedRuralZone !== 'all'){
+      list = list.filter(n => ruralZoneOf(n.name_ar) === geoSelectedRuralZone);
+    }
+
+    const mappedRings = [];
+    let minLat=90, maxLat=-90, minLng=180, maxLng=-180;
+    list.forEach(n => {
+      const ring = geoRingFromJSON(n.boundary_geojson);
+      if(!ring) return;
+      mappedRings.push(ring);
+      ring.forEach(pt => {
+        if(pt[0]<minLat) minLat=pt[0]; if(pt[0]>maxLat) maxLat=pt[0];
+        if(pt[1]<minLng) minLng=pt[1]; if(pt[1]>maxLng) maxLng=pt[1];
+      });
+    });
+
+    // Outer dim mask + hatched unmapped gaps box for the selected section
+    if(mappedRings.length && geoViewMode === 'section'){
+      const padLat = 0.003, padLng = 0.003;
+      const box = [[minLat-padLat,minLng-padLng],[minLat-padLat,maxLng+padLng],[maxLat+padLat,maxLng+padLng],[maxLat+padLat,minLng-padLng]];
+      const world = [[-85,-180],[-85,180],[85,180],[85,-180]];
+      L.polygon([world, box], { color:'transparent', fillColor:'#072633', fillOpacity:0.48, interactive:false }).addTo(geoLayerGroup);
+      // Hatched background for unmapped gaps inside the section box
+      L.polygon([box, ...mappedRings], { color:'#7F8C8D', weight:1.5, dashArray:'6 6', fillColor:'url(#capHatch)', fillOpacity:0.65, interactive:false }).addTo(geoLayerGroup);
+      focusBounds = L.latLngBounds([minLat-padLat,minLng-padLng],[maxLat+padLat,maxLng+padLng]);
+    }
+
+    list.forEach((n, idx) => {
       const isSelected = n.id === geoSelectedNbId;
       if(isSelected && n.center_lat != null && n.center_lng != null){
         selCenter = [Number(n.center_lat), Number(n.center_lng)];
       }
       const ring = geoRingFromJSON(n.boundary_geojson);
-      if(!ring) return;
+      if(!ring){
+        // Mark unmapped neighborhood with a small red X dot if it has a center coordinate
+        if(n.center_lat != null && n.center_lng != null){
+          const mk = L.marker([Number(n.center_lat), Number(n.center_lng)], {
+            icon: L.divIcon({ className:'', html:`<div style="background:#C0392B;color:#fff;font-size:11px;font-weight:900;padding:2px 6px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.25)">✕ ${esc(n.name_ar)}</div>`, iconSize:null })
+          }).addTo(geoLayerGroup);
+          mk.on('click', () => { geoSelectedNbId = n.id; geoSelectedSubNbId=''; renderApp(); });
+        }
+        return;
+      }
+      const col = NB_COLORS[idx % NB_COLORS.length];
       const poly = L.polygon(ring, isSelected
-        ? { color:'#C0392B', weight:3, fillColor:'#C0392B', fillOpacity:0.16 }
-        : { color:'#0B3B4D', weight:1.2, dashArray:'4 4', fillColor:'#0B3B4D', fillOpacity:0.04 }
+        ? { color:'#C0392B', weight:3.5, fillColor: geoViewMode==='section' ? col : '#C0392B', fillOpacity: geoViewMode==='section' ? 0.42 : 0.18 }
+        : { color: geoViewMode==='section' ? col : '#0B3B4D', weight: geoViewMode==='section' ? 1.8 : 1.2, dashArray: geoViewMode==='section' ? null : '4 4', fillColor: geoViewMode==='section' ? col : '#0B3B4D', fillOpacity: geoViewMode==='section' ? 0.28 : 0.04 }
       ).addTo(geoLayerGroup);
-      poly.bindTooltip(n.name_ar, { sticky:true });
-      if(isSelected) focusBounds = poly.getBounds();
+      poly.bindTooltip(n.name_ar, { permanent: geoViewMode==='section', direction:'center', className:'nb-lbl' });
+      poly.on('click', () => { if(!geoEditPoints.length){ geoSelectedNbId = n.id; geoSelectedSubNbId=''; renderApp(); } });
+      if(isSelected && geoViewMode === 'single') focusBounds = poly.getBounds();
     });
   }
 
-  if(focusBounds) geoMap.fitBounds(focusBounds, { padding:[40,40] });
+  ensureHatchPattern();
+  if(focusBounds) geoMap.fitBounds(focusBounds, { padding:[24,24] });
   else if(selCenter) geoMap.setView(selCenter, 14);
   drawGeoDraft();
 }
