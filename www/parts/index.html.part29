@@ -1,107 +1,4 @@
-.body.style.overflow='';
-  });
-  el.appendChild(offClose);
-  if(state.tourOn&&(el.id==='tourMap'||el.id==='mainMap'))appendTourRail(el);
-}
-function drawMap(elId,district,opts){
-  opts=opts||{};
-  var el=document.getElementById(elId);
-  if(!el)return;
-  destroyMap(elId);
-  el.classList.remove('move-on','map-full');
-  document.body.style.overflow='';
-  el.innerHTML='<div class="map-loading">جارٍ تحميل خريطة '+districtLabel(district)+'…</div>';
-  if(typeof L==='undefined'){
-    drawOfflineMap(el,district,opts);
-    ensureLeaflet(function(ok){
-      if(ok&&document.getElementById(elId)===el&&el.querySelector('.map-offline'))renderScreen(state.screen);
-    });
-    return;
-  }
-  var sec=sectionOfDistrict(district);
-  var center=distCoord(district,sec);
-  var ring=boundary(district,sec);
-  var bounds=L.latLngBounds(ring);
-  /* بلا أزرار Leaflet الافتراضية: أزرار خاصة كبيرة لا تكسر التخطيط، ورسم Canvas خفيف عند الزوم */
-  var map=L.map(elId,{zoomControl:false,attributionControl:true,scrollWheelZoom:false,
-    preferCanvas:true,zoomSnap:0.5,zoomDelta:1,maxZoom:18,minZoom:12,
-    maxBounds:bounds.pad(0.7),maxBoundsViscosity:0.7,
-    touchZoom:true,doubleClickZoom:true}).setView(center,15);
-  maps[elId]=map;
-  map.attributionControl.setPrefix(false);
-  map.attributionControl.setPosition('topleft');
-  /* سحب بإصبع واحد معطل افتراضيًا فلا يحبس تمرير الصفحة، والقرص يعمل دائمًا */
-  map.dragging.disable();
-  var moveBtn=document.createElement('button');
-  moveBtn.type='button';
-  moveBtn.className='map-move-btn';
-  moveBtn.innerHTML=ic('move',16)+' تحريك';
-  moveBtn.setAttribute('aria-pressed','false');
-  moveBtn.addEventListener('click',function(e){
-    e.preventDefault();e.stopPropagation();
-    var on=moveBtn.classList.toggle('on');
-    moveBtn.setAttribute('aria-pressed',String(on));
-    moveBtn.innerHTML=ic('move',16)+(on?' إيقاف التحريك':' تحريك');
-    el.classList.toggle('move-on',on);
-    if(on)map.dragging.enable();else map.dragging.disable();
-  });
-  el.appendChild(moveBtn);
-  /* أزرار زوم وإعادة ضبط خاصة: ضغطة واحدة = درجة واحدة، بلا روابط ولا إعادة رسم للصفحة */
-  var zoomBox=document.createElement('div');
-  zoomBox.className='map-zoom';
-  zoomBox.innerHTML='<button type="button" data-act="in" aria-label="تكبير الخريطة">+</button>'
-    +'<button type="button" data-act="out" aria-label="تصغير الخريطة">−</button>'
-    +'<button type="button" data-act="fit" class="fit-btn" aria-label="موقعي — إظهار الحي كاملًا">'+ic('target',20)+'</button>'
-    +'<button type="button" data-act="full" class="fit-btn" aria-label="ملء الشاشة">'+ic('expand',20)+'</button>';
-  var btnIn=zoomBox.querySelector('[data-act="in"]');
-  var btnOut=zoomBox.querySelector('[data-act="out"]');
-  function syncZoomBtns(){
-    btnIn.disabled=map.getZoom()>=map.getMaxZoom();
-    btnOut.disabled=map.getZoom()<=map.getMinZoom();
-  }
-  zoomBox.addEventListener('click',function(e){
-    var b=e.target.closest?e.target.closest('button'):null;
-    if(!b)return;
-    e.preventDefault();e.stopPropagation();
-    if(b.dataset.act==='in')map.zoomIn(1,{animate:true});
-    else if(b.dataset.act==='out')map.zoomOut(1,{animate:true});
-    else if(b.dataset.act==='full')toggleMapFull(true);
-    else fitDistrict(true);
-  });
-  ['touchstart','mousedown','dblclick'].forEach(function(ev){
-    zoomBox.addEventListener(ev,function(e){e.stopPropagation();},{passive:true});
-    moveBtn.addEventListener(ev,function(e){e.stopPropagation();},{passive:true});
-  });
-  el.appendChild(zoomBox);
-  var tileKind=state.mapLayer==='satellite'?'satellite':'streets';
-  var tileIdx=0,tileErrors=0;
-  var tiles=tileLayerAt(tileKind,0);
-  function watchTiles(layer){
-    layer.on('tileload',function(){var ph=el.querySelector('.map-loading');if(ph)ph.remove();});
-    layer.on('tileerror',function(){
-      tileErrors++;
-      if(tileErrors>=3&&tileIdx>=TILE_SOURCES[tileKind].length-1){
-        /* البلاطات غائبة (دون اتصال): خريطة الحي المحلية بدل إطار فارغ عالق */
-        destroyMap(elId);
-        drawOfflineMap(el,district,opts);
-        return;
-      }
-      if(tileErrors<3)return;
-      tileIdx++;tileErrors=0;
-      map.removeLayer(layer);
-      tiles=tileLayerAt(tileKind,tileIdx);
-      watchTiles(tiles);
-      tiles.addTo(map);
-      tiles.bringToBack();
-    });
-  }
-  watchTiles(tiles);
-  tiles.addTo(map);
-  /* زر طبقات يبدل الشوارع والقمر الصناعي في مكانه بلا إعادة رسم تفقد الزوم */
-  var layersBtn=document.createElement('button');
-  layersBtn.type='button';
-  layersBtn.className='map-layers-btn';
-  layersBtn.setAttribute('aria-label','طبقة الخريطة');
+l','طبقة الخريطة');
   function syncLayersBtn(){
     var sat=tileKind==='satellite';
     el.classList.toggle('tiles-sat',sat);
@@ -683,4 +580,107 @@ function findDuplicate(name,lat,lon){
   for(var i=0;i<customers.length;i++){
     var c=customers[i];
     var d=haversineM(lat,lon,c.lat,c.lon);
-    if(d<=60&&sharedNameWord(name,c.na
+    if(d<=60&&sharedNameWord(name,c.name))return {c:c,d:d};
+  }
+  return null;
+}
+function readCustomerForm(prefix){
+  captureContacts(prefix);
+  return {
+    name:document.getElementById(prefix+'Name').value.trim(),
+    owner:document.getElementById(prefix+'Owner').value.trim(),
+    cat:document.getElementById(prefix+'Cat').value,
+    phone:phoneValue(prefix+'Phone'),
+    section:document.getElementById(prefix+'Section').value,
+    district:document.getElementById(prefix+'District').value,
+    street:document.getElementById(prefix+'Street').value.trim(),
+    visitDay:document.getElementById(prefix+'VisitDay').value,
+    delivery:document.getElementById(prefix+'Delivery').value,
+    credit:Math.min(10000,Math.max(5000,parseInt(document.getElementById(prefix+'Credit').value,10)||5000)),
+    pay:[].slice.call(document.querySelectorAll('.pay-switch.on')).map(function(el){return el.getAttribute('data-pay');}),
+    note:document.getElementById(prefix+'Note').value.trim(),
+    contacts:JSON.parse(JSON.stringify(formContacts))
+  };
+}
+function saveCustomer(force){
+  if(!can('addCustomer')){denyPerm('addCustomer');return;}
+  var data=readCustomerForm('add');
+  if(!data.name){toast('أدخل اسم المحل');return;}
+  if(!checkPhone('addPhone','رقم جوال المحل',true))return;
+  var pos=state.addPos||distCoord(data.district,secById(data.section));
+  var lat=Array.isArray(pos)?pos[0]:pos.lat,lon=Array.isArray(pos)?pos[1]:pos.lon;
+  if(!force){
+    var dup=findDuplicate(data.name,lat,lon);
+    if(dup){
+      openSheet('محل قريب بهذا الاسم','',
+        '<div class="card"><p class="para">يوجد محل قريب بهذا الاسم: <b>'+esc(dup.c.name)+'</b>، على بعد '+dup.d+' مترًا، أنشأه '+personRoleLabel(dup.c.createdBy)+' '+esc(dup.c.createdBy)+'. هل هو المحل نفسه؟</p></div>'
+        +'<div class="menu-list"><button class="btn primary" onclick="linkToExisting('+dup.c.id+')">نعم، اربطني به وأنشئ حسابي الفرعي</button>'
+        +'<button class="btn ghost" onclick="closeSheet();saveCustomer(true)">لا، محل مختلف</button></div>');
+      return;
+    }
+  }
+  var c={
+    id:nextCustomerId++,name:data.name,owner:data.owner||'—',district:data.district,section:data.section,
+    cat:data.cat,phone:data.phone,street:data.street,balance:0,credit:data.credit,lastDays:0,
+    status:'waiting',lat:lat,lon:lon,code:'pending',ref:String(100000+Math.floor(Math.random()*900000)),
+    createdBy:identity().name,note:data.note,contacts:data.contacts,visitDay:data.visitDay,delivery:data.delivery,pay:data.pay&&data.pay.length?data.pay:['cash','transfer','credit']
+  };
+  ensureDetails(c);
+  customers.unshift(c);
+  queueSync(1);
+  state.customerId=c.id;
+  openSheet('حُفظ العميل',esc(c.name)+' — '+districtLabel(c.district),
+    '<div class="card">'+kv('حالة كود الزيارة',codeBadge(c))+kv('الرقم المرجعي','<span class="ltr">'+c.ref+'</span>')+'</div>'
+    +'<div class="menu-list"><button class="btn primary" onclick="closeSheet();codeSheet('+c.id+')">تصدير ورقة الكود PDF</button>'
+    +'<button class="btn ghost" onclick="closeSheet();openCustomer('+c.id+')">فتح ملف العميل</button></div>');
+}
+function personRoleLabel(name){return roleById(personRole(name)).name;}
+function linkToExisting(id){
+  var c=custById(id);ensureDetails(c);
+  if(!c.repAccounts.some(function(a){return a.rep===ME;})){
+    c.repAccounts.push({rep:ME,balance:0,credit:c.credit});
+  }
+  closeSheet();queueSync(1);
+  toast('رُبطت بالمحل وأُنشئ حسابك الفرعي فيه');
+  openCustomer(id);
+}
+function renderEditCustomer(){
+  var c=custById(state.customerId);ensureDetails(c);
+  formContacts=JSON.parse(JSON.stringify(c.contacts));
+  document.getElementById('editBody').innerHTML=customerFormHtml('edit',c)
+    +'<button class="btn primary" onclick="saveCustomerEdit()">حفظ التعديلات</button>'+signHtml(false);
+  renderContacts('edit');
+  addrModeChanged('edit');
+}
+function saveCustomerEdit(){
+  if(!can('editCustomer')){denyPerm('editCustomer');return;}
+  var c=custById(state.customerId);
+  var data=readCustomerForm('edit');
+  if(!data.name){toast('أدخل اسم المحل');return;}
+  if(!checkPhone('editPhone','رقم جوال المحل',true))return;
+  Object.assign(c,data);
+  queueSync(1);
+  toast('حُفظت تعديلات '+c.name);
+  back();
+}
+/* ===== ملف العميل ===== */
+function renderProfile(){
+  var c=custById(state.customerId);ensureDetails(c);
+  var sec=secById(c.section);
+  var title=document.querySelector('#scr-profile .appbar h2');
+  var sub=document.querySelector('#scr-profile .appbar-sub');
+  if(title)title.textContent=c.name;
+  if(sub)sub.textContent=districtLabel(c.district)+' — '+sec.name;
+  var bal=viewBalance(c);
+  var over=(bal||0)>c.credit;
+  var h='<div class="card big"><div class="flex-c">'
+    +'<span class="tile-icon amber">'+ic(catById(c.cat).icon,24)+'</span>'
+    +'<div class="f1m"><div class="title16">'+esc(c.name)+'</div>'
+    +'<div class="muted note12 mt4">'+catById(c.cat).name+' — '+esc(c.street)+'</div></div>'
+    +visitBadge(c)+'</div>'
+    +'<div class="badge-row">'+planBadge(c)+codeBadge(c)
+    +(over?badge('تجاوز سقف الدين','red'):'')+'</div>'
+    +kv('صاحب المحل',esc(c.owner))
+    +kv('رقم الجوال','<span class="ltr">'+fmtPhone(c.phone)+'</span>')
+    +kv('الإحداثيات','<span class="ltr">'+c.lat.toFixed(5)+', '+c.lon.toFixed(5)+'</span>')
+    +kv('يوم الزيارة المفضل',c.visitDa

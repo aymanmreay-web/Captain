@@ -26,6 +26,10 @@ function humanizeError(err){
   if(low.indexOf('42501')>=0||low.indexOf('forbidden')>=0||low.indexOf('permission')>=0)return'لا تملك صلاحية تنفيذ هذا الإجراء';
   if(low.indexOf('invalid_company_code')>=0)return'كود الشركة غير صحيح أو غير نشط أو منتهي الصلاحية';
   if(low.indexOf('join_code_required')>=0)return'أدخل كود الشركة (6 أحرف على الأقل)';
+  if(low.indexOf('invalid_phone')>=0)return'رقم الجوال غير صحيح — يجب أن يبدأ بـ 09 ويتكون من 10 أرقام';
+  if(low.indexOf('company_and_manager_name_required')>=0)return'أدخل اسم الشركة واسم المدير العام';
+  if(low.indexOf('full_name_required')>=0)return'أدخل الاسم الكامل';
+  if(low.indexOf('already_active')>=0)return'حسابك مفعّل مسبقاً في شركة';
   return raw||'حدث خطأ غير متوقع — أعد المحاولة';
 }
 async function authFetch(path,body,method,token){
@@ -1331,25 +1335,43 @@ doLogin=async function(){
   }catch(e){toast('تعذّر الدخول: '+e.message);}
 };
 function capPlugin(name){try{return window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins[name];}catch(e){return null;}}
+async function ensureSessionUser(){
+  if(!session||!session.access_token)return null;
+  if(session.user&&session.user.id)return session.user;
+  try{
+    var u=await authFetch('user',null,'GET',session.access_token);
+    if(u&&u.id){session.user=u;saveSession(session);}
+    return u;
+  }catch(e){return null;}
+}
+var _oauthBusy=false;
 async function handleOAuthCallbackUrl(url){
-  if(!url)return false;
-  var hashIdx=url.indexOf('#');
-  var qIdx=url.indexOf('?');
-  var hash=hashIdx>=0?url.slice(hashIdx+1):'';
-  var qs=qIdx>=0?url.slice(qIdx+1,hashIdx>=0?hashIdx:undefined):'';
-  var hp=new URLSearchParams(hash);
-  var qp=new URLSearchParams(qs);
-  var err=hp.get('error_description')||qp.get('error_description')||hp.get('error')||qp.get('error');
-  if(err){toast('تعذّر الدخول عبر Google: '+err);return true;}
-  var at=hp.get('access_token');
-  if(at){
-    saveSession({access_token:at,refresh_token:hp.get('refresh_token')||null,
-      expires_at:Date.now()+((Number(hp.get('expires_in'))||3600)*1000),user:null});
-    var br=capPlugin('Browser');if(br&&br.close)br.close().catch(function(){});
-    await afterLogin();
-    return true;
-  }
-  return false;
+  if(!url||_oauthBusy)return false;
+  _oauthBusy=true;
+  try{
+    var hashIdx=url.indexOf('#');
+    var qIdx=url.indexOf('?');
+    var hash=hashIdx>=0?url.slice(hashIdx+1):'';
+    var qs=qIdx>=0?url.slice(qIdx+1,hashIdx>=0?hashIdx:undefined):'';
+    var hp=new URLSearchParams(hash);
+    var qp=new URLSearchParams(qs);
+    var err=hp.get('error_description')||qp.get('error_description')||hp.get('error')||qp.get('error');
+    if(err){toast('تعذّر الدخول عبر Google: '+err);return true;}
+    var at=hp.get('access_token');
+    if(at){
+      saveSession({access_token:at,refresh_token:hp.get('refresh_token')||null,
+        expires_at:Date.now()+((Number(hp.get('expires_in'))||3600)*1000),user:null});
+      await ensureSessionUser();
+      var br=capPlugin('Browser');if(br&&br.close)br.close().catch(function(){});
+      await afterLogin();
+      return true;
+    }
+    if(qp.get('code')){
+      toast('تعذّر إكمال الدخول عبر Google: الخادم أعاد رمز PKCE بدل الجلسة');
+      return true;
+    }
+    return false;
+  }finally{_oauthBusy=false;}
 }
 (function(){
   var app=capPlugin('App');
@@ -1362,14 +1384,15 @@ async function handleOAuthCallbackUrl(url){
   }
 })();
 googleSheet=async function(){
-  var redirect='com.aymanmreay.captain://auth-callback';
+  var isNative=Boolean(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+  var redirect=isNative?'com.aymanmreay.captain://auth-callback':(window.location.origin+window.location.pathname);
   var url=SB_URL+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(redirect);
   var br=capPlugin('Browser');
   toast('جارٍ فتح دخول Google…');
-  if(br&&br.open){
+  if(isNative&&br&&br.open){
     try{await br.open({url:url,windowName:'_blank'});return;}catch(e){}
   }
-  if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){
+  if(isNative){
     window.open(url,'_system');
   }else{
     window.location.href=url;
@@ -2533,8 +2556,18 @@ async function bootLive(){
     toast('تعذّر الدخول عبر Google: '+(q.get('error_description')||q.get('error'))+' — مزوّد Google بانتظار تفعيل المالك في Supabase');
     history.replaceState(null,'',location.pathname);
   }
+  var app=capPlugin('App');
+  if(app&&app.getLaunchUrl){
+    try{
+      var lu=await app.getLaunchUrl();
+      if(lu&&lu.url&&lu.url.indexOf('auth-callback')>=0){
+        if(await handleOAuthCallbackUrl(lu.url))return;
+      }
+    }catch(e){}
+  }
   if(session&&session.access_token){
     if(session.expires_at&&session.expires_at<Date.now())await refreshSession();
+    await ensureSessionUser();
     try{await afterLogin();return;}
     catch(e){clearSession();}
   }

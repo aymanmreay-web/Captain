@@ -1,8 +1,4 @@
--muted);flex:0 0 12px;border:2px solid var(--surface)}
-.track-dot.on{background:var(--green);animation:trackpulse 2.4s ease-out infinite}
-@keyframes trackpulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 55%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
-@media (prefers-reduced-motion:reduce){.track-dot.on,.gps-pulse{animation:none}}
-.map-move-btn{position:absolute;top:8px;inset-inline-start:8px;z-index:800;background:var(--surface);color:var(--navy);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-card);padding:7px 10px;font-size:calc(12px * var(--cap-font-scale));font-weight:700;display:flex;align-items:center;gap:6px;max-width:calc(100% - 16px)}
+-start:8px;z-index:800;background:var(--surface);color:var(--navy);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-card);padding:7px 10px;font-size:calc(12px * var(--cap-font-scale));font-weight:700;display:flex;align-items:center;gap:6px;max-width:calc(100% - 16px)}
 .map-move-btn.on{background:var(--amber);color:var(--cap-on-amber);border-color:var(--amber)}
 .map-layers-btn{position:absolute;top:50px;inset-inline-start:8px;z-index:800;background:var(--surface);color:var(--navy);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-card);padding:7px 10px;font-size:calc(12px * var(--cap-font-scale));font-weight:700;display:flex;align-items:center;gap:6px;max-width:calc(100% - 16px)}
 .map-layers-btn.on{background:var(--navy);color:var(--surface);border-color:var(--navy)}
@@ -463,4 +459,11 @@ html[data-cap-glove="on"] .muted,html[data-cap-glove="on"] .note12,html[data-cap
 .tour-stage{flex:1 1 200px;min-height:200px}
 .tour-stage .mapbox.hero{min-height:0}
 .tour-actions{display:flex;gap:6px;flex:0 0 auto}
-.tour-actions .btn{flex:1 1 0;min-width:0;min-height:44px;padding:5px 2px;border-radius:12px;font-size:calc(12px * var(--cap-font-scale));white-space:
+.tour-actions .btn{flex:1 1 0;min-width:0;min-height:44px;padding:5px 2px;border-radius:12px;font-size:calc(12px * var(--cap-font-scale));white-space:nowrap;gap:4px;overflow:hidden}
+html[data-cap-glove="on"] .tour-actions .btn{min-height:54px;font-size:calc(14px * var(--cap-font-scale))}
+.tour-rail{position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:900;display:none;flex-direction:column;gap:4px;background:var(--cap-surface-raised);border:1px solid var(--cap-border);border-radius:16px;padding:5px;box-shadow:var(--cap-shadow-float)}
+.mapbox.map-full .tour-rail{display:flex}
+.tour-rail button{width:54px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:12px;color:var(--cap-text);font-size:calc(10.5px * var(--cap-font-scale));font-weight:700;line-height:1.3}
+.tour-rail button:active{background:var(--cap-amber-soft)}
+.tour-rail button.danger{background:var(--cap-danger-fill);color:var(--cap-on-danger)}
+.map-strip .idle-btn{flex:0 0 auto;width:34px;height:34px

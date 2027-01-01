@@ -1,114 +1,4 @@
-('المندوب',sel('invRepF',[['all','كل المندوبين']].concat(repNames),state.invRepF,"state.invRepF=this.value;renderInvoices()")):'')
-    +exportBar('sales')
-    +(list.length?list.map(invoiceRowHtml).join(''):emptyState('receipt','لا فواتير مطابقة للفلاتر الحالية.'))
-    +signHtml(false);
-  document.getElementById('invoicesBody').innerHTML=h;
-}
-function invoiceDetailSheet(no){
-  var inv=invByNo(no);
-  if(!inv)return;
-  var st=invStatus(inv);
-  var rets=returnsLog.filter(function(r){return r.invoiceNo===no;});
-  var chqs=cheques.filter(function(ch){return ch.invoiceNo===no;});
-  var h='<div class="card">'
-    +kv('العميل',esc(inv.who))+kv('نوع الفاتورة',esc(inv.type||'عميل'))
-    +kv('الحي',districtLabel(inv.district||state.district))
-    +kv('المندوب',esc(inv.rep||'—'))+kv('التاريخ',inv.date)
-    +kv('طريقة الدفع',payById(inv.pay||'cash').name)
-    +kv('الحالة',badge(st[0],st[1]))
-    +kv('إجمالي الفاتورة',money(inv.total))
-    +kv('المدفوع',money(inv.paid||0))
-    +((inv.returnsValue||0)>0?kv('قيمة المرتجعات',money(inv.returnsValue)):'')
-    +kv('المتبقي',money(invRemaining(inv)))
-    +(inv.status==='cancelled'?kv('ألغاها',esc(inv.cancelledBy||'—'))+kv('سبب الإلغاء',esc(inv.cancelReason||'—')):'')
-    +'</div><div class="sec-title">بنود الفاتورة</div><div class="card">'
-    +(inv.lineItems&&inv.lineItems.length?inv.lineItems.map(function(it){
-        var m=matById(it.mat);
-        return kv(esc(m.name)+' — '+fmt(it.qty)+' '+m.unit+' × '+moneyText(it.price),money(it.qty*it.price));
-      }).join(''):kv('البنود',esc(inv.items||'—')))
-    +'</div><div class="sec-title">الدفعات المقبوضة</div><div class="card">'
-    +(inv.payments&&inv.payments.length?inv.payments.map(function(pay){
-        return kv(payById(pay.method).name+' — '+pay.when+' — '+esc(pay.by),money(pay.amount));
-      }).join(''):'<p class="para muted">لا دفعات مقبوضة بعد.</p>')
-    +'</div>';
-  if(rets.length){
-    h+='<div class="sec-title">مرتجعات مرتبطة بهذه الفاتورة</div><div class="card">'
-      +rets.map(function(r){var m=matById(r.mat);return kv(esc(m.name)+' — '+fmt(r.qty)+' '+m.unit+' — '+esc(r.reason),money(r.value||0));}).join('')+'</div>';
-  }
-  if(chqs.length){
-    h+='<div class="sec-title">شيكات هذه الفاتورة</div><div class="card">'
-      +chqs.map(function(ch){return kv(esc(ch.bank)+' — الاستحقاق '+fmtDateInput(ch.due)+' — '+ch.status,money(ch.amount));}).join('')+'</div>';
-  }
-  h+=exportBar('invoice:'+no);
-  if(inv.status!=='cancelled'){
-    h+='<div class="btn-row">'
-      +(invRemaining(inv)>0?'<button class="btn amber" onclick="collectSheet('+no+')">'+ic('wallet',18)+' قبض دفعة</button>':'')
-      +'<button class="btn ghost" onclick="returnFromInvoiceSheet('+no+')">'+ic('sync',18)+' مرتجع مرتبط</button></div>';
-    if(state.viewRole==='manager'){
-      h+='<div class="sp8"></div><button class="btn danger" onclick="cancelInvoiceSheet('+no+')">إلغاء الفاتورة</button>';
-    }
-  }
-  openSheet('فاتورة '+no,esc(inv.who)+' — '+inv.date,h);
-}
-function collectPickerSheet(){
-  var open=visibleInvoices().filter(function(inv){return invRemaining(inv)>0;});
-  openSheet('قبض دفعة','اختر فاتورة عليها متبقٍ','<div class="menu-list">'
-    +(open.length?open.map(function(inv){
-      return '<button class="rowitem" onclick="collectSheet('+inv.no+')"><span class="tile-icon amber">'+ic('wallet',22)+'</span>'
-        +'<span class="grow"><span class="t sm">فاتورة <span class="ltr">'+inv.no+'</span> — '+esc(inv.who)+'</span>'
-        +'<span class="s">المتبقي '+moneyText(invRemaining(inv))+' — '+inv.date+'</span></span>'+badge(invStatus(inv)[0],invStatus(inv)[1])+'</button>';
-    }).join(''):emptyState('wallet','لا فواتير عليها مبالغ متبقية.'))
-    +'</div>');
-}
-function collectSheet(no){
-  var inv=invByNo(no);
-  if(!inv)return;
-  openSheet('قبض دفعة — فاتورة '+no,esc(inv.who)+' — المتبقي '+moneyText(invRemaining(inv)),
-    field('المبلغ المقبوض','<input class="input" id="collectAmount" inputmode="numeric" value="'+invRemaining(inv)+'">')
-    +field('طريقة القبض',sel('collectMethod',[['cash','نقدًا'],['transfer','تحويل'],['cheque','شيك']],'cash'))
-    +field('ملاحظة','<input class="input" id="collectNote" placeholder="ملاحظة اختيارية">')
-    +'<button class="btn amber" onclick="saveCollect('+no+')">تسجيل القبض</button>');
-}
-function saveCollect(no){
-  var inv=invByNo(no);
-  var amount=parseInt(document.getElementById('collectAmount').value,10)||0;
-  var method=document.getElementById('collectMethod').value;
-  if(amount<=0){toast('أدخل مبلغًا أكبر من صفر');return;}
-  if(amount>invRemaining(inv)){toast('المبلغ أكبر من المتبقي على الفاتورة ('+moneyText(invRemaining(inv))+')');return;}
-  inv.paid=(inv.paid||0)+amount;
-  inv.payments=inv.payments||[];
-  inv.payments.push({amount:amount,method:method,when:'اليوم',by:identity().name});
-  if(inv.customerId){
-    var c=custById(inv.customerId);ensureDetails(c);
-    var acc=c.repAccounts.filter(function(a){return a.rep===inv.rep;})[0];
-    if(acc)acc.balance=Math.max(0,acc.balance-amount);
-  }
-  if(method==='cheque'){
-    cheques.unshift({id:Date.now(),customer:inv.who,bank:'—',amount:amount,due:datePlus(14),status:'مستلم',invoiceNo:no,rep:inv.rep});
-  }
-  queueSync(1);
-  toast('قُبضت دفعة '+moneyText(amount)+' من '+inv.who+(method==='cheque'?' وسُجل الشيك':''));
-  if(state.screen==='invoices')renderInvoices();
-  if(state.screen==='invoice')renderInvoice();
-  if(state.screen==='fin')renderFin();
-  invoiceDetailSheet(no);
-}
-function returnFromInvoiceSheet(no){
-  var inv=invByNo(no);
-  if(!inv)return;
-  var mats=(inv.lineItems&&inv.lineItems.length)?inv.lineItems.map(function(it){return it.mat;}):MATERIALS.filter(function(m){return m.active;}).map(function(m){return m.id;});
-  openSheet('مرتجع مرتبط — فاتورة '+no,esc(inv.who),
-    field('المادة',sel('retInvMat',mats.map(function(id){var m=matById(id);return [id,m.name+' — '+m.unit];}),mats[0]))
-    +field('الكمية','<input class="input" id="retInvQty" inputmode="numeric" value="1">')
-    +field('سبب الإرجاع',sel('retInvReason',['تلف في العبوة','انتهاء صلاحية قريب','طلب خاطئ','جودة غير مطابقة'],'تلف في العبوة'))
-    +'<button class="btn primary" onclick="saveReturnFromInvoice('+no+')">تسجيل المرتجع</button>');
-}
-function saveReturnFromInvoice(no){
-  var inv=invByNo(no);
-  var m=matById(document.getElementById('retInvMat').value);
-  var qty=parseInt(document.getElementById('retInvQty').value,10)||0;
-  if(qty<=0){toast('أدخل كمية أكبر من صفر');return;}
-  var line=(inv.lineItems||[]).filter(function(it){return it.mat===m.id;})[0];
+(function(it){return it.mat===m.id;})[0];
   var price=line?line.price:m.consumer;
   var value=qty*price;
   inv.returnsValue=(inv.returnsValue||0)+value;
@@ -623,4 +513,140 @@ function renderDayCloseStep(){
   var w=state.dayCloseWizard;
   if(!w)return;
   var d=dayCloseData(ME);
-  var names=['عدّ النقد','تسليم العهدة','جرد سيارة سريع','تأكيد المزامنة','الملخص و
+  var names=['عدّ النقد','تسليم العهدة','جرد سيارة سريع','تأكيد المزامنة','الملخص والاعتماد'];
+  var h='<div class="flex-c mb8">'+badge('خطوة '+fmt(w.step)+' من 5','amber')+'<span class="b700">'+names[w.step-1]+'</span></div>'
+    +'<div class="progress mb12"><i style="width:'+(w.step*20)+'%"></i></div>';
+  if(w.step===1){
+    h+='<div class="card">'+kv('قبض نقدي اليوم',money(d.cash))
+      +kv('مصاريف نقدية اليوم',money(d.expCash))
+      +kv('العهدة النقدية المتوقعة',money(d.expectedCash))+'</div>'
+      +field('النقد المعدود فعليًا في يدك','<input class="input" id="dcCounted" inputmode="numeric" placeholder="مثال: '+fmt(Math.max(0,d.expectedCash))+'" value="'+esc(w.counted)+'">')
+      +'<p class="note12">أي فرق بين المعدود والمتوقع يعلن في الملخص والتقرير ولا يخفى.</p>'
+      +dcNav(1,'التالي — تسليم العهدة');
+  }else if(w.step===2){
+    h+='<div class="card">'+kv('المبلغ المسلم — النقد المعدود',money(Number(w.counted)||0))
+      +kv('فرق العهدة المعلن',dayCloseVarianceBadge({variance:(Number(w.counted)||0)-d.expectedCash}))+'</div>'
+      +field('المستلم',sel('dcReceiver',['عمار — المشرف','أمين الصندوق','المدير العام'],w.receiver))
+      +'<div class="card">'+switchRow('تأكيد تسليم العهدة','سلّمت النقد المعدود للمستلم المحدد',w.handed,'toggleDayCloseHanded()')+'</div>'
+      +dcNav(2,'التالي — جرد السيارة');
+  }else if(w.step===3){
+    var items=MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;});
+    h+='<div class="card"><h3>عدّ ما في السيارة الآن</h3>'
+      +(items.length?items.map(function(m){
+        var sys=vanQty(ME,m.id);
+        var val=(w.van[m.id]==null?sys:w.van[m.id]);
+        return '<div class="dc-row"><span class="grow"><span class="b700">'+esc(m.name)+'</span><br><span class="muted fs12">المسجل '+fmt(sys)+' '+m.unit+'</span></span>'
+          +'<input class="input dc-count" id="dcVan-'+m.id+'" inputmode="numeric" aria-label="معدود '+esc(m.name)+'" value="'+esc(val)+'"></div>';
+      }).join(''):'<p class="para muted">لا مواد مسجلة في سيارتك.</p>')
+      +'</div><p class="note12">فروق الجرد تعلن في الملخص وتقرير إغلاق اليوم.</p>'
+      +dcNav(3,'التالي — تأكيد المزامنة');
+  }else if(w.step===4){
+    h+='<div class="card">'+kv('حالة الاتصال',state.offline?badge('لا اتصال — العمل محفوظ على الجهاز','amber'):badge('متصل','green'))
+      +kv('طابور معلق',fmt(state.syncQueue)+' عملية')
+      +kv('آخر مزامنة',state.lastSync)+'</div>'
+      +(state.syncQueue>0||state.offline?'<button class="btn primary" onclick="dcSyncNow()">'+ic('sync',18)+' مزامنة الآن</button><div class="sp12"></div>':'')
+      +'<div class="card">'+switchRow('تأكيد اكتمال المزامنة','كل عمليات اليوم وصلت قبل إغلاقه',w.syncOk,'toggleDayCloseSync()')+'</div>'
+      +dcNav(4,'التالي — الملخص');
+  }else{
+    var counted=Number(w.counted)||0;
+    var vars=MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;}).map(function(m){
+      var sys=vanQty(ME,m.id),cnt=Number(w.van[m.id]==null?sys:w.van[m.id]);
+      return {name:m.name,system:sys,counted:cnt,diff:cnt-sys};
+    }).filter(function(v){return v.diff!==0;});
+    h+='<div class="card">'+kv('مبيعات اليوم',money(d.sales)+' — '+fmt(d.invCount)+' فاتورة')
+      +kv('قبض اليوم',money(d.collected)+' — نقدًا '+moneyText(d.cash))
+      +kv('مصاريف اليوم',money(d.expenses))
+      +kv('العهدة المتوقعة / المعدودة',moneyText(d.expectedCash)+' / '+moneyText(counted))
+      +kv('فرق العهدة',dayCloseVarianceBadge({variance:counted-d.expectedCash}))
+      +kv('سُلّمت إلى',esc(w.receiver))
+      +kv('فروق جرد السيارة',vars.length?vars.map(function(v){return esc(v.name)+': مسجل '+fmt(v.system)+' ومعدود '+fmt(v.counted);}).join(' — '):badge('مطابق','green'))
+      +kv('الزيارات والتغطية','<span class="ltr">'+d.visits+'</span> — تغطية '+fmt(d.coverage)+'%')
+      +kv('مخزون السيارة',fmt(d.vanUnits)+' وحدة — '+money(d.vanValue))
+      +kv('المزامنة',badge('مؤكدة','green'))+'</div>'
+      +dcNav(5,'اعتماد إغلاق اليوم');
+  }
+  openSheet('إغلاق يومي',ME+' — '+gregDate(0),h);
+}
+function toggleDayCloseHanded(){
+  var w=state.dayCloseWizard;if(!w)return;
+  var selEl=document.getElementById('dcReceiver');
+  if(selEl)w.receiver=selEl.value;
+  w.handed=!w.handed;
+  renderDayCloseStep();
+}
+function toggleDayCloseSync(){
+  var w=state.dayCloseWizard;if(!w)return;
+  if(state.offline||state.syncQueue>0){toast('زامن أولًا — بقي '+fmt(state.syncQueue)+' عملية معلقة');return;}
+  w.syncOk=!w.syncOk;
+  renderDayCloseStep();
+}
+function dcSyncNow(){
+  var w=state.dayCloseWizard;if(!w)return;
+  if(state.offline){toast('لا اتصال الآن — فعّل الاتصال من الإعدادات ثم زامن');return;}
+  var n=state.syncQueue;
+  state.syncQueue=0;state.lastSync='الآن';w.syncOk=true;
+  renderDayCloseStep();
+  toast(n>0?'اكتملت المزامنة: '+fmt(n)+' عملية':'كل شيء متزامن');
+}
+function dcBack(){
+  var w=state.dayCloseWizard;if(!w||w.step<=1)return;
+  w.step--;renderDayCloseStep();
+}
+function dcNext(){
+  var w=state.dayCloseWizard;if(!w)return;
+  var d=dayCloseData(ME);
+  if(w.step===1){
+    var v=document.getElementById('dcCounted').value.trim();
+    if(v===''||isNaN(Number(v))||Number(v)<0){toast('أدخل النقد المعدود فعليًا');return;}
+    w.counted=v;
+  }else if(w.step===2){
+    var selEl=document.getElementById('dcReceiver');
+    if(selEl)w.receiver=selEl.value;
+    if(!w.handed){toast('أكّد تسليم العهدة للمستلم أولًا');return;}
+  }else if(w.step===3){
+    var bad=false;
+    MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;}).forEach(function(m){
+      var el=document.getElementById('dcVan-'+m.id);
+      var val=el?el.value.trim():'';
+      if(val===''||isNaN(Number(val))||Number(val)<0)bad=true;
+      else w.van[m.id]=Number(val);
+    });
+    if(bad){toast('أدخل معدود كل مادة في السيارة');return;}
+  }else if(w.step===4){
+    if(!w.syncOk){toast('أكّد اكتمال المزامنة قبل الملخص');return;}
+  }else if(w.step===5){
+    var counted=Number(w.counted)||0;
+    var vars=MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;}).map(function(m){
+      var sys=vanQty(ME,m.id),cnt=Number(w.van[m.id]==null?sys:w.van[m.id]);
+      return {name:m.name,system:sys,counted:cnt,diff:cnt-sys};
+    }).filter(function(v){return v.diff!==0;});
+    state.dayClose={rep:ME,date:gregDate(0),counted:counted,expected:d.expectedCash,
+      variance:counted-d.expectedCash,receiver:w.receiver,vanVariances:vars,approvedBy:null};
+    state.dayCloseWizard=null;
+    closeSheet();
+    renderScreen(state.screen);
+    toast('أُغلق يومك — ملخصه وفروقه في تقرير إغلاق يوم المندوب');
+    return;
+  }
+  w.step++;
+  renderDayCloseStep();
+}
+/* أعمار الديون بشرائح زمنية بنطاق الدور */
+var AGING_BUCKETS=[
+  {id:'current',name:'حالي',min:0,max:0},
+  {id:'d1_30',name:'1–30 يومًا',min:1,max:30},
+  {id:'d31_60',name:'31–60 يومًا',min:31,max:60},
+  {id:'d61_90',name:'61–90 يومًا',min:61,max:90},
+  {id:'d90p',name:'فوق 90 يومًا',min:91,max:99999}
+];
+function agingDebtors(){
+  return visibleCustomers(customers).filter(function(c){return (viewBalance(c)||0)>0;});
+}
+function agingBucketOf(c){
+  for(var i=0;i<AGING_BUCKETS.length;i++){
+    var b=AGING_BUCKETS[i];
+    if(c.debtDays>=b.min&&c.debtDays<=b.max)return b;
+  }
+  return AGING_BUCKETS[0];
+}
+function setAgingBucket(id){state.agingBucket=id;renderReports(

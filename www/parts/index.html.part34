@@ -1,107 +1,4 @@
-sel('repTourMode',[['free','حر ضمن قسمه'],['plan','خطة مرسومة فقط']],r.tourMode))
-       +(state.viewRole==='manager'?field('المشرف الفعّال',sel('repSupervisor',reps.filter(function(x){return x.role==='supervisor'||x.role==='manager';}).map(function(x){return x.name;}),r.supervisor)):'')
-       +'<button class="btn primary" onclick="saveRepSettings(\''+esc(r.name)+'\')">حفظ التعيينات</button>'
-      :'<button class="btn ghost" onclick="closeSheet()">إغلاق</button>'));
-}
-function saveRepSettings(name){
-  var r=reps.filter(function(x){return x.name===name;})[0];
-  var oldSup=r.supervisor,oldSec=r.section;
-  var secEl=document.getElementById('repSection');
-  if(secEl)r.section=secEl.value;
-  r.tourMode=document.getElementById('repTourMode').value;
-  r.supervisor=document.getElementById('repSupervisor').value;
-  closeSheet();queueSync(1);renderReps();
-  toast(oldSup!==r.supervisor?'نُقل الإشراف من '+oldSup+' إلى '+r.supervisor+' وسُجل تاريخ النقل':oldSec!==r.section?'نُقل '+name+' إلى '+secById(r.section).name:'حُفظت تعيينات '+name);
-}
-function renderAccount(){
-  if(!can('createAccounts')){
-    document.getElementById('accountBody').innerHTML='<div class="card">'+emptyState('shield','إنشاء حسابات الموظفين بيد المدير العام والمشرف المخول في '+COMPANY.name+'.')+'</div>'
-      +deptGroup('user','حسابك أنت',[
-        deptItem('user','إعدادات حسابي','حسابي وصلاحياتي وكلمة المرور والبصمة',"go('myaccount')"),
-        deptItem('users','مشرفي وحالة جولتي','مشرفي المباشر وحالة جولتي اليوم',"openReps('follow')")
-      ])+signHtml(false);
-    return;
-  }
-  document.getElementById('accountBody').innerHTML=
-    '<div class="card">'
-    +field('الاسم الكامل','<input class="input" id="acctName" placeholder="مثال: خالد المصري">')
-    +field('الدور',sel('acctRole',(state.viewRole==='manager'?ROLES.filter(function(r){return r.id!=='manager';}):ROLES.filter(function(r){return r.id==='rep';})).map(function(r){return [r.id,r.name];}),'rep'))
-    +field('القسم المخصص',sel('acctSection',allowedSections(state.city).map(function(s){return [s.id,s.name];}),allowedSections(state.city)[0]?allowedSections(state.city)[0].id:'east'))
-    +field('وضع الجولة',sel('acctTourMode',[['free','حر ضمن قسمه'],['plan','خطة مرسومة فقط']],'free'))
-    +field('رقم الجوال',phoneInputHtml('acctPhone',''))
-    +field('كلمة المرور المؤقتة','<input class="input" id="acctPass" type="password" placeholder="يغيرها عند أول دخول">')
-    +'</div>'
-    +'<button class="btn primary" onclick="saveAccount()">إنشاء الحساب</button>'
-    +signHtml(false);
-}
-function saveAccount(){
-  if(!can('createAccounts')){denyPerm('createAccounts');return;}
-  var name=document.getElementById('acctName').value.trim();
-  if(!name){toast('أدخل الاسم الكامل');return;}
-  if(!checkPhone('acctPhone','رقم الجوال',true))return;
-  var role=document.getElementById('acctRole').value;
-  var pass=document.getElementById('acctPass').value;
-  if(pass.length<6){toast('كلمة المرور المؤقتة 6 أحرف على الأقل');return;}
-  if(reps.some(function(r){return r.name===name;})){toast('يوجد موظف بهذا الاسم في الشركة');return;}
-  if(reps.some(function(r){return r.phone===phoneValue('acctPhone');})){toast('رقم الجوال مستخدم في حساب موظف آخر');return;}
-  if(role==='rep'&&COMPANY.planLimit&&COMPANY.repsUsed>=COMPANY.planLimit){toast('بلغت الشركة حد مقاعد المندوبين في خطتها ('+fmt(COMPANY.planLimit)+') — رقِّ الخطة أولًا');return;}
-  var secId=document.getElementById('acctSection').value;
-  reps.push({name:name,section:role==='rep'?secId:'all',
-    tourMode:document.getElementById('acctTourMode').value,role:role,status:'لم يبدأ اليوم',online:false,
-    visits:'0 / 0',sales:0,loc:'المستودع',supervisor:role==='supervisor'?'أيمن':(secId==='rnorth'||secId==='rsouth'?'محمد العلي':'عمار'),since:'منذ '+gregDate(0),active:true,phone:phoneValue('acctPhone')});
-  if(role==='rep')COMPANY.repsUsed++;
-  PEOPLE[name]={role:role};
-  queueSync(1);
-  toast('أُنشئ حساب '+name+' بدور '+roleById(role).name);
-  back();
-}
-/* ===== مخزون السيارة والتحميل والجرد والمرتجع والشيكات ===== */
-function setStockTab(t){state.stockTab=t;renderStock();}
-function vanValue(){return vanValueOf(ME);}
-function stockTabs(){
-  if(state.viewRole==='manager')return [['warehouse','المستودع'],['van','السيارات'],['load','تحميل'],['count','جرد'],['orders','طلبيات']];
-  if(state.viewRole==='supervisor')return [['van','سيارات فريقي'],['load','تحميل'],['count','جرد'],['orders','طلبيات']];
-  return [['van','سيارتي'],['orders','طلبياتي'],['load','كم حمّلت'],['count','جرد سيارتي']];
-}
-function vanDetailHtml(rep){
-  return '<div class="tbl"><div class="tbl-head cols-c"><span>المادة</span><span>الكمية</span><span>القيمة</span></div>'
-    +MATERIALS.map(function(m){
-      var q=vanQty(rep,m.id);
-      return '<div class="tbl-row cols-c"><span class="nm">'+esc(m.name)+(q<=3&&m.active?' '+badge('منخفض','red'):'')+'</span><span class="ltr">'+fmt(q)+' '+m.unit+'</span><span class="ltr">'+fmt(q*m.wholesale)+'</span></div>';
-    }).join('')+'</div>';
-}
-function renderStock(){
-  var role=state.viewRole,tabs=stockTabs();
-  if(!tabs.some(function(t){return t[0]===state.stockTab;}))state.stockTab='van';
-  var sub=document.querySelector('#scr-stock .appbar-sub');
-  if(sub)sub.textContent=role==='manager'?'رصيد المستودع وكل السيارات':role==='supervisor'?'سيارات فريقي وطلبياتها':'رصيد سيارتي وطلبياتي فقط';
-  var h=tabsHtml(tabs,state.stockTab,'setStockTab');
-  var vans=vanRepNames();
-  if(state.stockTab==='warehouse'&&role==='manager'){
-    h+='<div class="stats">'
-      +statCard('box',fmt(MATERIALS.reduce(function(a,m){return a+m.warehouse;},0)),'وحدة في المستودع')
-      +statCard('money',fmt(MATERIALS.reduce(function(a,m){return a+m.warehouse*m.buy;},0)),'قيمة المستودع بسعر الشراء '+state.currencyUnit)
-      +statCard('alert',fmt(MATERIALS.filter(function(m){return m.active&&m.warehouse<=40;}).length),'مادة منخفضة في المستودع')
-      +'</div><div class="tbl"><div class="tbl-head cols-c"><span>المادة</span><span>الكمية</span><span>القيمة</span></div>'
-      +MATERIALS.map(function(m){
-        return '<div class="tbl-row cols-c"><span class="nm">'+esc(m.name)+(m.active&&m.warehouse<=40?' '+badge('منخفض','red'):'')+(m.active?'':' '+badge('موقوفة','red'))+'</span><span class="ltr">'+fmt(m.warehouse)+' '+m.unit+'</span><span class="ltr">'+fmt(m.warehouse*m.buy)+'</span></div>';
-      }).join('')+'</div>'+exportBar('report');
-  }else if(state.stockTab==='van'){
-    if(role==='rep'){
-      h+='<div class="stats">'+statCard('truck',fmt(vanUnits(ME)),'وحدة في سيارتي')
-        +statCard('money',fmt(vanValueOf(ME)),'قيمة مخزون سيارتي '+state.currencyUnit)+'</div>'
-        +vanDetailHtml(ME)+exportBar('report');
-    }else{
-      if(!state.vanPick||vans.indexOf(state.vanPick)<0)state.vanPick=vans[0];
-      h+='<div class="stats">'+statCard('truck',fmt(vans.length),role==='manager'?'سيارة في الشركة':'سيارة في فريقي')
-        +statCard('money',fmt(vans.reduce(function(a,r){return a+vanValueOf(r);},0)),'قيمة مخزون السيارات '+state.currencyUnit)+'</div>'
-        +vans.map(function(r){
-          var todayQty=vanLoads.filter(function(l){return l.rep===r&&l.when.indexOf('اليوم')===0;}).reduce(function(a,l){return a+l.qty;},0);
-          return '<button class="rowitem" onclick="state.vanPick=\''+esc(r)+'\';renderStock()">'+avatarHtml(r)
-            +'<span class="grow"><span class="t sm">سيارة '+esc(r)+'</span>'
-            +'<span class="s">'+fmt(vanUnits(r))+' وحدة — قيمتها '+moneyText(vanValueOf(r))+'<br>حُمّل عليها اليوم '+fmt(todayQty)+' وحدة</span></span>'
-            +(state.vanPick===r?badge('معروضة','amber'):ic('chev',20))+'</button>';
-        }).join('')
+n('')
         +'<div class="sec-title">مواد سيارة '+esc(state.vanPick)+'</div>'
         +vanDetailHtml(state.vanPick)+exportBar('report');
     }
@@ -608,4 +505,94 @@ function renderPlatform(){
       +'</div>'
       +(list.length?list.map(platformCompanyRow).join(''):emptyState('building','لا شركات مطابقة للبحث والفلاتر.'));
   }else if(tab==='plans'){
-    main='<div class="sec-titl
+    main='<div class="sec-title">خطط الاشتراك بحسب عدد المندوبين</div><div class="plan-grid">'
+      +PLAN_OPTIONS.map(function(p){
+        var cos=PLATFORM_COMPANIES.filter(function(c){return c.plan===p[0];});
+        var used=cos.reduce(function(a,c){return a+c.repsUsed;},0);
+        return '<button class="stat" onclick="state.platformPlanF=\''+p[0]+'\';setPlatformTab(\'companies\')">'
+          +'<div class="ic-wrap">'+ic('wallet',22)+'</div><div class="num fs28">'+fmt(cos.length)+'</div>'
+          +'<div class="lbl">'+p[0]+' — '+fmt(used)+' مقعدًا مستخدمًا</div><div class="bar"></div></button>';
+      }).join('')+'</div>'
+      +'<div class="sec-title">حالات الاشتراك</div><div class="tbl">'
+      +'<div class="tbl-head cols-b"><span>الحالة</span><span>شركات</span><span>الأثر على الدخول</span></div>'
+      +'<div class="tbl-row cols-b"><span class="nm">مفعلة</span><span class="ltr">'+fmt(active)+'</span><span>دخول كامل</span></div>'
+      +'<div class="tbl-row cols-b"><span class="nm">فترة سماح</span><span class="ltr">'+fmt(grace)+'</span><span>دخول كامل مع تنبيه التجديد</span></div>'
+      +'<div class="tbl-row cols-b"><span class="nm">موقوفة — قراءة فقط</span><span class="ltr">'+fmt(stopped)+'</span><span>عرض وتصدير فقط</span></div>'
+      +'</div>';
+  }else if(tab==='settings'){
+    var ps=state.platformSettings;
+    main='<div class="sec-title">إعدادات المنصة</div><div class="card">'
+      +field('فترة السماح بعد انتهاء الاشتراك (يوم)',sel('platGrace',[['7','7 أيام'],['14','14 يومًا'],['30','30 يومًا']],String(ps.graceDays),"state.platformSettings.graceDays=parseInt(this.value,10);platformToast('حُفظت فترة السماح')"))
+      +field('تنبيه التجديد قبل الانتهاء (يوم)',sel('platAlert',[['7','7 أيام'],['14','14 يومًا'],['30','30 يومًا'],['60','60 يومًا']],String(ps.alertDays),"state.platformSettings.alertDays=parseInt(this.value,10);renderPlatform();platformToast('حُفظت مدة تنبيه التجديد')"))
+      +switchRow('التصدير أثناء الإيقاف','الشركة الموقوفة قراءة فقط تستطيع عرض بياناتها وتصديرها',ps.exportReadonly,"state.platformSettings.exportReadonly=!state.platformSettings.exportReadonly;renderPlatform();platformToast(state.platformSettings.exportReadonly?'فُعّل التصدير أثناء الإيقاف':'أُوقف التصدير أثناء الإيقاف')")
+      +'</div><div class="sec-title">حالات الاشتراك وأثرها</div><div class="tbl">'
+      +'<div class="tbl-head cols-b"><span>الحالة</span><span>شركات</span><span>الأثر على الدخول</span></div>'
+      +'<div class="tbl-row cols-b"><span class="nm">مفعلة</span><span class="ltr">'+fmt(active)+'</span><span>دخول كامل</span></div>'
+      +'<div class="tbl-row cols-b"><span class="nm">فترة سماح</span><span class="ltr">'+fmt(grace)+'</span><span>دخول كامل مع تنبيه التجديد — '+fmt(ps.graceDays)+' يومًا</span></div>'
+      +'<div class="tbl-row cols-b"><span class="nm">موقوفة — قراءة فقط</span><span class="ltr">'+fmt(stopped)+'</span><span>'+(ps.exportReadonly?'عرض وتصدير فقط':'عرض فقط بلا تصدير')+'</span></div>'
+      +'</div>';
+  }else{
+    main='<div class="sec-title">طلبات الجغرافيا المرجعية من الشركات المشتركة</div>'
+      +(geoRequests.length?geoRequests.map(function(r){
+        return '<div class="rowitem"><span class="tile-icon amber">'+ic('pin',22)+'</span>'
+          +'<span class="grow"><span class="t sm">'+esc(r.kind)+': '+esc(r.name)+'</span>'
+          +'<span class="s">'+esc(r.company)+' — '+esc(r.where)+' — طلبه '+esc(r.by)+'</span></span>'
+          +(r.status==='بانتظار الاعتماد'
+            ?'<span class="row-actions" style="width:auto"><button class="btn primary sm" onclick="approveGeoRequest('+r.id+')">اعتماد</button><button class="btn danger sm" onclick="rejectGeoRequest('+r.id+')">رفض</button></span>'
+            :badge(r.status,r.status==='معتمد'?'green':'red'))
+          +'</div>';
+      }).join(''):emptyState('pin','لا طلبات جغرافيا من الشركات.'))
+      +'<div class="sec-title">الجغرافيا المرجعية المعتمدة</div><div class="tbl">'
+      +'<div class="tbl-head cols-b"><span>القسم المرجعي</span><span>المدينة</span><span>أحياء</span></div>'
+      +SECTIONS.map(function(sec){
+          return '<div class="tbl-row cols-b"><span class="nm">'+esc(sec.name)+'</span><span>'+esc(sec.city||'حمص')+'</span><span class="ltr">'+fmt(allDistricts(sec).length)+'</span></div>';
+        }).join('')+'</div>'
+      +'<div class="card"><h3>إضافة حي إلى الجغرافيا المرجعية</h3>'
+      +field('القسم المرجعي',sel('geoRefSection',SECTIONS.map(function(sec){return [sec.id,sec.name];}),SECTIONS[0].id))
+      +field('اسم الحي الجديد','<input class="input" id="geoRefDistrict" placeholder="اسم الحي كما يعتمد رسميًا">')
+      +'<button class="btn primary" onclick="platformAddDistrict()">إضافة الحي واعتماده</button></div>'
+      +'<div class="card"><h3>إضافة قسم مرجعي جديد</h3>'
+      +field('المدينة',sel('geoRefCity',CITIES.map(function(c){return c[0];}),'حمص'))
+      +field('اسم القسم','<input class="input" id="geoRefSectionName" placeholder="مثال: أحياء حماة الشرقية">')
+      +field('أول حي فيه','<input class="input" id="geoRefFirstDistrict" placeholder="اسم أول حي معتمد في القسم">')
+      +'<button class="btn primary" onclick="platformAddSection()">إضافة القسم واعتماده</button></div>';
+  }
+  document.getElementById('platformBody').innerHTML=
+    '<div class="platform-head"><span class="side-logo">'+ic('laptop',28)+'</span>'
+    +'<div class="grow"><h2>لوحة مالك المنصة</h2><div class="s">م. أيمن مريعي — الشركات المشتركة واشتراكاتها وخططها وحالتها</div></div>'
+    +badge(fmt(PLATFORM_COMPANIES.length)+' شركة مشتركة','amber')+'</div>'
+    +'<div class="platform-layout"><nav class="platform-nav" aria-label="أقسام لوحة مالك المنصة">'
+    +'<button class="'+(tab==='companies'?'on':'')+'" onclick="setPlatformTab(\'companies\')">'+ic('building',20)+' الشركات المشتركة</button>'
+    +'<button class="'+(tab==='plans'?'on':'')+'" onclick="setPlatformTab(\'plans\')">'+ic('wallet',20)+' الاشتراكات والخطط</button>'
+    +'<button class="'+(tab==='geo'?'on':'')+'" onclick="setPlatformTab(\'geo\')">'+ic('pin',20)+' الجغرافيا المرجعية'+(pendingGeo?' ('+fmt(pendingGeo)+')':'')+'</button>'
+    +'<button class="'+(tab==='settings'?'on':'')+'" onclick="setPlatformTab(\'settings\')">'+ic('gear',20)+' إعدادات المنصة</button>'
+    +signHtml(false)+'</nav>'
+    +'<div class="platform-main">'+main+'</div></div>';
+}
+function platformCompanySheet(id){
+  var co=PLATFORM_COMPANIES.filter(function(x){return x.id===id;})[0];
+  if(!co)return;
+  openPlatformModal(esc(co.name),esc(co.sector)+' — '+esc(co.city)+' — مشتركة منذ '+co.since,
+    '<div class="card">'
+    +field('اسم الشركة','<input class="input" id="pCoName" value="'+esc(co.name)+'">')
+    +field('نشاط الشركة','<input class="input" id="pCoSector" value="'+esc(co.sector)+'">')
+    +field('المدينة',sel('pCoCity',CITIES.map(function(c){return c[0];}),co.city))
+    +field('العنوان','<input class="input" id="pCoAddress" value="'+esc(co.address)+'">')
+    +field('مديرها العام','<input class="input" id="pCoManager" value="'+esc(co.manager)+'">')
+    +field('هاتف الشركة',phoneInputHtml('pCoPhone',co.phone))
+    +field('خطة الاشتراك',sel('pCoPlan',PLAN_OPTIONS.map(function(p){return p[0];}),co.plan))
+    +field('حالة الاشتراك',sel('pCoStatus',['مفعلة','فترة سماح','موقوفة — قراءة فقط'],co.status))
+    +field('تاريخ التجديد','<input class="input" type="date" id="pCoRenewal" value="'+co.renewal+'">')
+    +kv('مقاعد المندوبين المستخدمة',fmt(co.repsUsed)+(co.planLimit?' من '+fmt(co.planLimit):''))
+    +'</div>'
+    +'<div class="btn-row"><button class="btn ghost" onclick="platformRenewCompany(\''+co.id+'\')">تجديد سنة</button>'
+    +'<button class="btn primary" onclick="savePlatformCompany(\''+co.id+'\')">حفظ الاشتراك</button></div>');
+}
+function savePlatformCompany(id){
+  var co=PLATFORM_COMPANIES.filter(function(x){return x.id===id;})[0];
+  var newPlan=document.getElementById('pCoPlan').value;
+  var newLimit=planLimitOf(newPlan);
+  if(newLimit&&co.repsUsed>newLimit){platformToast('لا يمكن خفض الخطة: الشركة تستخدم '+fmt(co.repsUsed)+' مقعد مندوب والخطة الجديدة حدها '+fmt(newLimit));return;}
+  if(!checkPhone('pCoPhone','هاتف الشركة',true))return;
+  co.name=document.getElementById('pCoName').value.trim()||co.name;
+  co.sector=document.getElementById('pCoSector').value.trim()||co.sect

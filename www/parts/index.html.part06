@@ -1,22 +1,4 @@
-d .num{flex:0 0 auto;white-space:nowrap}
-.hero-target{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.hero-target .pct{flex:0 0 auto;font-weight:800;color:var(--amber);white-space:nowrap}
-.metric-rows{margin-top:10px;border-top:1px solid var(--on-navy)}
-.metric-row{display:flex;align-items:baseline;justify-content:space-between;gap:14px;min-height:34px;padding:5px 0;border-bottom:1px solid var(--on-navy)}
-.metric-row:last-child{border-bottom:0;padding-bottom:2px}
-.metric-row .mk{flex:1;min-width:0;font-size:calc(13px * var(--cap-font-scale));color:var(--on-navy-soft);line-height:1.6}
-.metric-row .mv{flex:0 0 auto;font-size:calc(16px * var(--cap-font-scale));font-weight:800;white-space:nowrap;line-height:1.5}
-.metric-row .mv .unit{font-size:calc(12px * var(--cap-font-scale));font-weight:700;color:var(--on-navy-soft)}
-.kpi-grid{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:10px;margin-bottom:12px}
-.kpi{display:flex;flex-direction:column;align-items:flex-start;gap:5px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-card);padding:10px 12px;min-height:98px;text-align:right;width:100%}
-.kpi .tile-icon{width:36px;height:36px;flex-basis:36px;border-radius:11px}
-.kpi .kpi-txt{display:flex;flex-direction:column;min-width:0;width:100%}
-.kpi .kpi-val{display:block;font-size:calc(21px * var(--cap-font-scale-stat));font-weight:800;color:var(--cap-stat-num);line-height:1.3;white-space:nowrap}
-.kpi .kpi-lbl{display:block;font-size:calc(12px * var(--cap-font-scale));color:var(--muted);line-height:1.55;min-height:3.1em;margin-top:2px;overflow-wrap:break-word}
-.stats.r3{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.stats.r3 .kpi{padding:10px;min-height:98px}
-.stats.r3 .kpi-val{font-size:calc(17px * var(--cap-font-scale-stat))}
-.flt-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+r 1fr;gap:0 10px}
 .flt-grid .field{margin-bottom:10px}
 .scope-line{display:flex;align-items:center;gap:8px;background:var(--cap-amber-soft);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:12px;font-size:calc(12.5px * var(--cap-font-scale));font-weight:700;color:var(--ink);line-height:1.6}
 .scope-line .grow{flex:1;min-width:0}
@@ -427,4 +409,37 @@ html[data-cap-theme="dark"] .login-card .tabs{background:var(--cap-surface);bord
 html[data-cap-theme="dark"] .login-card .tabs button{color:var(--cap-text-2)}
 html[data-cap-theme="dark"] .login-card .tabs button.on{background:var(--cap-amber);color:var(--cap-on-amber);border-bottom-color:var(--cap-amber)}
 .fp-btn{background:var(--cap-amber-soft);color:var(--cap-tile-text)}
-html[data-cap-theme="dark"] .fp-btn{color:var(--cap-amber);border:1px solid var(--cap-borde
+html[data-cap-theme="dark"] .fp-btn{color:var(--cap-amber);border:1px solid var(--cap-border-strong)}
+.fp-btn.scanning{color:var(--cap-amber)}
+.fp-btn.done{color:var(--cap-green-text)}
+.scan-frame{background:var(--cap-scan-bg)}
+/* الخريطة: أزرار وبطاقات فوقها سطح مرتفع، بلاطات شوارع معتمة ليلًا بلا قلب ألوان، والقمر كما هو */
+.map-zoom,.map-move-btn,.map-layers-btn,.gps-chip{background:var(--cap-surface-raised);color:var(--cap-control-text);border-color:var(--cap-border-strong)}
+.map-zoom button{color:var(--cap-link)}
+.map-zoom button:active{background:var(--cap-amber-soft)}
+.map-move-btn.on{background:var(--cap-amber);color:var(--cap-on-amber);border-color:var(--cap-amber)}
+.map-layers-btn.on{background:var(--cap-primary);color:var(--cap-primary-text);border-color:var(--cap-primary-border)}
+.map-close-btn{background:var(--cap-primary);color:var(--cap-primary-text);border:1px solid var(--cap-primary-border)}
+.plan-chip{background:var(--cap-surface);color:var(--cap-control-text)}
+.plan-chip.on{background:var(--cap-amber);border-color:var(--cap-amber);color:var(--cap-on-amber)}
+.plan-chip.on .ord{background:var(--cap-primary);color:var(--cap-primary-text)}
+.leaflet-control-attribution{background:var(--cap-surface-raised);color:var(--cap-text-2)}
+html[data-cap-theme="dark"] .mapbox.tiles-streets .leaflet-tile-pane{filter:brightness(0.70) contrast(1.06) saturate(0.72) hue-rotate(-10deg)}
+.pin-dot{background:var(--cap-pin-red);border-color:var(--cap-pin-border)}
+.pin-dot.done{background:var(--cap-pin-green)}
+.track-dot{border-color:var(--cap-pin-border)}
+.track-dot.on{background:var(--cap-green-text)}
+.gps-dot{background:var(--cap-gps);border-color:var(--cap-pin-border)}
+.gps-pulse{background:var(--cap-gps-pulse)}
+/* جداول وفواصل وحوارات وهيكل تحميل */
+.tbl-head{background:var(--cap-table-head);color:var(--cap-table-head-text)}
+html[data-cap-theme="dark"] .tbl-head{border-bottom:1px solid var(--cap-border-strong)}
+.tbl-row{border-top-color:var(--cap-divider)}
+.tbl-row:nth-child(even){background:var(--cap-table-alt)}
+.kv{border-bottom-color:var(--cap-divider)}
+.more-item{border-bottom-color:var(--cap-divider)}
+.more-group-head{border-bottom-color:var(--cap-divider)}
+.visit-actions{border-top-color:var(--cap-divider)}
+.sheet,.platform-modal{background:var(--cap-sheet-bg)}
+.sheet-head{background:var(--cap-sheet-bg)}
+.sheet-backdrop,.platform-modal-backdrop{background:var(--cap-

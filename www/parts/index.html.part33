@@ -1,140 +1,4 @@
-الاعتماد'];
-  var h='<div class="flex-c mb8">'+badge('خطوة '+fmt(w.step)+' من 5','amber')+'<span class="b700">'+names[w.step-1]+'</span></div>'
-    +'<div class="progress mb12"><i style="width:'+(w.step*20)+'%"></i></div>';
-  if(w.step===1){
-    h+='<div class="card">'+kv('قبض نقدي اليوم',money(d.cash))
-      +kv('مصاريف نقدية اليوم',money(d.expCash))
-      +kv('العهدة النقدية المتوقعة',money(d.expectedCash))+'</div>'
-      +field('النقد المعدود فعليًا في يدك','<input class="input" id="dcCounted" inputmode="numeric" placeholder="مثال: '+fmt(Math.max(0,d.expectedCash))+'" value="'+esc(w.counted)+'">')
-      +'<p class="note12">أي فرق بين المعدود والمتوقع يعلن في الملخص والتقرير ولا يخفى.</p>'
-      +dcNav(1,'التالي — تسليم العهدة');
-  }else if(w.step===2){
-    h+='<div class="card">'+kv('المبلغ المسلم — النقد المعدود',money(Number(w.counted)||0))
-      +kv('فرق العهدة المعلن',dayCloseVarianceBadge({variance:(Number(w.counted)||0)-d.expectedCash}))+'</div>'
-      +field('المستلم',sel('dcReceiver',['عمار — المشرف','أمين الصندوق','المدير العام'],w.receiver))
-      +'<div class="card">'+switchRow('تأكيد تسليم العهدة','سلّمت النقد المعدود للمستلم المحدد',w.handed,'toggleDayCloseHanded()')+'</div>'
-      +dcNav(2,'التالي — جرد السيارة');
-  }else if(w.step===3){
-    var items=MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;});
-    h+='<div class="card"><h3>عدّ ما في السيارة الآن</h3>'
-      +(items.length?items.map(function(m){
-        var sys=vanQty(ME,m.id);
-        var val=(w.van[m.id]==null?sys:w.van[m.id]);
-        return '<div class="dc-row"><span class="grow"><span class="b700">'+esc(m.name)+'</span><br><span class="muted fs12">المسجل '+fmt(sys)+' '+m.unit+'</span></span>'
-          +'<input class="input dc-count" id="dcVan-'+m.id+'" inputmode="numeric" aria-label="معدود '+esc(m.name)+'" value="'+esc(val)+'"></div>';
-      }).join(''):'<p class="para muted">لا مواد مسجلة في سيارتك.</p>')
-      +'</div><p class="note12">فروق الجرد تعلن في الملخص وتقرير إغلاق اليوم.</p>'
-      +dcNav(3,'التالي — تأكيد المزامنة');
-  }else if(w.step===4){
-    h+='<div class="card">'+kv('حالة الاتصال',state.offline?badge('لا اتصال — العمل محفوظ على الجهاز','amber'):badge('متصل','green'))
-      +kv('طابور معلق',fmt(state.syncQueue)+' عملية')
-      +kv('آخر مزامنة',state.lastSync)+'</div>'
-      +(state.syncQueue>0||state.offline?'<button class="btn primary" onclick="dcSyncNow()">'+ic('sync',18)+' مزامنة الآن</button><div class="sp12"></div>':'')
-      +'<div class="card">'+switchRow('تأكيد اكتمال المزامنة','كل عمليات اليوم وصلت قبل إغلاقه',w.syncOk,'toggleDayCloseSync()')+'</div>'
-      +dcNav(4,'التالي — الملخص');
-  }else{
-    var counted=Number(w.counted)||0;
-    var vars=MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;}).map(function(m){
-      var sys=vanQty(ME,m.id),cnt=Number(w.van[m.id]==null?sys:w.van[m.id]);
-      return {name:m.name,system:sys,counted:cnt,diff:cnt-sys};
-    }).filter(function(v){return v.diff!==0;});
-    h+='<div class="card">'+kv('مبيعات اليوم',money(d.sales)+' — '+fmt(d.invCount)+' فاتورة')
-      +kv('قبض اليوم',money(d.collected)+' — نقدًا '+moneyText(d.cash))
-      +kv('مصاريف اليوم',money(d.expenses))
-      +kv('العهدة المتوقعة / المعدودة',moneyText(d.expectedCash)+' / '+moneyText(counted))
-      +kv('فرق العهدة',dayCloseVarianceBadge({variance:counted-d.expectedCash}))
-      +kv('سُلّمت إلى',esc(w.receiver))
-      +kv('فروق جرد السيارة',vars.length?vars.map(function(v){return esc(v.name)+': مسجل '+fmt(v.system)+' ومعدود '+fmt(v.counted);}).join(' — '):badge('مطابق','green'))
-      +kv('الزيارات والتغطية','<span class="ltr">'+d.visits+'</span> — تغطية '+fmt(d.coverage)+'%')
-      +kv('مخزون السيارة',fmt(d.vanUnits)+' وحدة — '+money(d.vanValue))
-      +kv('المزامنة',badge('مؤكدة','green'))+'</div>'
-      +dcNav(5,'اعتماد إغلاق اليوم');
-  }
-  openSheet('إغلاق يومي',ME+' — '+gregDate(0),h);
-}
-function toggleDayCloseHanded(){
-  var w=state.dayCloseWizard;if(!w)return;
-  var selEl=document.getElementById('dcReceiver');
-  if(selEl)w.receiver=selEl.value;
-  w.handed=!w.handed;
-  renderDayCloseStep();
-}
-function toggleDayCloseSync(){
-  var w=state.dayCloseWizard;if(!w)return;
-  if(state.offline||state.syncQueue>0){toast('زامن أولًا — بقي '+fmt(state.syncQueue)+' عملية معلقة');return;}
-  w.syncOk=!w.syncOk;
-  renderDayCloseStep();
-}
-function dcSyncNow(){
-  var w=state.dayCloseWizard;if(!w)return;
-  if(state.offline){toast('لا اتصال الآن — فعّل الاتصال من الإعدادات ثم زامن');return;}
-  var n=state.syncQueue;
-  state.syncQueue=0;state.lastSync='الآن';w.syncOk=true;
-  renderDayCloseStep();
-  toast(n>0?'اكتملت المزامنة: '+fmt(n)+' عملية':'كل شيء متزامن');
-}
-function dcBack(){
-  var w=state.dayCloseWizard;if(!w||w.step<=1)return;
-  w.step--;renderDayCloseStep();
-}
-function dcNext(){
-  var w=state.dayCloseWizard;if(!w)return;
-  var d=dayCloseData(ME);
-  if(w.step===1){
-    var v=document.getElementById('dcCounted').value.trim();
-    if(v===''||isNaN(Number(v))||Number(v)<0){toast('أدخل النقد المعدود فعليًا');return;}
-    w.counted=v;
-  }else if(w.step===2){
-    var selEl=document.getElementById('dcReceiver');
-    if(selEl)w.receiver=selEl.value;
-    if(!w.handed){toast('أكّد تسليم العهدة للمستلم أولًا');return;}
-  }else if(w.step===3){
-    var bad=false;
-    MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;}).forEach(function(m){
-      var el=document.getElementById('dcVan-'+m.id);
-      var val=el?el.value.trim():'';
-      if(val===''||isNaN(Number(val))||Number(val)<0)bad=true;
-      else w.van[m.id]=Number(val);
-    });
-    if(bad){toast('أدخل معدود كل مادة في السيارة');return;}
-  }else if(w.step===4){
-    if(!w.syncOk){toast('أكّد اكتمال المزامنة قبل الملخص');return;}
-  }else if(w.step===5){
-    var counted=Number(w.counted)||0;
-    var vars=MATERIALS.filter(function(m){return vanQty(ME,m.id)>0;}).map(function(m){
-      var sys=vanQty(ME,m.id),cnt=Number(w.van[m.id]==null?sys:w.van[m.id]);
-      return {name:m.name,system:sys,counted:cnt,diff:cnt-sys};
-    }).filter(function(v){return v.diff!==0;});
-    state.dayClose={rep:ME,date:gregDate(0),counted:counted,expected:d.expectedCash,
-      variance:counted-d.expectedCash,receiver:w.receiver,vanVariances:vars,approvedBy:null};
-    state.dayCloseWizard=null;
-    closeSheet();
-    renderScreen(state.screen);
-    toast('أُغلق يومك — ملخصه وفروقه في تقرير إغلاق يوم المندوب');
-    return;
-  }
-  w.step++;
-  renderDayCloseStep();
-}
-/* أعمار الديون بشرائح زمنية بنطاق الدور */
-var AGING_BUCKETS=[
-  {id:'current',name:'حالي',min:0,max:0},
-  {id:'d1_30',name:'1–30 يومًا',min:1,max:30},
-  {id:'d31_60',name:'31–60 يومًا',min:31,max:60},
-  {id:'d61_90',name:'61–90 يومًا',min:61,max:90},
-  {id:'d90p',name:'فوق 90 يومًا',min:91,max:99999}
-];
-function agingDebtors(){
-  return visibleCustomers(customers).filter(function(c){return (viewBalance(c)||0)>0;});
-}
-function agingBucketOf(c){
-  for(var i=0;i<AGING_BUCKETS.length;i++){
-    var b=AGING_BUCKETS[i];
-    if(c.debtDays>=b.min&&c.debtDays<=b.max)return b;
-  }
-  return AGING_BUCKETS[0];
-}
-function setAgingBucket(id){state.agingBucket=id;renderReports();}
+);}
 function agingReportHtml(){
   var debtors=agingDebtors();
   var total=debtors.reduce(function(a,c){return a+(viewBalance(c)||0);},0);
@@ -525,4 +389,107 @@ function repSheet(name){
     +kv('وضع الجولة',r.tourMode==='plan'?'خطة مرسومة فقط':'حر ضمن قسمه')+'</div>'
     +(state.repMode==='team'&&state.viewRole!=='rep'&&r.role!=='manager'
       ?(r.role==='rep'?field('القسم المخصص',sel('repSection',allowedSections(state.city).map(function(sec){return [sec.id,sec.name];}),r.section==='all'?'east':r.section)):'')
-       +field('وضع الجولة',
+       +field('وضع الجولة',sel('repTourMode',[['free','حر ضمن قسمه'],['plan','خطة مرسومة فقط']],r.tourMode))
+       +(state.viewRole==='manager'?field('المشرف الفعّال',sel('repSupervisor',reps.filter(function(x){return x.role==='supervisor'||x.role==='manager';}).map(function(x){return x.name;}),r.supervisor)):'')
+       +'<button class="btn primary" onclick="saveRepSettings(\''+esc(r.name)+'\')">حفظ التعيينات</button>'
+      :'<button class="btn ghost" onclick="closeSheet()">إغلاق</button>'));
+}
+function saveRepSettings(name){
+  var r=reps.filter(function(x){return x.name===name;})[0];
+  var oldSup=r.supervisor,oldSec=r.section;
+  var secEl=document.getElementById('repSection');
+  if(secEl)r.section=secEl.value;
+  r.tourMode=document.getElementById('repTourMode').value;
+  r.supervisor=document.getElementById('repSupervisor').value;
+  closeSheet();queueSync(1);renderReps();
+  toast(oldSup!==r.supervisor?'نُقل الإشراف من '+oldSup+' إلى '+r.supervisor+' وسُجل تاريخ النقل':oldSec!==r.section?'نُقل '+name+' إلى '+secById(r.section).name:'حُفظت تعيينات '+name);
+}
+function renderAccount(){
+  if(!can('createAccounts')){
+    document.getElementById('accountBody').innerHTML='<div class="card">'+emptyState('shield','إنشاء حسابات الموظفين بيد المدير العام والمشرف المخول في '+COMPANY.name+'.')+'</div>'
+      +deptGroup('user','حسابك أنت',[
+        deptItem('user','إعدادات حسابي','حسابي وصلاحياتي وكلمة المرور والبصمة',"go('myaccount')"),
+        deptItem('users','مشرفي وحالة جولتي','مشرفي المباشر وحالة جولتي اليوم',"openReps('follow')")
+      ])+signHtml(false);
+    return;
+  }
+  document.getElementById('accountBody').innerHTML=
+    '<div class="card">'
+    +field('الاسم الكامل','<input class="input" id="acctName" placeholder="مثال: خالد المصري">')
+    +field('الدور',sel('acctRole',(state.viewRole==='manager'?ROLES.filter(function(r){return r.id!=='manager';}):ROLES.filter(function(r){return r.id==='rep';})).map(function(r){return [r.id,r.name];}),'rep'))
+    +field('القسم المخصص',sel('acctSection',allowedSections(state.city).map(function(s){return [s.id,s.name];}),allowedSections(state.city)[0]?allowedSections(state.city)[0].id:'east'))
+    +field('وضع الجولة',sel('acctTourMode',[['free','حر ضمن قسمه'],['plan','خطة مرسومة فقط']],'free'))
+    +field('رقم الجوال',phoneInputHtml('acctPhone',''))
+    +field('كلمة المرور المؤقتة','<input class="input" id="acctPass" type="password" placeholder="يغيرها عند أول دخول">')
+    +'</div>'
+    +'<button class="btn primary" onclick="saveAccount()">إنشاء الحساب</button>'
+    +signHtml(false);
+}
+function saveAccount(){
+  if(!can('createAccounts')){denyPerm('createAccounts');return;}
+  var name=document.getElementById('acctName').value.trim();
+  if(!name){toast('أدخل الاسم الكامل');return;}
+  if(!checkPhone('acctPhone','رقم الجوال',true))return;
+  var role=document.getElementById('acctRole').value;
+  var pass=document.getElementById('acctPass').value;
+  if(pass.length<6){toast('كلمة المرور المؤقتة 6 أحرف على الأقل');return;}
+  if(reps.some(function(r){return r.name===name;})){toast('يوجد موظف بهذا الاسم في الشركة');return;}
+  if(reps.some(function(r){return r.phone===phoneValue('acctPhone');})){toast('رقم الجوال مستخدم في حساب موظف آخر');return;}
+  if(role==='rep'&&COMPANY.planLimit&&COMPANY.repsUsed>=COMPANY.planLimit){toast('بلغت الشركة حد مقاعد المندوبين في خطتها ('+fmt(COMPANY.planLimit)+') — رقِّ الخطة أولًا');return;}
+  var secId=document.getElementById('acctSection').value;
+  reps.push({name:name,section:role==='rep'?secId:'all',
+    tourMode:document.getElementById('acctTourMode').value,role:role,status:'لم يبدأ اليوم',online:false,
+    visits:'0 / 0',sales:0,loc:'المستودع',supervisor:role==='supervisor'?'أيمن':(secId==='rnorth'||secId==='rsouth'?'محمد العلي':'عمار'),since:'منذ '+gregDate(0),active:true,phone:phoneValue('acctPhone')});
+  if(role==='rep')COMPANY.repsUsed++;
+  PEOPLE[name]={role:role};
+  queueSync(1);
+  toast('أُنشئ حساب '+name+' بدور '+roleById(role).name);
+  back();
+}
+/* ===== مخزون السيارة والتحميل والجرد والمرتجع والشيكات ===== */
+function setStockTab(t){state.stockTab=t;renderStock();}
+function vanValue(){return vanValueOf(ME);}
+function stockTabs(){
+  if(state.viewRole==='manager')return [['warehouse','المستودع'],['van','السيارات'],['load','تحميل'],['count','جرد'],['orders','طلبيات']];
+  if(state.viewRole==='supervisor')return [['van','سيارات فريقي'],['load','تحميل'],['count','جرد'],['orders','طلبيات']];
+  return [['van','سيارتي'],['orders','طلبياتي'],['load','كم حمّلت'],['count','جرد سيارتي']];
+}
+function vanDetailHtml(rep){
+  return '<div class="tbl"><div class="tbl-head cols-c"><span>المادة</span><span>الكمية</span><span>القيمة</span></div>'
+    +MATERIALS.map(function(m){
+      var q=vanQty(rep,m.id);
+      return '<div class="tbl-row cols-c"><span class="nm">'+esc(m.name)+(q<=3&&m.active?' '+badge('منخفض','red'):'')+'</span><span class="ltr">'+fmt(q)+' '+m.unit+'</span><span class="ltr">'+fmt(q*m.wholesale)+'</span></div>';
+    }).join('')+'</div>';
+}
+function renderStock(){
+  var role=state.viewRole,tabs=stockTabs();
+  if(!tabs.some(function(t){return t[0]===state.stockTab;}))state.stockTab='van';
+  var sub=document.querySelector('#scr-stock .appbar-sub');
+  if(sub)sub.textContent=role==='manager'?'رصيد المستودع وكل السيارات':role==='supervisor'?'سيارات فريقي وطلبياتها':'رصيد سيارتي وطلبياتي فقط';
+  var h=tabsHtml(tabs,state.stockTab,'setStockTab');
+  var vans=vanRepNames();
+  if(state.stockTab==='warehouse'&&role==='manager'){
+    h+='<div class="stats">'
+      +statCard('box',fmt(MATERIALS.reduce(function(a,m){return a+m.warehouse;},0)),'وحدة في المستودع')
+      +statCard('money',fmt(MATERIALS.reduce(function(a,m){return a+m.warehouse*m.buy;},0)),'قيمة المستودع بسعر الشراء '+state.currencyUnit)
+      +statCard('alert',fmt(MATERIALS.filter(function(m){return m.active&&m.warehouse<=40;}).length),'مادة منخفضة في المستودع')
+      +'</div><div class="tbl"><div class="tbl-head cols-c"><span>المادة</span><span>الكمية</span><span>القيمة</span></div>'
+      +MATERIALS.map(function(m){
+        return '<div class="tbl-row cols-c"><span class="nm">'+esc(m.name)+(m.active&&m.warehouse<=40?' '+badge('منخفض','red'):'')+(m.active?'':' '+badge('موقوفة','red'))+'</span><span class="ltr">'+fmt(m.warehouse)+' '+m.unit+'</span><span class="ltr">'+fmt(m.warehouse*m.buy)+'</span></div>';
+      }).join('')+'</div>'+exportBar('report');
+  }else if(state.stockTab==='van'){
+    if(role==='rep'){
+      h+='<div class="stats">'+statCard('truck',fmt(vanUnits(ME)),'وحدة في سيارتي')
+        +statCard('money',fmt(vanValueOf(ME)),'قيمة مخزون سيارتي '+state.currencyUnit)+'</div>'
+        +vanDetailHtml(ME)+exportBar('report');
+    }else{
+      if(!state.vanPick||vans.indexOf(state.vanPick)<0)state.vanPick=vans[0];
+      h+='<div class="stats">'+statCard('truck',fmt(vans.length),role==='manager'?'سيارة في الشركة':'سيارة في فريقي')
+        +statCard('money',fmt(vans.reduce(function(a,r){return a+vanValueOf(r);},0)),'قيمة مخزون السيارات '+state.currencyUnit)+'</div>'
+        +vans.map(function(r){
+          var todayQty=vanLoads.filter(function(l){return l.rep===r&&l.when.indexOf('اليوم')===0;}).reduce(function(a,l){return a+l.qty;},0);
+          return '<button class="rowitem" onclick="state.vanPick=\''+esc(r)+'\';renderStock()">'+avatarHtml(r)
+            +'<span class="grow"><span class="t sm">سيارة '+esc(r)+'</span>'
+            +'<span class="s">'+fmt(vanUnits(r))+' وحدة — قيمتها '+moneyText(vanValueOf(r))+'<br>حُمّل عليها اليوم '+fmt(todayQty)+' وحدة</span></span>'
+            +(state.vanPick===r?badge('معروضة','amber'):ic('chev',20))+'</button>';
+        }).joi

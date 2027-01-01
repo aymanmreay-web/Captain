@@ -1,128 +1,4 @@
-lue;renderReports()"))
-  +(state.viewRole==='rep'?field('المندوب',sel('fairRep',[ME],ME))
-    :field('المندوب',sel('fairRep',[['all','كل مندوبي نطاقي']].concat(rows.map(function(r){return r.name;})),state.fairRep||'all',"state.fairRep=this.value;renderReports()")))
-  +'</div>'
-  +'<div class="card"><p class="para">المقارنة منسوبة لعملاء خطة كل مندوب وأيام عمله: الأرقام المعروضة لكل 10 عملاء خطة في يوم عمل واحد، فلا يظلم صاحب الحي الصغير.</p></div>';
- if(state.viewRole==='rep'){
-   var me=rows[0];
-   h+=ind3([statCard('check',fmt(me.visitsPer10),'زيارة لكل 10 عملاء خطة يوميًا'),
-     statCard('money',fmt(me.salesPer10),'مبيعات لكل 10 عملاء خطة يوميًا '+state.currencyUnit),
-     statCard('route',fmt(me.coverage)+'%','تغطية قسمي — قبض '+fmt(me.collectedPer10)+' لكل 10 يوميًا')])
-    +barChart('أدائي منسوبًا لخطتي',[['زيارات /10/يوم',me.visitsPer10],['مبيعات /10/يوم',me.salesPer10],['قبض /10/يوم',me.collectedPer10]])
-    +'<div class="card">'+kv('عملاء خطتي',fmt(me.planCust))+kv('أيام عملي في الفترة',fmt(me.workdays))
-    +kv('زياراتي',fmt(me.visits))+kv('مبيعاتي',money(me.sales))+kv('قبضي',money(me.collected))+'</div>';
-   return h;
- }
- h+=ind3([statCard('users',fmt(rows.length),'مندوبًا في المقارنة'),
-   statCard('money',fmt(rows.reduce(function(a,r){return a+r.sales;},0)),'مبيعات الفترة '+state.currencyUnit),
-   statCard('check',fmt(rows.reduce(function(a,r){return a+r.visits;},0)),'زيارة في الفترة')])
-  +barChart('مبيعات لكل 10 عملاء خطة يوميًا — '+state.currencyUnit,shown.map(function(r){return [r.name,r.salesPer10];}))
-  +'<div class="tbl"><div class="tbl-head" style="grid-template-columns:1.2fr .7fr .7fr .8fr .8fr"><span>المندوب</span><span>عملاء خطته</span><span>أيام عمله</span><span>زيارات /10/يوم</span><span>مبيعات /10/يوم</span></div>'
-  +shown.map(function(r){
-    return '<button class="tbl-row" style="grid-template-columns:1.2fr .7fr .7fr .8fr .8fr" onclick="fairDetailSheet(\''+esc(r.name)+'\')"><span class="nm">'+esc(r.name)+'</span><span class="ltr">'+fmt(r.planCust)+'</span><span class="ltr">'+fmt(r.workdays)+'</span><span class="ltr">'+fmt(r.visitsPer10)+'</span><span class="ltr">'+fmt(r.salesPer10)+'</span></button>';
-  }).join('')+'</div>'
-  +shown.map(function(r){
-    return '<div class="card"><div class="flex-c"><span class="tile-icon amber">'+ic('user',22)+'</span><div class="f1m"><div class="b700">'+esc(r.name)+'</div><div class="muted fs12 mt4">'+fmt(r.planCust)+' عميل خطة — '+fmt(r.workdays)+' يوم عمل — تغطية '+fmt(r.coverage)+'%</div></div></div>'
-     +kv('زيارات لكل 10 عملاء خطة يوميًا','<span class="ltr">'+fmt(r.visitsPer10)+'</span>')
-     +kv('مبيعات لكل 10 عملاء خطة يوميًا',money(r.salesPer10))
-     +kv('قبض لكل 10 عملاء خطة يوميًا',money(r.collectedPer10))
-     +kv('الإجمالي في الفترة',fmt(r.visits)+' زيارة — '+moneyText(r.sales)+' مبيعات — '+moneyText(r.collected)+' قبض')+'</div>';
-  }).join('');
- return h;
-}
-function fairDetailSheet(name){
- var r=fairRows().filter(function(x){return x.name===name;})[0];if(!r)return;
- openSheet('أداء '+name,'منسوب لعملاء خطته وأيام عمله — '+(state.fairPeriod==='month'?'الشهر':'الأسبوع'),
-  '<div class="card">'+kv('عملاء الخطة',fmt(r.planCust))+kv('أيام العمل',fmt(r.workdays))
-  +kv('الزيارات',fmt(r.visits)+' — '+fmt(r.visitsPer10)+' لكل 10 عملاء يوميًا')
-  +kv('المبيعات',money(r.sales)+' — '+moneyText(r.salesPer10)+' لكل 10 عملاء يوميًا')
-  +kv('القبض',money(r.collected)+' — '+moneyText(r.collectedPer10)+' لكل 10 عملاء يوميًا')
-  +kv('التغطية',fmt(r.coverage)+'%')+'</div>');
-}
-var NEW_REPORT_TABS={noorder:noorderReportHtml,exceptions:exceptionsReportHtml,variance:varianceReportHtml,
- chequesdue:chequesReportHtml,covtrend:coverageTrendHtml,fair:fairReportHtml};
-var _renderReports=renderReports;
-renderReports=function(){
- var fn=NEW_REPORT_TABS[state.reportTab];
- if(!fn){_renderReports();return;}
- var branch=state.reportBranch||'general';
- document.getElementById('reportsBody').innerHTML=reportHeaderHtml(branch)+fn()+signHtml(false);
-};
-invoicesLog.push({no:1033,type:'عميل',who:'سوبر ماركت الوعر',customerId:9,district:'الوعر',rep:'سارة النجار',pay:'cash',total:640,paid:300,returnsValue:0,daysAgo:2,date:gregDate(2),status:'cancelled',cancelledBy:'أيمن',cancelReason:'سعر بند مختلف عن المعتمد — أعيد إصدارها',lineItems:[{mat:'m3',qty:16,price:40}],payments:[{amount:300,method:'cash',when:gregDate(2),by:'سارة النجار'}]});
-/* مسح باركود المادة في فاتورة جديدة */
-function barcodeSheet(){
- var c=invCustomer();var tier=c?tierForCustomer(c):'consumer';
- var mats=MATERIALS.filter(function(m){return m.active;});
- openSheet('مسح باركود المادة',(c?esc(c.name)+' — ':'')+tierLabel(tier),
-  '<div class="scan-frame"><div><div class="scan-lines" aria-hidden="true">'
-  +[3,1,2,1,4,1,2,3,1,2,1,4,2,1,3].map(function(w){return '<i style="width:'+(w*2)+'px"></i>';}).join('')
-  +'</div><p class="para center" style="color:var(--cap-on-header)">وجّه الكاميرا إلى باركود المادة</p></div></div>'
-  +field('المادة المقروءة بالباركود',sel('barcodeMat',mats.map(function(m){return [m.id,m.name+' — '+m.code];}),mats[0].id,"barcodePreview()"))
-  +field('الكمية','<input class="input" id="barcodeQty" inputmode="numeric" value="1">')
-  +'<div class="card" id="barcodePreview"></div>'
-  +'<div class="btn-row"><button class="btn ghost" onclick="barcodeCamera()">'+ic('camera',18)+' فتح الكاميرا</button>'
-  +'<button class="btn amber" onclick="barcodeAdd()">'+ic('qr',18)+' محاكاة المسح والإضافة</button></div>');
- barcodePreview();
-}
-function barcodePreview(){
- var el=document.getElementById('barcodePreview');if(!el)return;
- var m=matById(document.getElementById('barcodeMat').value);
- var c=invCustomer();var tier=c?tierForCustomer(c):'consumer';
- el.innerHTML=kv('المادة',esc(m.name))+kv('الباركود','<span class="ltr">'+m.code+'</span>')
-  +kv('سعر '+m.unit+' لهذا العميل',money(m[tier])+' — '+tierLabel(tier))
-  +kv('في السيارة',fmt(vanQty(ME,m.id))+' '+m.unit);
-}
-function barcodeCamera(){
- if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('الكاميرا غير متاحة على هذا الجهاز — استخدم محاكاة المسح');return;}
- navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(function(stream){
-   stream.getTracks().forEach(function(t){t.stop();});
-   toast('الكاميرا جاهزة — وجّهها إلى الباركود ثم أكّد بمحاكاة المسح');
- }).catch(function(){toast('تعذر فتح الكاميرا — استخدم محاكاة المسح');});
-}
-function barcodeAdd(){
- var m=matById(document.getElementById('barcodeMat').value);
- var qty=Math.max(1,parseInt(document.getElementById('barcodeQty').value,10)||1);
- if(!state.invItems)state.invItems=[];
- var line=state.invItems.filter(function(it){return it.mat===m.id;})[0];
- if(line)line.qty+=qty;else state.invItems.push({mat:m.id,qty:qty});
- var c=invCustomer();var tier=c?tierForCustomer(c):'consumer';
- closeSheet();renderInvoice();
- toast('أُضيفت '+m.name+' × '+fmt(qty)+' بسعر '+tierLabel(tier)+' '+moneyText(m[tier]));
-}
-var _renderInvoice=renderInvoice;
-renderInvoice=function(){
- _renderInvoice();
- var body=document.getElementById('invoiceBody');
- var addBtn=[].slice.call(body.querySelectorAll('button')).filter(function(b){return b.textContent.indexOf('إضافة بند')>-1;})[0];
- if(addBtn){
-   var b=document.createElement('button');b.className='btn primary';b.id='barcodeBtn';
-   b.innerHTML=ic('qr',18)+' مسح باركود المادة';
-   b.onclick=barcodeSheet;
-   addBtn.parentNode.insertBefore(b,addBtn);
-   var sp=document.createElement('div');sp.className='sp8';
-   addBtn.parentNode.insertBefore(sp,addBtn);
- }
-};
-/* مشاركة الفاتورة وسند القبض واتساب */
-function waShareSheet(title,who,phone,text){
- var digits=phone?('963'+phoneDigits(phone).slice(1)):'';
- var href=digits?('https://wa.me/'+digits+'?text='+encodeURIComponent(text)):('https://wa.me/?text='+encodeURIComponent(text));
- openSheet(title,esc(who),
-  '<div class="wa-preview">'+esc(text)+'</div><div class="sp12"></div>'
-  +'<a class="btn amber" href="'+href+'" target="_blank" rel="noopener">'+waIcon(20)+' إرسال واتساب'+(phone?' إلى <span class="ltr">'+fmtPhone(phone)+'</span>':'')+'</a>'
-  +'<div class="sp8"></div><button class="btn ghost" onclick="copyWaText()">نسخ النص</button>');
- window._waText=text;
-}
-function copyWaText(){
- var t=window._waText||'';
- if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){toast('نُسخ النص — الصقه في واتساب');}).catch(function(){toast('تعذر النسخ على هذا الجهاز');});
- else toast('النسخ غير متاح على هذا الجهاز');
-}
-function whatsappInvoice(no){
- var inv=invByNo(no);if(!inv)return;
- var c=inv.customerId?custById(inv.customerId):null;
- var lines=(inv.lineItems||[]).map(function(it){var m=matById(it.mat);return '- '+m.name+' × '+fmt(it.qty)+' '+m.unit+' = '+moneyText(it.qty*it.price);}).join('\n');
- var text='مرحبًا '+(c?c.owner:inv.who)+'،\nفاتورتكم رقم '+inv.no+' من '+COMPANY.name+' بتاريخ '+inv.date+':\n'+lines
++'،\nفاتورتكم رقم '+inv.no+' من '+COMPANY.name+' بتاريخ '+inv.date+':\n'+lines
   +'\nالإجمالي: '+moneyText(inv.total)+'\nالمدفوع: '+moneyText(inv.paid||0)+'\nالمتبقي: '+moneyText(invRemaining(inv))
   +'\nشكرًا لتعاملكم معنا.\n'+COMPANY.name;
  waShareSheet('مشاركة الفاتورة واتساب',inv.who,c?c.phone:'',text);
@@ -687,4 +563,149 @@ function platformReportsHtml(){
     return '<button class="rowitem" onclick="platformCompanySheet(\''+x.co.id+'\')"><span class="tile-icon amber">'+ic('building',22)+'</span>'
      +'<span class="grow"><span class="t sm">'+esc(x.co.name)+'</span><span class="s">آخر نشاط قبل '+fmt(x.lastActiveDays)+' يومًا — '+esc(x.co.status)+'</span></span>'
      +badge('خاملة','red')+'</button>';
-  }).join(''):emptyState('building','لا شركات 
+  }).join(''):emptyState('building','لا شركات خاملة منذ 30 يومًا فأكثر.'))
+  +'<div class="sec-title">طلبات جغرافيا معلقة</div>'
+  +(pendingGeo.length?pendingGeo.map(function(r){
+    return '<div class="rowitem"><span class="tile-icon amber">'+ic('pin',22)+'</span>'
+     +'<span class="grow"><span class="t sm">'+esc(r.kind)+': '+esc(r.name)+'</span><span class="s">'+esc(r.company)+' — '+esc(r.where)+' — طلبه '+esc(r.by)+'</span></span>'
+     +'<span class="row-actions" style="width:auto"><button class="btn primary sm" onclick="approveGeoRequest('+r.id+')">اعتماد</button><button class="btn danger sm" onclick="rejectGeoRequest('+r.id+')">رفض</button></span></div>';
+  }).join(''):emptyState('pin','لا طلبات جغرافيا معلقة.'));
+ return h;
+}
+function platformReportsPdf(paper){
+ paper=paper||'a4';
+ openPlatformModal('معاينة الإخراج — تقارير مالك المنصة',gregDate(0),
+  '<div class="paper-switch" role="group" aria-label="وجهة الإخراج">'+PAPERS.map(function(p){
+    return '<button class="'+(p[0]===paper?'on':'')+'" onclick="platformPaperPreview(\''+p[0]+'\')">'+p[1]+'</button>';
+  }).join('')+'</div>'
+  +'<div class="paper-wrap" id="platformPaperWrap">'+docHtml('platform',paper)+'</div>'
+  +'<div class="btn-row"><button class="btn amber" onclick="platformExecutePrint()">'+ic('download',18)+' تنزيل بقياس <span id="platformPaperName">'+paperName(paper)+'</span></button>'
+  +'<button class="btn ghost" onclick="closePlatformModal()">إغلاق</button></div>');
+ state.platformPaper=paper;
+ drawDocQr('platform',document.getElementById('platformModal'));
+}
+function platformPaperPreview(p){
+ state.platformPaper=p;
+ document.querySelectorAll('.platform-modal .paper-switch button').forEach(function(b,i){
+   b.classList.toggle('on',PAPERS[i][0]===p);
+ });
+ document.getElementById('platformPaperWrap').innerHTML=docHtml('platform',p);
+ document.getElementById('platformPaperName').textContent=paperName(p);
+ drawDocQr('platform',document.getElementById('platformModal'));
+}
+function platformExecutePrint(){
+ var p=state.platformPaper||'a4';
+ state.printLog.unshift({kind:'platform',title:'تقارير مالك المنصة',paper:p,copies:1,when:gregDate(0),
+   reprint:state.printLog.some(function(j){return j.kind==='platform';}),printer:state.myPrinter.name});
+ downloadDocPdf('platform',p,1,document.querySelector('#platformPaperWrap .doc'));
+}
+var _renderPlatform=renderPlatform;
+renderPlatform=function(){
+ _renderPlatform();
+ var nav=document.querySelector('.platform-nav');
+ if(nav&&!nav.querySelector('[data-plat-reports]')){
+   var b=document.createElement('button');
+   b.setAttribute('data-plat-reports','1');
+   b.innerHTML=ic('chart',20)+' تقارير المنصة';
+   b.onclick=function(){setPlatformTab('reports');};
+   var sign=nav.querySelector('.sign');
+   if(sign)nav.insertBefore(b,sign);else nav.appendChild(b);
+ }
+ if(state.platformTab==='reports'){
+   nav.querySelectorAll('button').forEach(function(x){x.classList.remove('on');});
+   var rb=nav.querySelector('[data-plat-reports]');
+   if(rb)rb.classList.add('on');
+   var main=document.querySelector('.platform-main');
+   if(main)main.innerHTML=platformReportsHtml();
+ }
+};
+
+
+/* ===== دراسة 15: متابعات ومزامنة وتدقيق كتقارير، وطابعة المستخدم وافتراضي الشركة ===== */
+BRANCH_TABS.dist.push(['followups','متابعات مستحقة']);
+BRANCH_TABS.general.push(['syncqueue','طابور المزامنة'],['audit','سجل تدقيق بشري']);
+state.followState='all';state.followReason='all';
+state.syncType='all';state.auditActor='all';state.auditSev='all';
+function scopedFollowUps(){
+ return followUps.filter(function(f){
+   if(state.viewRole==='manager')return true;
+   if(state.viewRole==='supervisor')return teamRepNames().indexOf(f.rep)>-1||f.rep===ME;
+   return f.rep===ME;
+ }).slice().sort(function(a,b){return a.date<b.date?-1:1;});
+}
+function followupsReportHtml(){
+ var all=scopedFollowUps();
+ var reasons=[];all.forEach(function(f){if(reasons.indexOf(f.reason)<0)reasons.push(f.reason);});
+ var stateOf=function(f){return f.done?'done':(f.date<datePlus(0)?'overdue':f.date===datePlus(0)?'due':'upcoming');};
+ var list=all.filter(function(f){
+   return (state.followState==='all'||stateOf(f)===state.followState)
+     &&(state.followReason==='all'||f.reason===state.followReason);
+ });
+ var due=all.filter(function(f){return stateOf(f)==='due';}).length;
+ var over=all.filter(function(f){return stateOf(f)==='overdue';}).length;
+ var h=scopeLine()
+  +'<div class="flt-grid">'
+  +field('الحالة',sel('followState',[['all','كل الحالات'],['due','مستحقة اليوم'],['overdue','متأخرة'],['upcoming','قادمة'],['done','أُنجزت']],state.followState,"state.followState=this.value;renderReports()"))
+  +field('سبب المتابعة',sel('followReason',[['all','كل الأسباب']].concat(reasons),state.followReason,"state.followReason=this.value;renderReports()"))
+  +'</div>'
+  +ind3([statCard('calendar',fmt(due),'متابعة مستحقة اليوم'),
+    statCard('alert',fmt(over),'متابعة متأخرة'),
+    statCard('check',fmt(all.filter(function(f){return f.done;}).length),'متابعة أُنجزت')])
+  +barChart('المتابعات بحسب حالتها',[['مستحقة اليوم',due],['متأخرة',over],
+    ['قادمة',all.filter(function(f){return stateOf(f)==='upcoming';}).length],
+    ['أُنجزت',all.filter(function(f){return f.done;}).length]])
+  +'<div class="tbl"><div class="tbl-head" style="grid-template-columns:1.2fr .8fr .8fr 1fr"><span>العميل</span><span>الحي</span><span>الموعد</span><span>السبب</span></div>'
+  +list.map(function(f){var c=custById(f.customerId);
+    return '<button class="tbl-row" style="grid-template-columns:1.2fr .8fr .8fr 1fr" onclick="openCustomer('+c.id+')"><span class="nm">'+esc(c.name)+'</span><span>'+districtLabel(c.district)+'</span><span>'+fmtDateInput(f.date)+'</span><span>'+esc(f.reason)+'</span></button>';
+  }).join('')+'</div>';
+ if(!list.length)h+=emptyState('calendar','لا متابعات مطابقة للفلاتر في نطاقك.');
+ h+=list.filter(function(f){return !f.done;}).map(function(f){
+   var c=custById(f.customerId);
+   return '<div class="rowitem visit-row"><span class="tile-icon amber">'+ic('calendar',22)+'</span>'
+    +'<button class="grow ta-r" onclick="openCustomer('+c.id+')"><span class="t sm">'+esc(c.name)+'</span>'
+    +'<span class="s">'+districtLabel(c.district)+' — '+esc(f.reason)+' — موعدها '+fmtDateInput(f.date)+'</span></button>'
+    +badge(stateOf(f)==='overdue'?'متأخرة':'مستحقة',stateOf(f)==='overdue'?'red':'amber')
+    +'<span class="row-actions visit-actions"><button class="btn amber sm" onclick="startVisit('+c.id+')">زيارة</button>'
+    +'<button class="btn ghost sm" onclick="doneFollowUp('+f.id+')">أُنجزت</button></span></div>';
+ }).join('');
+ return h;
+}
+function syncReportHtml(){
+ var types=[];syncItems.forEach(function(x){if(types.indexOf(x.type)<0)types.push(x.type);});
+ var list=syncItems.filter(function(x){return state.syncType==='all'||x.type===state.syncType;});
+ var h=scopeLine()
+  +'<div class="flt-grid">'
+  +field('نوع العملية',sel('syncType',[['all','كل العمليات']].concat(types),state.syncType,"state.syncType=this.value;renderReports()"))
+  +field('حالة الاتصال',sel('syncConn',[['all',state.offline?'لا اتصال الآن':'متصل الآن']],'all'))
+  +'</div>'
+  +ind3([statCard('sync',fmt(syncItems.length),'عملية معلقة'),
+    statCard('alert',fmt(syncItems.reduce(function(a,x){return a+x.tries;},0)),'محاولة إرسال'),
+    statCard('clock',state.lastSync,'آخر مزامنة ناجحة')])
+  +barChart('عمليات معلقة بحسب نوعها',types.length?types.map(function(t){
+      return [t,syncItems.filter(function(x){return x.type===t;}).length];
+    }):[['لا عمليات معلقة',0]])
+  +'<div class="tbl"><div class="tbl-head" style="grid-template-columns:.7fr 1.4fr .8fr .6fr"><span>النوع</span><span>العملية</span><span>الوقت</span><span>محاولات</span></div>'
+  +list.map(function(x){
+    return '<div class="tbl-row" style="grid-template-columns:.7fr 1.4fr .8fr .6fr"><span class="nm">'+esc(x.type)+'</span><span>'+esc(x.title)+'<br><span class="muted fs12">'+esc(x.reason)+'</span></span><span>'+esc(x.when)+'</span><span class="ltr">'+fmt(x.tries)+'</span></div>';
+  }).join('')+'</div>';
+ if(!syncItems.length)h+=emptyState('sync','كل شيء متزامن — لا عمليات معلقة.');
+ else h+='<button class="btn primary" onclick="retrySync();renderReports()">'+ic('sync',18)+' إعادة محاولة المزامنة ('+fmt(syncItems.length)+')</button>';
+ return h;
+}
+function auditReportHtml(){
+ if(state.viewRole!=='manager'){
+   return scopeLine()+'<div class="card">'+emptyState('shield','سجل التدقيق بيد المدير العام داخل '+COMPANY.name+' — من غيّر سعرًا أو سقفًا أو صلاحية ومتى، بلغة بشرية.')+'</div>';
+ }
+ var actors=[];auditLog.forEach(function(a){if(actors.indexOf(a.who)<0)actors.push(a.who);});
+ var sevOf=function(a){return a.kind==='perm'||a.kind==='credit'?'high':a.kind==='price'?'mid':'low';};
+ var list=auditLog.filter(function(a){
+   return (state.auditFilter==='all'||a.kind===state.auditFilter)
+     &&(state.auditActor==='all'||a.who===state.auditActor)
+     &&(state.auditSev==='all'||sevOf(a)===state.auditSev);
+ });
+ var kindName={price:'أسعار',credit:'سقوف دين',perm:'صلاحيات',invoice:'فواتير'};
+ var h=scopeLine()
+  +'<div class="flt-grid">'
+  +field('نوع التغيير',sel('auditFilter2',[['all','كل التغييرات'],['price','الأسعار'],['credit','سقوف الدين'],['perm','الصلاحيات'],['invoice','الفواتير']],state.auditFilter,"state.auditFilter=this.value;renderReports()"))
+  +field('الفاعل',sel('auditActor',[['all','كل الفاعلين']].concat(actors),state.auditActor,"state.auditActor=this.value;renderReports()"))
+  +field('الشدة',sel('auditSev',[['all','كل الشدات'],['
