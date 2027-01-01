@@ -388,6 +388,7 @@ async function syncQueueNow(manual){
     while(i<q.length){
       var item=q[i];
       try{
+        if(item.payload.table==='day_closures'&&item.payload.row)delete item.payload.row.cash_difference_amount;
         if(item.kind==='insert')await api('/rest/v1/'+item.payload.table,{method:'POST',headers:{Prefer:'return=minimal'},body:item.payload.row});
         else if(item.kind==='upsert')await api('/rest/v1/'+item.payload.table+'?on_conflict='+item.payload.onConflict,{method:'POST',headers:{Prefer:'return=minimal,resolution=merge-duplicates'},body:item.payload.row});
         else if(item.kind==='delete')await api('/rest/v1/'+item.payload.table+'?'+item.payload.filter,{method:'DELETE',headers:{Prefer:'return=minimal'}});
@@ -400,6 +401,7 @@ async function syncQueueNow(manual){
         drop(item.qid);done++;
       }catch(e){
         if(isIdempotentConflict(item,e)){drop(item.qid);done++;continue;}
+        if(item.payload.table==='visits'&&item.payload.row&&item.payload.row.tour_id&&/مرجع|foreign key/i.test(e.message)){item.payload.row.tour_id=null;q=syncQueueItems().map(function(x){return x.qid===item.qid?item:x;});syncQueueSave(q);continue;}
         item.attempts=(item.attempts||0)+1;item.last_error=e.message;
         var fatal=(e.status>=400&&e.status<500&&e.status!==401&&e.status!==408&&e.status!==429);
         if(fatal){
@@ -694,10 +696,4 @@ function applyPickedDistrict(prefix,dist,p,info,adjustBorder){
   if(secEl&&sec){secEl.value=sec.id;formSectionChanged(prefix);}
   var distEl=document.getElementById(prefix+'District');
   if(distEl)distEl.value=dist;
-  if(info)info.innerHTML='الإحداثيات: <span class="ltr">'+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م — '+districtLabel(dist);
-  if(adjustBorder){
-    var nbUuid=nbUuidByName(dist);
-    if(nbUuid&&navigator.onLine){
-      rpc('adjust_border_for_customer',{p_target_nb:nbUuid,p_lat:p.lat,p_lng:p.lng,p_max_shift_m:20,p_pad_m:10})
-        .then(function(res){
-          if(res&&res.adjusted)toast('ثُبّت الزبون ف
+  if(info)info.innerHTML='الإحداثيات: <span class="ltr">'+p.lat.toFixed(5)+', '+p.lng.

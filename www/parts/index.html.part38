@@ -1,4 +1,10 @@
-ي '+districtLabel(dist)+' وعُدّل الحد ('+fmt(res.distance_m)+' م)');
+toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م — '+districtLabel(dist);
+  if(adjustBorder){
+    var nbUuid=nbUuidByName(dist);
+    if(nbUuid&&navigator.onLine){
+      rpc('adjust_border_for_customer',{p_target_nb:nbUuid,p_lat:p.lat,p_lng:p.lng,p_max_shift_m:20,p_pad_m:10})
+        .then(function(res){
+          if(res&&res.adjusted)toast('ثُبّت الزبون في '+districtLabel(dist)+' وعُدّل الحد ('+fmt(res.distance_m)+' م)');
           else if(res&&res.queued_request)toast('ثُبّت الزبون في '+districtLabel(dist)+' وأُرسل طلب تعديل الحد للمدير');
           else toast('ثُبّت الزبون في '+districtLabel(dist));
         }).catch(function(){toast('ثُبّت الزبون في '+districtLabel(dist));});
@@ -551,11 +557,4 @@ function mapNotifications(){
   var iconByType={credit:'alert',tour:'route',sync:'sync',plan:'plan',code:'qr',cheque:'money',account:'users'};
   notifications=(DB.notifications||[]).map(function(n,i){
     var c=customers.filter(function(x){return x._uuid===n.target_id;})[0];
-    return {id:i+1,_uuid:n.id,critical:!!n.is_critical,icon:iconByType[n.type]||'bell',
-      title:n.title_ar||'',body:n.body_ar||'',when:timeLabel(n.created_at),
-      read:!!n.is_read,target:n.target_type==='customer'?'profile':(n.target_type||'home'),
-      customerId:c?c.id:null,owner:ME};
-  });
-  /* طلبات الحسابات المعلقة تصل المدير كإشعار وإدارة من قسم الإدارة */
-  if(state.viewRole==='manager'){
-    (DB.requ
+    return {id:i+1,_uuid:n.id,critical:!!n.is_critical,i

@@ -1,4 +1,15 @@
-ate.invType==='customer'?custById(state.invCustomerId):null;
+=='defer'?'waiting':'closed';
+  c.lastDays=0;
+  visitItems=null;state.proof=null;state.proofMatch=null;state.proofDistance=null;
+  afterSave('سُجلت الزيارة: '+labels[r]+' — '+c.name);
+  back();back();
+};
+openInvoice=function(){
+  if(!state.invCustomerId&&customers.length)state.invCustomerId=customers[0].id;
+  go('invoice');
+};
+saveInvoice=function(){
+  var c=state.invType==='customer'?custById(state.invCustomerId):null;
   var total=invTotal();
   if(total<=0){toast('أضف بندًا واحدًا على الأقل بكمية أكبر من صفر');return;}
   if(state.invType!=='customer'){
@@ -317,6 +328,7 @@ saveOrder=function(){
   if(qty<=0){toast('أدخل كمية الطلبية');return;}
   var veh=vehicleForRepName(rep);
   var wh=(DB.warehouses||[])[0];
+  if(!veh||!wh){toast('لا يمكن إرسال الطلبية: لا توجد سيارة للمندوب أو مستودع — راجع المدير');return;}
   var orderId=luuid();
   enqueue('insert',{table:'loading_orders',row:{id:orderId,company_id:ctx.company_id,
     representative_id:repUuidByName(rep),vehicle_id:veh?veh.id:null,warehouse_id:wh?wh.id:null,
@@ -657,15 +669,4 @@ togglePerm=function(id){
         is_granted:state.perms[state.permRole][id],updated_by:ctx.profile_id}},'صلاحية '+permById(id).name);
   }
   afterSave(null);
-  renderScreen(state.screen);
-};
-toggleSection=function(id){
-  state.enabledSections[id]=state.enabledSections[id]===false?true:false;
-  lstore('captain-enabled-sections',state.enabledSections);
-  renderScreen(state.screen);
-};
-saveCompanySettings=function(){
-  var name=document.getElementById('coName').value.trim()||COMPANY.name;
-  var sector=document.getElementById('coSector').value.trim();
-  var address=document.getElementById('coAddress').value.trim();
-  var prefix=document.ge
+  renderScreen(stat

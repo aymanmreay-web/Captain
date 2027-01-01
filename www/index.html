@@ -9953,6 +9953,7 @@ async function syncQueueNow(manual){
     while(i<q.length){
       var item=q[i];
       try{
+        if(item.payload.table==='day_closures'&&item.payload.row)delete item.payload.row.cash_difference_amount;
         if(item.kind==='insert')await api('/rest/v1/'+item.payload.table,{method:'POST',headers:{Prefer:'return=minimal'},body:item.payload.row});
         else if(item.kind==='upsert')await api('/rest/v1/'+item.payload.table+'?on_conflict='+item.payload.onConflict,{method:'POST',headers:{Prefer:'return=minimal,resolution=merge-duplicates'},body:item.payload.row});
         else if(item.kind==='delete')await api('/rest/v1/'+item.payload.table+'?'+item.payload.filter,{method:'DELETE',headers:{Prefer:'return=minimal'}});
@@ -9965,6 +9966,7 @@ async function syncQueueNow(manual){
         drop(item.qid);done++;
       }catch(e){
         if(isIdempotentConflict(item,e)){drop(item.qid);done++;continue;}
+        if(item.payload.table==='visits'&&item.payload.row&&item.payload.row.tour_id&&/مرجع|foreign key/i.test(e.message)){item.payload.row.tour_id=null;q=syncQueueItems().map(function(x){return x.qid===item.qid?item:x;});syncQueueSave(q);continue;}
         item.attempts=(item.attempts||0)+1;item.last_error=e.message;
         var fatal=(e.status>=400&&e.status<500&&e.status!==401&&e.status!==408&&e.status!==429);
         if(fatal){
@@ -11842,6 +11844,7 @@ saveOrder=function(){
   if(qty<=0){toast('أدخل كمية الطلبية');return;}
   var veh=vehicleForRepName(rep);
   var wh=(DB.warehouses||[])[0];
+  if(!veh||!wh){toast('لا يمكن إرسال الطلبية: لا توجد سيارة للمندوب أو مستودع — راجع المدير');return;}
   var orderId=luuid();
   enqueue('insert',{table:'loading_orders',row:{id:orderId,company_id:ctx.company_id,
     representative_id:repUuidByName(rep),vehicle_id:veh?veh.id:null,warehouse_id:wh?wh.id:null,
@@ -12670,7 +12673,7 @@ navItems=function(){
   NAV_PARENT.fin=NAV_PARENT.wh=NAV_PARENT.stock='more';
   if(r==='manager'){
     delete NAV_PARENT.fin;delete NAV_PARENT.wh;NAV_PARENT.stock='wh';
-    return [home,n('fin','المبيعات','wallet',"go('fin')"),n('mgmt','الإدارة','building',"go('mgmt')",true),n('wh','المخزون','box',"go('wh')"),more];
+    return [home,n('fin','المبيعات','wallet',"go('fin')"),n('mgmt','الإدارة','building',"go('mgmt')"),n('wh','المخزون','box',"go('wh')"),more];
   }
   if(r==='supervisor')return [home,n('reps','فريقي','users',"openReps('team')"),map,cust,more];
   delete NAV_PARENT.stock;
@@ -12680,8 +12683,7 @@ var _roleHome=renderHome;
 renderHome=function(){
   _roleHome();
   var body=document.getElementById('homeBody');if(!body)return;
-  var grid=body.querySelector('.action-grid');
-  if(grid){var t=grid.previousElementSibling;if(t&&t.classList.contains('sec-title'))t.remove();grid.remove();}
+  body.querySelectorAll('.action-grid').forEach(function(grid){var t=grid.previousElementSibling;if(t&&t.classList.contains('sec-title'))t.remove();grid.remove();});
   var tasks={
     rep:[['route','ابدأ جولتي','خطة اليوم والتتبع',"go('tour')"],['receipt','فاتورة جديدة','بيع وقبض',"openInvoice()"],['wallet','إغلاق يومي','النقد والجرد والمزامنة',"openDayCloseWizard()"]],
     supervisor:[['users','متابعة فريقي','من في جولة ومن لم يبدأ',"openReps('follow')"],['plan','خطط التوزيع','خطة كل مندوب',"go('plans')"],['truck','طلبيات التحميل','سيارات فريقي',"openStock('orders')"]],
@@ -12704,6 +12706,44 @@ async function setStockRule(on){
   try{await rpc('set_block_negative_stock',{p_on:on});closeSheet();toast(on?'مُنع البيع بالسالب':'سُمح بالبيع بالسالب');}
   catch(e){toast('تعذّر الحفظ: '+e.message);}
 }
+
+/* ===== خطة اليوم أولًا: الجولة تفتح على حيها والرئيسية تعرضها ===== */
+function repTodayPlan(){var p=state.viewRole==='rep'&&ctx?myPlanToday():null;if(p&&p.status!=='جارية الآن'&&p.day!==todayName())p=null;return p&&p.districts&&p.districts.length?p:null;}
+var _planTour=renderTour;
+renderTour=function(){
+  var p=repTodayPlan();
+  if(p&&!state.tourOn&&!state.tourDistrict)state.tourDistrict=p.districts[0];
+  _planTour();
+};
+function openTodayPlan(){var p=repTodayPlan();if(p&&!state.tourOn)state.tourDistrict=p.districts[0];go('tour');}
+var _planHome=renderHome;
+renderHome=function(){
+  _planHome();
+  var p=repTodayPlan(),body=document.getElementById('homeBody');
+  if(!p||!body)return;
+  body.insertAdjacentHTML('afterbegin','<div class="card"><h3>خطة اليوم: '+esc(p.name)+'</h3><p class="para">'+esc(p.districts.join('، '))+'</p><button class="btn amber" onclick="openTodayPlan()">ابدأ من خطة اليوم</button></div>');
+};
+
+/* ===== لا تحرّك ولا بيع بسيارة فارغة دون علم ===== */
+function myVanEmpty(){return state.viewRole==='rep'&&!MATERIALS.some(function(m){return vanQty(ME,m.id)>0;});}
+var _startTour=startTourHere;
+startTourHere=function(fromPlan){
+  if(!myVanEmpty())return _startTour(fromPlan);
+  openSheet('سيارتك فارغة','',
+    '<div class="card"><p class="para">لا توجد بضاعة مسجلة في سيارتك. اطلب تحميلاً، أو ابدأ جولة تحصيل وزيارات دون بيع.</p></div>'
+    +'<button class="btn amber" onclick="closeSheet();openStock(\'orders\')">طلب تحميل</button><div class="sp12"></div>'
+    +'<button class="btn ghost" onclick="closeSheet();startCollectTour('+(!!fromPlan)+')">جولة بلا بيع</button>');
+};
+function startCollectTour(fromPlan){_startTour(fromPlan);}
+function overVan(items){
+  if(state.viewRole!=='rep'||!items)return false;
+  var need={};items.forEach(function(it){var m=matById(it.mat);need[it.mat]=(need[it.mat]||0)+it.qty*unitFactorFor(m,it.unit);});
+  return Object.keys(need).some(function(id){return need[id]>vanQty(ME,matById(id).id);});
+}
+var _sellVisit=saveVisit;
+saveVisit=function(){if(state.visitResult==='sold'&&overVan(visitItems)){toast('الكمية أكبر من رصيد سيارتك');return;}return _sellVisit();};
+var _sellInvoice=saveInvoice;
+saveInvoice=function(){if(overVan(state.invItems)){toast('الكمية أكبر من رصيد سيارتك');return;}return _sellInvoice();};
 </script>
 </body>
 </html>

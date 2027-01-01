@@ -1,4 +1,11 @@
-ests||[]).filter(function(r){return r.status==='pending';}).forEach(function(r){
+con:iconByType[n.type]||'bell',
+      title:n.title_ar||'',body:n.body_ar||'',when:timeLabel(n.created_at),
+      read:!!n.is_read,target:n.target_type==='customer'?'profile':(n.target_type||'home'),
+      customerId:c?c.id:null,owner:ME};
+  });
+  /* طلبات الحسابات المعلقة تصل المدير كإشعار وإدارة من قسم الإدارة */
+  if(state.viewRole==='manager'){
+    (DB.requests||[]).filter(function(r){return r.status==='pending';}).forEach(function(r){
       notifications.unshift({id:9000+notifications.length,_requestUuid:r.id,critical:true,icon:'users',
         title:'طلب حساب جديد',body:r.full_name+' — '+(r.requested_role==='supervisor'?'مشرف':'مندوب')+' بانتظار موافقتك',
         when:timeLabel(r.created_at),read:false,target:'employees',customerId:null,owner:ME});
@@ -685,15 +692,4 @@ saveVisit=function(){
     else note=note||CLOSED_REASONS[state.visitReason][0];
   }
   c.visits.unshift({result:labels[r],when:gregDate(0),by:ME,proof:state.proof||'بلا إثبات',note:note});
-  c.status=r==='sold'||r==='noorder'?'done':r==='defer'?'waiting':'closed';
-  c.lastDays=0;
-  visitItems=null;state.proof=null;state.proofMatch=null;state.proofDistance=null;
-  afterSave('سُجلت الزيارة: '+labels[r]+' — '+c.name);
-  back();back();
-};
-openInvoice=function(){
-  if(!state.invCustomerId&&customers.length)state.invCustomerId=customers[0].id;
-  go('invoice');
-};
-saveInvoice=function(){
-  var c=st
+  c.status=r==='sold'||r==='noorder'?'done':r=
