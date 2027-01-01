@@ -1,4 +1,8 @@
-Regenerate=async function(id){
+rpc',{name:'mark_visit_code_delivered',args:{p_code_id:c._codeUuid}},'تسليم كود '+c.name);
+  closeSheet();afterSave('أُكّد تسليم ورقة الكود إلى '+c.name);
+  renderScreen(state.screen);
+};
+confirmRegenerate=async function(id){
   var c=custById(id);
   delete issuedCodes[c._uuid];
   closeSheet();

@@ -1,4 +1,6 @@
-;}
+ction'?myPlanToday():null;
+  var allowed=(plan&&plan.districts&&plan.districts.length)?plan.districts:(state.tourDistrict?[state.tourDistrict]:[]);
+  if(!allowed.length){hidePlanExitBanner();return;}
   var hasAnyRing=false,inside=false;
   for(var i=0;i<allowed.length;i++){
     var g=DISTRICT_GEO[allowed[i]];
@@ -601,8 +603,4 @@ function mapCustomers(){
   if(state.customerId&&!customers.some(function(c){return c.id===state.customerId;}))state.customerId=customers.length?customers[0].id:null;
 }
 function mapPlans(){
-  var profMap=DB._profiles||{};
-  var weekday=new Date().getDay();
-  plans=(DB.plans||[]).map(function(p,i){
-    var dists=(DB.planNb||[]).filter(function(x){return x.plan_id===p.id;})
-      .sort(function(a,b){re
+  var profMap=DB._

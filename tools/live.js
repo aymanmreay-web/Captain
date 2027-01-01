@@ -55,10 +55,11 @@ async function api(path,opts){
 function rest(table,query){return api('/rest/v1/'+table+(query?'?'+query:''));}
 function rpc(name,args){return api('/rest/v1/rpc/'+name,{method:'POST',body:args||{}});}
 /* ===== طابور المزامنة: دون اتصال أولًا، عملية فاشلة لا تُحذف ولا تُدّعى مزامنتها ===== */
-function syncQueueItems(){return lstore('captain-queue-v3')||[];}
-function syncQueueSave(q){lstore('captain-queue-v3',q);state.syncQueue=q.length+trackQueueItems().length;}
-function syncFailedItems(){return lstore('captain-queue-failed')||[];}
-function syncFailedSave(arr){lstore('captain-queue-failed',arr);if(typeof updateFailedSyncBanner==='function')updateFailedSyncBanner();}
+function _syncQueueKey(base){var uid=(typeof session!=='undefined'&&session&&session.user&&session.user.id)||'anon';return base+'-'+uid;}
+function syncQueueItems(){return lstore(_syncQueueKey('captain-queue-v3'))||[];}
+function syncQueueSave(q){lstore(_syncQueueKey('captain-queue-v3'),q);state.syncQueue=q.length+trackQueueItems().length;}
+function syncFailedItems(){return lstore(_syncQueueKey('captain-queue-failed'))||[];}
+function syncFailedSave(arr){lstore(_syncQueueKey('captain-queue-failed'),arr);if(typeof updateFailedSyncBanner==='function')updateFailedSyncBanner();}
 function updateFailedSyncBanner(){
   var dead=syncFailedItems();
   var el=document.getElementById('capFailedSyncBanner');
@@ -71,7 +72,7 @@ function updateFailedSyncBanner(){
     document.body.appendChild(el);
   }
   el.innerHTML='<span>⚠ يوجد <bdi class="mono">'+fmt(dead.length)+'</bdi> عملية لم تُرسَل للخادم بعد</span>'
-    +'<button type="button" onclick="openFailedSyncSheet()" style="background:#fff;color:#b91c1c;border:0;border-radius:10px;padding:7px 12px;font-weight:800;font-size:12px;min-height:36px;cursor:pointer">عرض وإعادة المحاولة</button>';
+    +'<button type="button" onclick="openFailedSyncSheet()" style="background:#fff;color:#b91c1c;border:0;border-radius:10px;padding:9px 14px;font-weight:800;font-size:12px;min-height:44px;cursor:pointer">عرض وإعادة المحاولة</button>';
 }
 function openFailedSyncSheet(){
   var dead=syncFailedItems();

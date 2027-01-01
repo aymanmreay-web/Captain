@@ -1,4 +1,8 @@
-})){
+loseSheet();openCustomer('+c.id+')">فتح ملف العميل</button></div>');
+};
+linkToExisting=function(id){
+  var c=custById(id);ensureDetails(c);
+  if(!c.repAccounts.some(function(a){return a.rep===ME;})){
     enqueue('insert',{table:'customer_rep_accounts',row:{company_id:ctx.company_id,customer_id:c._uuid,
       representative_id:ctx.profile_id,credit_ceiling:c.credit,created_by:ctx.profile_id}},'حساب فرعي '+c.name);
     c.repAccounts.push({rep:ME,_repUuid:ctx.profile_id,balance:0,credit:c.credit});
@@ -657,8 +661,4 @@ codeSheet=async function(id){
 confirmCodeDelivery=function(id){
   var c=custById(id);
   c.code='delivered';
-  if(c._codeUuid)enqueue('rpc',{name:'mark_visit_code_delivered',args:{p_code_id:c._codeUuid}},'تسليم كود '+c.name);
-  closeSheet();afterSave('أُكّد تسليم ورقة الكود إلى '+c.name);
-  renderScreen(state.screen);
-};
-confirm
+  if(c._codeUuid)enqueue('

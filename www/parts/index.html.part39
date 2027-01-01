@@ -1,4 +1,8 @@
-turn (a.sort_order||0)-(b.sort_order||0);})
+profiles||{};
+  var weekday=new Date().getDay();
+  plans=(DB.plans||[]).map(function(p,i){
+    var dists=(DB.planNb||[]).filter(function(x){return x.plan_id===p.id;})
+      .sort(function(a,b){return (a.sort_order||0)-(b.sort_order||0);})
       .map(function(x){return ((DB._nb||{})[x.neighborhood_id]||{}).name_ar;}).filter(Boolean);
     var custIds=(DB.planCust||[]).filter(function(x){return x.plan_id===p.id;}).map(function(x){return x.customer_id;});
     var done=custIds.filter(function(cid){
@@ -669,8 +673,4 @@ saveCustomer=function(force){
   openSheet('حُفظ العميل',esc(c.name)+' — '+districtLabel(c.district),
     '<div class="card">'+kv('حالة كود الزيارة',codeBadge(c))+kv('المزامنة',navigator.onLine?'جارية الآن':'في طابور المزامنة على الجهاز')+'</div>'
     +'<div class="menu-list"><button class="btn primary" onclick="closeSheet();codeSheet('+c.id+')">تصدير ورقة الكود PDF</button>'
-    +'<button class="btn ghost" onclick="closeSheet();openCustomer('+c.id+')">فتح ملف العميل</button></div>');
-};
-linkToExisting=function(id){
-  var c=custById(id);ensureDetails(c);
-  if(!c.repAccounts.some(function(a){return a.rep===ME;
+    +'<button class="btn ghost" onclick="c
