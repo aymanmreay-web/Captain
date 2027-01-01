@@ -118,7 +118,15 @@ jobs:
           fi
           DOWNLOAD_URL="https://github.com/${REPO}/releases/download/v${VERSION_NAME}/${APK_NAME}"
           node -e "
-            const url = process.env.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/app_releases?on_conflict=platform,version_code';
+            const base = process.env.SUPABASE_URL.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/i, '');
+            const url = base + '/rest/v1/app_releases?on_conflict=platform,version_code';
+            const key = process.env.SUPABASE_SERVICE_ROLE_KEY.trim();
+            const headers = {
+              apikey: key,
+              'Content-Type': 'application/json',
+              Prefer: 'resolution=merge-duplicates,return=minimal'
+            };
+            if (!key.startsWith('sb_secret_')) headers.Authorization = 'Bearer ' + key;
             const body = {
               platform: 'android',
               version_name: process.env.VERSION_NAME,
@@ -128,16 +136,7 @@ jobs:
               store_url: '${DOWNLOAD_URL}',
               release_notes_ar: 'إصدار ' + process.env.VERSION_NAME + ' — بناء موقّع تلقائي (' + process.env.COMMIT_SHA.slice(0,7) + ')'
             };
-            fetch(url, {
-              method: 'POST',
-              headers: {
-                apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-                Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY,
-                'Content-Type': 'application/json',
-                Prefer: 'resolution=merge-duplicates,return=minimal'
-              },
-              body: JSON.stringify(body)
-            }).then(async r => {
+            fetch(url, { method: 'POST', headers, body: JSON.stringify(body) }).then(async r => {
               if (!r.ok) { console.error('Supabase sync failed:', r.status, await r.text()); process.exit(1); }
               console.log('Synced release to Supabase app_releases:', body.version_name);
             }).catch(e => { console.error(e); process.exit(1); });
