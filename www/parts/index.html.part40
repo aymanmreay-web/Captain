@@ -1,4 +1,240 @@
-ع</button>'
+:amount,expense_date:datePlus(0),description:title.trim(),
+    status:expStatus,payment_method:method==='cheque'?'check':method,client_uuid:id}},'مصروف '+title.trim());
+  expensesLog.unshift({id:expensesLog.length+1,_uuid:id,title:title.trim(),cat:cat,amount:amount,
+    method:method,when:'اليوم',by:ME});
+  closeSheet();afterSave('سُجل المصروف: '+title.trim()+' — '+moneyText(amount));renderFin();
+};
+deleteExpense=function(id){
+  var e=expensesLog.filter(function(x){return x.id===id;})[0];
+  if(e&&e._uuid)enqueue('patch',{table:'expenses',filter:'id=eq.'+e._uuid,row:{deleted_at:new Date().toISOString()}},'حذف مصروف');
+  expensesLog=expensesLog.filter(function(x){return x.id!==id;});
+  closeSheet();afterSave('حُذف المصروف');renderFin();
+};
+saveCheque=function(){
+  var c=custById(parseInt(document.getElementById('chCustomer').value,10));
+  var amount=parseInt(document.getElementById('chAmount').value,10)||0;
+  if(!c._uuid||amount<=0){toast('اختر العميل وأدخل مبلغ الشيك');return;}
+  var bank=document.getElementById('chBank').value||'—';
+  var due=document.getElementById('chDue').value||datePlus(14);
+  var id=luuid();
+  enqueue('insert',{table:'cheques',row:{id:id,company_id:ctx.company_id,customer_id:c._uuid,
+    received_by:ctx.profile_id,bank_name:bank,amount:amount,due_date:due,status:'received',client_uuid:id}},'شيك '+c.name);
+  cheques.unshift({id:cheques.length+1,_uuid:id,customer:c.name,bank:bank,amount:amount,due:due,
+    status:'مستلم',invoiceNo:null,rep:ME});
+  closeSheet();afterSave('حُفظ الشيك المستلم من '+c.name);refreshFinOrStock();
+};
+collectCheque=function(id){
+  var ch=cheques.filter(function(x){return x.id===id;})[0];
+  if(ch&&ch._uuid)enqueue('rpc',{name:'update_cheque_status',args:{p_cheque:ch._uuid,p_status:'cleared'}},'تحصيل شيك '+ch.customer);
+  if(ch)ch.status='محصّل';
+  afterSave('حُصّل شيك '+(ch?ch.customer:''));refreshFinOrStock();
+};
+bounceCheque=function(id){
+  var ch=cheques.filter(function(x){return x.id===id;})[0];
+  if(ch&&ch._uuid)enqueue('rpc',{name:'update_cheque_status',args:{p_cheque:ch._uuid,p_status:'bounced'}},'شيك مرتجع '+ch.customer);
+  if(ch)ch.status='مرتجع';
+  afterSave('سُجل شيك '+(ch?ch.customer:'')+' مرتجعًا — تابع التحصيل مع العميل');refreshFinOrStock();
+};
+function vehicleForRepName(name){
+  var uuid=repUuidByName(name);
+  return uuid?(DB._vehicleByRep||{})[uuid]:null;
+}
+saveLoad=function(){
+  var van=document.getElementById('loadVan').value;
+  var m=matById(document.getElementById('loadMat').value);
+  var qty=parseInt(document.getElementById('loadQty').value,10)||0;
+  if(qty<=0){toast('أدخل كمية التحميل');return;}
+  var veh=vehicleForRepName(van);
+  var wh=(DB.warehouses||[])[0];
+  if(!veh){toast('لا سيارة مسجلة لهذا المندوب في القاعدة — سجّل سيارته أولًا من إدارة الشركة');return;}
+  enqueue('insert',{table:'inventory_movements',row:{company_id:ctx.company_id,item_id:m._uuid,
+    location_type:'vehicle',vehicle_id:veh.id,warehouse_id:null,movement_type:'loading_in',
+    quantity:qty*(m.factor||1),unit_id:m._unitUuid||null,created_by:ctx.profile_id,client_uuid:luuid()}},'تحميل '+m.name);
+  enqueue('insert',{table:'inventory_movements',row:{company_id:ctx.company_id,item_id:m._uuid,
+    location_type:'warehouse',warehouse_id:wh?wh.id:null,movement_type:'loading_out',
+    quantity:-qty*(m.factor||1),unit_id:m._unitUuid||null,created_by:ctx.profile_id,client_uuid:luuid()}},'إخراج مستودع '+m.name);
+  addToVan(van,m.id,qty*(m.factor||1));
+  m.warehouse=Math.max(0,m.warehouse-qty*(m.factor||1));
+  vanLoads.unshift({id:vanLoads.length+1,mat:m.id,qty:qty,when:'اليوم',by:ME,rep:van});
+  afterSave('حُمّل '+fmt(qty)+' '+m.unit+' من '+m.name+' على سيارة '+van);renderStock();
+};
+saveCount=function(rep){
+  var veh=vehicleForRepName(rep);
+  var countId=luuid();
+  enqueue('insert',{table:'inventory_counts',row:{id:countId,company_id:ctx.company_id,
+    location_type:'vehicle',vehicle_id:veh?veh.id:null,counted_by:ctx.profile_id,
+    status:'submitted',counted_at:new Date().toISOString(),client_uuid:countId}},'جرد سيارة '+rep);
+  var diffs=[];
+  MATERIALS.forEach(function(m){
+    var el=document.getElementById('count-'+m.id);
+    if(!el)return;
+    var counted=parseInt(el.value,10)||0;
+    var system=vanQty(rep,m.id);
+    enqueue('insert',{table:'inventory_count_items',row:{company_id:ctx.company_id,
+      inventory_count_id:countId,item_id:m._uuid,system_quantity:system,counted_quantity:counted,
+      difference_quantity:counted-system}},'بند جرد '+m.name);
+    if(counted!==system)diffs.push(m.name+': مسجل '+fmt(system)+' ومعدود '+fmt(counted));
+    if(rep===ME)m.van=counted;
+    else{VAN_STOCK[rep]=VAN_STOCK[rep]||{};VAN_STOCK[rep][m.id]=counted;}
+  });
+  var box=document.getElementById('countResult');
+  if(box)box.innerHTML='<div class="card"><h3>نتيجة مطابقة جرد سيارة '+esc(rep)+'</h3>'
+    +(diffs.length?diffs.map(function(d){return kv('فرق',esc(d));}).join(''):kv('الجرد',badge('مطابق','green')))+'</div>';
+  afterSave('حُفظ جرد سيارة '+rep+(diffs.length?' بفروق معلنة':' مطابقًا'));
+};
+saveOrder=function(){
+  var rep=state.viewRole==='rep'?ME:document.getElementById('orderRep').value;
+  var m=matById(document.getElementById('orderMat').value);
+  var qty=parseInt(document.getElementById('orderQty').value,10)||0;
+  if(qty<=0){toast('أدخل كمية الطلبية');return;}
+  var veh=vehicleForRepName(rep);
+  var wh=(DB.warehouses||[])[0];
+  var orderId=luuid();
+  enqueue('insert',{table:'loading_orders',row:{id:orderId,company_id:ctx.company_id,
+    representative_id:repUuidByName(rep),vehicle_id:veh?veh.id:null,warehouse_id:wh?wh.id:null,
+    status:'requested',client_uuid:orderId}},'طلبية تحميل '+rep);
+  enqueue('insert',{table:'loading_order_items',row:{company_id:ctx.company_id,loading_order_id:orderId,
+    item_id:m._uuid,unit_id:m._unitUuid||null,requested_quantity:qty}},'بند طلبية '+m.name);
+  loadOrders.unshift({id:loadOrders.length+1,_uuid:orderId,rep:rep,mat:m.id,qty:qty,
+    status:'بانتظار التحميل',when:'اليوم',by:ME});
+  afterSave('أُرسلت طلبية التحميل');renderStock();
+};
+approveOrder=function(id){
+  var o=loadOrders.filter(function(x){return x.id===id;})[0];
+  if(o&&o._uuid)enqueue('rpc',{name:'approve_loading_order',args:{p_order:o._uuid}},'اعتماد طلبية '+o.rep);
+  if(o){var m=matById(o.mat);o.status='حُمّلت';addToVan(o.rep,o.mat,o.qty*(m?m.factor||1:1));}
+  afterSave('حُمّلت طلبية '+(o?o.rep:''));renderStock();
+};
+rejectOrder=function(id){
+  var o=loadOrders.filter(function(x){return x.id===id;})[0];
+  if(o&&o._uuid)enqueue('patch',{table:'loading_orders',filter:'id=eq.'+o._uuid,row:{status:'rejected'}},'رفض طلبية '+o.rep);
+  if(o)o.status='مرفوضة';
+  afterSave('رُفضت طلبية '+(o?o.rep:''));renderStock();
+};
+cancelOrder=function(id){
+  var o=loadOrders.filter(function(x){return x.id===id;})[0];
+  if(o&&o._uuid)enqueue('patch',{table:'loading_orders',filter:'id=eq.'+o._uuid,row:{status:'cancelled'}},'إلغاء طلبية');
+  if(o)o.status='ملغاة';
+  afterSave('أُلغيت طلبيتك');renderStock();
+};
+saveReturn=function(){
+  var c=custById(parseInt(document.getElementById('retCustomer').value,10));
+  var m=matById(document.getElementById('retMat').value);
+  var qty=parseFloat(document.getElementById('retQty').value)||0;
+  if(!c._uuid||qty<=0){toast('اختر العميل وأدخل كمية المرتجع');return;}
+  var reason=document.getElementById('retReason').value;
+  var linkedNo=parseInt(document.getElementById('retInvoice').value,10)||null;
+  var linked=linkedNo?invByNo(linkedNo):null;
+  var docId=luuid();
+  enqueue('rpc',{name:'create_customer_return',args:{p_customer:c._uuid,p_invoice:linked?linked._uuid:null,
+    p_items:[{item_id:m._uuid,quantity:qty,unit_price:m.half,condition:'good'}],p_note:reason,p_client_uuid:docId}},'مرتجع '+c.name);
+  returnsLog.unshift({id:returnsLog.length+1,_uuid:docId,customer:c.name,mat:m.id,qty:qty,reason:reason,
+    when:'اليوم',invoiceNo:linkedNo,value:qty*m.half,rep:ME});
+  afterSave('سُجل مرتجع '+c.name);refreshFinOrStock();
+};
+/* ===== الجولة والتتبع الحقيقي ===== */
+startTourHere=function(fromPlan){
+  var district=state.district;
+  var sec=sectionOfDistrict(district);
+  var me=reps.filter(function(r){return r.name===ME;})[0];
+  if(state.viewRole==='rep'&&ctx&&ctx.section_id){
+    var myKey=(DB._secKey||{})[ctx.section_id];
+    if(myKey&&sec.id!==myKey){
+      openSheet('خارج قسمك المخصص','',
+        '<div class="card"><p class="para">أنت مخصص ل'+secById(myKey).name+'، ولا يمكن بدء جولة في '+sec.name+'.</p></div>'
+        +'<button class="btn primary" onclick="closeSheet()">فهمت</button>');
+      return;
+    }
+  }
+  if(state.viewRole==='rep'&&me&&me.tourMode==='plan'&&!fromPlan){
+    openSheet('جولة بخطة مرسومة','',
+      '<div class="card"><p class="para">وضع جولتك: خطة مرسومة فقط. ابدأ من خطة اليوم في خطط التوزيع.</p></div>'
+      +'<button class="btn primary" onclick="closeSheet();go(\'plans\')">فتح خطط التوزيع</button>');
+    return;
+  }
+  state.tourDistrict=district;
+  state.tourTab='tour';
+  state.tourOn=true;state.tourPaused=false;
+  state.tourQueue=districtCustomers(district).map(function(c){return c.id;});
+  state.tourUuid=luuid();
+  var plan=myPlanToday();
+  enqueue('insert',{table:'tours',row:{id:state.tourUuid,company_id:ctx.company_id,
+    representative_id:ctx.profile_id,plan_id:plan?plan._uuid:null,
+    section_id:sec?sec._uuid:null,status:'running',started_at:new Date().toISOString(),
+    start_lat:realGPS?realGPS.lat:null,start_lng:realGPS?realGPS.lng:null,
+    client_uuid:state.tourUuid}},'بدء جولة '+district);
+  trackState.points=0;trackState.lastAt=0;trackState.lastSent=null;trackState.lastError=null;
+  lstore('captain-tour',{uuid:state.tourUuid,district:district,startedAt:Date.now(),points:0,lastAt:0});
+  go('tour');
+  startGPSWatch(onTrackPoint).then(function(ok){
+    if(ok){getGPSOnce().then(onTrackPoint).catch(function(e){toast(e.message);});}
+    else toast(trackState.lastError||'التتبع لم يبدأ — تحقق من إذن الموقع');
+    refreshTrackingStatus();
+  });
+  afterSave('بدأت الجولة في '+districtLabel(district));
+};
+toggleTour=function(){
+  state.tourPaused=!state.tourPaused;
+  if(state.tourPaused)stopGPSWatch();
+  else{trackState.lastSent=null;startGPSWatch(onTrackPoint).then(function(){refreshTrackingStatus();});}
+  if(state.tourUuid)enqueue('patch',{table:'tours',filter:'id=eq.'+state.tourUuid,
+    row:{status:state.tourPaused?'paused':'running'}},state.tourPaused?'إيقاف جولة مؤقتًا':'استكمال جولة');
+  renderTour();refreshTrackingStatus();
+  if(state.screen==='map')renderMap();
+  afterSave(state.tourPaused?'أُوقفت الجولة مؤقتًا — التتبع متوقف':'استُكملت الجولة — التتبع يعمل');
+};
+confirmEndTour=function(){
+  state.tourOn=false;state.tourPaused=false;
+  stopGPSWatch();
+  if(state.tourUuid)enqueue('patch',{table:'tours',filter:'id=eq.'+state.tourUuid,
+    row:{status:'finished',ended_at:new Date().toISOString(),
+      end_lat:realGPS?realGPS.lat:null,end_lng:realGPS?realGPS.lng:null}},'إنهاء جولة');
+  state.tourUuid=null;
+  lstore('captain-tour',null);
+  closeSheet();renderTour();
+  if(state.screen==='map')renderMap();
+  afterSave('انتهت الجولة — ملخصها في التقارير');
+};
+/* ===== مسح كود إثبات الزيارة: تحقق خادمي + مطابقة موقع حقيقية ===== */
+var issuedCodes={}; /* كود صادر الآن في الذاكرة فقط، لا يُحفظ على الجهاز */
+renderScan=function(){
+  var c=custById(state.visitCustomerId);
+  var dist=realGPS&&c.lat?haversineM(realGPS.lat,realGPS.lng,c.lat,c.lon):null;
+  document.getElementById('scanBody').innerHTML=
+    '<div class="scan-frame"><div class="scan-box">'+ic('qr',72)+'</div>'
+    +'<div class="scan-shop"><div class="t">'+esc(c.name)+'</div><div class="s">'+districtLabel(c.district)+' — وجّه الكاميرا إلى كود المحل أو أدخل الكود المطبوع</div></div></div>'
+    +'<div class="card">'+kv('حالة كود المحل',codeBadge(c))
+    +kv('موقعك الآن',realGPS?('دقة GPS: '+fmt(Math.round(realGPS.acc))+' م'+(dist!=null?' — المسافة عن المحل '+fmt(dist)+' م':'')):'جارٍ تحديد الموقع…')
+    +(state.viewRole!=='rep'?kv('الرقم المرجعي المطبوع','<span class="ltr">'+esc(c.ref||'—')+'</span>'):'')+'</div>'
+    +field('كود الزيارة المطبوع','<input class="input ltr" id="scanCodeInput" placeholder="XXXX-XXXX" autocomplete="off">')
+    +'<button class="btn amber" onclick="scanCode()">'+ic('qr',20)+' التحقق من الكود</button>'
+    +'<button class="btn ghost" onclick="retryLocation()">إعادة التقاط الموقع</button>'
+    +'<div class="sec-title">تعذر المسح؟</div>'
+    +field('الرقم المرجعي يدويًا','<input class="input ltr" id="manualRef" placeholder="الرقم المرجعي تحت الكود">')
+    +'<button class="btn ghost" onclick="manualRefSubmit()">التحقق بالرقم المرجعي</button>'
+    +'<div class="sec-title">مسارات الاستثناء</div><div class="menu-list">'
+    +'<button class="btn ghost" onclick="scanException(\'pending\')">الكود لم يصل بعد</button>'
+    +'<button class="btn ghost" onclick="scanException(\'damaged\')">الورقة مفقودة أو تالفة</button>'
+    +'<button class="btn ghost" onclick="scanException(\'approved\')">زيارة بلا مسح بموافقة مشرف</button>'
+    +'<button class="btn ghost" onclick="scanException(\'closed\')">المحل مغلق — بلا مسح</button>'
+    +'</div>'+signHtml(false);
+  if(!realGPS)getGPSOnce().then(function(){if(state.screen==='scan')renderScan();}).catch(function(){});
+};
+function proofDistance(c){
+  if(!realGPS||!c.lat)return null;
+  return haversineM(realGPS.lat,realGPS.lng,c.lat,c.lon);
+}
+function acceptVerifiedProof(c,methodLabel){
+  var d=proofDistance(c);
+  var match=d==null?'no_signal':d<=50?'matched':d<=150?'near':'far';
+  state.proofDistance=d;
+  state.proofMatch=match;
+  if(match==='far'){
+    openSheet('نتيجة المطابقة: بعيد',esc(c.name),
+      '<div class="card">'+kv('المسافة عن المحل',fmt(d)+' مترًا')
+      +'<p class="para mt8">موقعك بعيد عن المحل — أعد التقاط الموقع أو تابع بسبب مكتوب يظهر في التقارير.</p></div>'
+      +field('سبب المتابعة','<input class="input" id="farReason" placeholder="مثال: إشارة ضعيفة داخل السوق">')
+      +'<div class="menu-list"><button class="btn primary" onclick="retryLocation()">إعادة التقاط الموقع</button>'
       +'<button class="btn amber" onclick="closeSheet();acceptProof(\'مسح الكود — بعيد ('+d+' مترًا)\')">المتابعة بسبب مكتوب</button></div>');
     return;
   }
@@ -22,7 +258,10 @@ manualRefSubmit=function(){
   var c=custById(state.visitCustomerId);
   var v=(document.getElementById('manualRef').value||'').trim();
   if(!v){toast('أدخل الرقم المرجعي المطبوع تحت الكود');return;}
-  if(c.ref&&v.toUpperCase()!==String(c.ref).toUpperCase()){
+  if(!c.ref){
+    toast('لا يوجد رقم مرجعي صادر لهذا المحل — أصدر ورقة الكود أولًا أو استخدم مسار الاستثناء');return;
+  }
+  if(v.toUpperCase()!==String(c.ref).toUpperCase()){
     toast('الرقم المرجعي لا يطابق كود هذا المحل');return;
   }
   state.proofMatch=proofDistance(c)!=null&&proofDistance(c)<=150?'matched':'no_signal';
@@ -129,7 +368,7 @@ saveAccount=async function(){
   try{
     toast('جارٍ إنشاء حساب الموظف…');
     var d=await authFetch('signup',{email:phoneToEmail(phone),password:pass,data:{full_name:name,phone:phone}});
-    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في الخادم فلا جلسة للموظف الجديد');
+    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في الخادم — فعّل Edge Function أو عطّل التأكيد لإنشاء حساب مباشر، أو اطلب من الموظف التسجيل وطلب الانضمام');
     session=sessionFromAuth(d);
     await rpc('request_account',{p_full_name:name,p_phone:phone,p_email:phoneToEmail(phone),
       p_requested_role:role==='supervisor'?'supervisor':'representative',p_company_id:ctx.company_id});
@@ -145,8 +384,9 @@ saveAccount=async function(){
     await loadAll(false);refreshRoleNumbers();
     back();
   }catch(e){
-    session=managerSession;saveSession(managerSession);
     toast('تعذّر إنشاء الحساب: '+e.message);
+  }finally{
+    session=managerSession;saveSession(managerSession);
   }
 };
 toggleAccountActive=function(name){
@@ -436,6 +676,30 @@ async function saveBoundaryEdit(){
   if(typeof renderMap==='function'){var _rm2=renderMap;renderMap=function(){_rm2();injectBoundaryTool();};}
 })();
 
-</script>
-</body>
-</html>
+/* ===== إعدادات الشركة العامة لأول مرة (لا مدينة مفروضة، تُطلب مرة واحدة فقط) ===== */
+function openFirstTimeSetup(){
+  if(state.viewRole!=='manager'||COMPANY.setupCompleted!==false)return;
+  var html='<div class="card"><p class="para">هذه هي المرة الأولى لدخول مدير الشركة. أدخل الإعدادات العامة لشركتك، وستُطبَّق تلقائيًا ودائمًا لكل المرات والمستخدمين ولن يُطلب إدخالها مجددًا.</p></div>'
+    +field('اسم الشركة','<input class="input" id="ftsName" dir="rtl" value="'+esc(COMPANY.name||'')+'" placeholder="اسم الشركة">')
+    +field('المدينة / المنطقة الرئيسية','<input class="input" id="ftsCity" dir="rtl" value="'+esc(COMPANY.city||'')+'" placeholder="مثال: دمشق، حلب، الرياض، عمّان...">')
+    +field('عنوان الشركة (اختياري)','<input class="input" id="ftsAddress" dir="rtl" value="'+esc(COMPANY.address||'')+'" placeholder="الشارع / المنطقة">')
+    +field('رمز العملة','<input class="input ltr" id="ftsCurCode" value="'+esc(COMPANY.currencyCode||'SYP')+'" placeholder="SYP / SAR / USD">')
+    +field('اسم / رمز العملة المعروض','<input class="input" id="ftsCurSym" dir="rtl" value="'+esc(state.currencyUnit||'')+'" placeholder="مثال: ل.س أو ر.س أو $">')
+    +field('بادئة رقم الفاتورة','<input class="input ltr" id="ftsPrefix" value="'+esc(COMPANY.invPrefix||'INV')+'" placeholder="INV">')
+    +field('الخانات العشرية للمبالغ',sel('ftsDec',[['0','0 (بدون كسور)'],['2','2 (مثال: 10.50)']],String(state.currencyDecimals||0)))
+    +field('مقاس ورق الفاتورة الافتراضي',sel('ftsInvPaper',[['thermal_80','رول 80 مم'],['thermal_58','رول 58 مم'],['a4','A4']],'thermal_80'))
+    +field('مقاس ورق التقارير الافتراضي',sel('ftsRepPaper',[['a4','A4'],['thermal_80','رول 80 مم'],['thermal_58','رول 58 مم']],'a4'))
+    +'<button class="btn amber" onclick="saveFirstTimeSetup()">حفظ الإعدادات وتثبيتها نهائيًا</button>';
+  openSheet('إعداد الشركة لأول مرة','تُطلب مرة واحدة فقط وتُحفظ للجميع',html);
+}
+async function saveFirstTimeSetup(){
+  var name=(document.getElementById('ftsName').value||'').trim();
+  var city=(document.getElementById('ftsCity').value||'').trim();
+  var address=(document.getElementById('ftsAddress').value||'').trim();
+  var curCode=(document.getElementById('ftsCurCode').value||'SYP').trim().toUpperCase();
+  var curSym=(document.getElementById('ftsCurSym').value||curCode).trim();
+  var prefix=(document.getElementById('ftsPrefix').value||'INV').trim().toUpperCase();
+  var dec=parseInt(document.getElementById('ftsDec').value,10)||0;
+  var invPaper=document.getElementById('ftsInvPaper').value||'thermal_80';
+  var repPaper=document.getElementById('ftsRepPaper').value||'a4';
+  if(!name||!city){toast('أدخل اسم الشركة والمدينة 

@@ -1,4 +1,82 @@
-مار']):[ME];
+arkAllNotif()">تعليم الكل كمقروء</button>'+signHtml(false);
+}
+function openNotif(id){
+  var n=visibleNotifications().filter(function(x){return x.id===id;})[0];
+  if(!n)return;
+  n.read=true;updateChrome();
+  if(n.customerId){openCustomer(n.customerId);return;}
+  if(n.target==='stock'){state.finTab='cheques';go('fin');return;}
+  if(n.target==='reports'){openReports('dist','codes');return;}
+  go(n.target||'home');
+}
+function markAllNotif(){visibleNotifications().forEach(function(n){n.read=true;});renderNotifications();updateChrome();toast('عُلّمت كل الإشعارات كمقروءة');}
+/* ===== حول التطبيق ===== */
+function renderAbout(){
+  var feats=[
+    ['route','تتبع وتغطية شوارع','جولات موثقة وتلوين تلقائي للشوارع المقطوعة يعدله المندوب يدويًا'],
+    ['qr','إثبات زيارة بالكود','مسح كود العميل مع مطابقة الموقع عند كل زيارة'],
+    ['receipt','فوترة وحسابات','فواتير وحسابات فرعية لكل مندوب وخصوصية أرصدة'],
+    ['truck','مخزون سيارة','تحميل وجرد ومرتجعات وشيكات من النسخة الأولى'],
+    ['sync','عمل دون اتصال','كل الوظائف تعمل دون شبكة ومزامنة لحظية عند عودتها'],
+    ['chart','تقارير وتصدير','تقارير بتبويبات وتصدير PDF بهوية موحدة']
+  ];
+  document.getElementById('aboutBody').innerHTML=
+    '<div class="hero center"><div class="login-badge">'+ic('truck',40)+'</div>'
+     +'<div class="num fs28" dir="ltr">Captain كابتن</div>'
+    +'<div class="lbl fs14 mt4">توزيع البضائع وتغطية أحياء المدن</div>'
+    +'<div class="lbl mt8">الإصدار 1.0</div></div>'
+    +feats.map(function(f){return '<div class="rowitem"><span class="tile-icon amber">'+ic(f[0],22)+'</span><span class="grow"><span class="t">'+f[1]+'</span><span class="s">'+f[2]+'</span></span></div>';}).join('')
+    +signHtml(false);
+}
+/* ===== الأقسام الرئيسية: كل قسم ببنوده وتقاريره، ونطاقه بحسب الدور ===== */
+function deptItem(icon,title,sub,onclick){
+  return '<button class="more-item" onclick="'+onclick+'"><span class="tile-icon">'+ic(icon,22)+'</span>'
+    +'<span class="grow"><span class="t">'+title+'</span>'+(sub?'<span class="s">'+sub+'</span>':'')+'</span>'
+    +'<span class="chev">'+ic('chev',20)+'</span></button>';
+}
+function deptGroup(icon,title,items){
+  items=items.filter(Boolean);
+  if(!items.length)return '';
+  return '<section class="card more-group" aria-label="'+title+'">'
+    +'<div class="more-group-head"><span class="tile-icon amber">'+ic(icon,22)+'</span><h3>'+title+'</h3>'+badge(fmt(items.length))+'</div>'
+    +items.join('')+'</section>';
+}
+function openReports(branch,tab){
+  state.reportBranch=branch;
+  state.reportTab=tab||BRANCH_TABS[branch][0][0];
+  go('reports');
+}
+function openStock(tab){state.stockTab=tab;go('stock');}
+function openFin(tab){state.finTab=tab;go('fin');}
+function setFinTab(t){state.finTab=t;renderFin();}
+function openReps(mode){state.repMode=mode;go('reps');}
+function vanRepNames(){
+  if(state.viewRole==='rep')return [ME];
+  if(state.viewRole==='supervisor')return teamRepNames();
+  return reps.filter(function(r){return r.role==='rep';}).map(function(r){return r.name;});
+}
+function vanQty(rep,matId){
+  if(rep===ME)return matById(matId).van;
+  return (VAN_STOCK[rep]||{})[matId]||0;
+}
+function addToVan(rep,matId,qty){
+  if(rep===ME){matById(matId).van+=qty;return;}
+  VAN_STOCK[rep]=VAN_STOCK[rep]||{};
+  VAN_STOCK[rep][matId]=(VAN_STOCK[rep][matId]||0)+qty;
+}
+function vanUnits(rep){return MATERIALS.reduce(function(a,m){return a+vanQty(rep,m.id);},0);}
+function vanValueOf(rep){return MATERIALS.reduce(function(a,m){return a+vanQty(rep,m.id)*m.wholesale;},0);}
+function scopedLoads(){
+  var names=vanRepNames();
+  return vanLoads.filter(function(l){return names.indexOf(l.rep)>-1;});
+}
+function scopedOrders(){
+  var names=vanRepNames();
+  return loadOrders.filter(function(o){return names.indexOf(o.rep)>-1;});
+}
+function visibleExpenses(){
+  if(state.viewRole==='manager')return expensesLog.slice();
+  var names=state.viewRole==='supervisor'?teamRepNames().concat(['عمار']):[ME];
   return expensesLog.filter(function(e){return names.indexOf(e.by)>-1;});
 }
 function renderMore(){
@@ -554,107 +632,4 @@ function drawOfflineMap(el,district,opts){
   offClose.addEventListener('click',function(e){
     e.preventDefault();e.stopPropagation();
     el.classList.remove('map-full');document.body.style.overflow='';
-  });
-  el.appendChild(offClose);
-  if(state.tourOn&&(el.id==='tourMap'||el.id==='mainMap'))appendTourRail(el);
-}
-function drawMap(elId,district,opts){
-  opts=opts||{};
-  var el=document.getElementById(elId);
-  if(!el)return;
-  destroyMap(elId);
-  el.classList.remove('move-on','map-full');
-  document.body.style.overflow='';
-  el.innerHTML='<div class="map-loading">جارٍ تحميل خريطة '+districtLabel(district)+'…</div>';
-  if(typeof L==='undefined'){
-    drawOfflineMap(el,district,opts);
-    ensureLeaflet(function(ok){
-      if(ok&&document.getElementById(elId)===el&&el.querySelector('.map-offline'))renderScreen(state.screen);
-    });
-    return;
-  }
-  var sec=sectionOfDistrict(district);
-  var center=distCoord(district,sec);
-  var ring=boundary(district,sec);
-  var bounds=L.latLngBounds(ring);
-  /* بلا أزرار Leaflet الافتراضية: أزرار خاصة كبيرة لا تكسر التخطيط، ورسم Canvas خفيف عند الزوم */
-  var map=L.map(elId,{zoomControl:false,attributionControl:true,scrollWheelZoom:false,
-    preferCanvas:true,zoomSnap:0.5,zoomDelta:1,maxZoom:18,minZoom:12,
-    maxBounds:bounds.pad(0.7),maxBoundsViscosity:0.7,
-    touchZoom:true,doubleClickZoom:true}).setView(center,15);
-  maps[elId]=map;
-  map.attributionControl.setPrefix(false);
-  map.attributionControl.setPosition('topleft');
-  /* سحب بإصبع واحد معطل افتراضيًا فلا يحبس تمرير الصفحة، والقرص يعمل دائمًا */
-  map.dragging.disable();
-  var moveBtn=document.createElement('button');
-  moveBtn.type='button';
-  moveBtn.className='map-move-btn';
-  moveBtn.innerHTML=ic('move',16)+' تحريك';
-  moveBtn.setAttribute('aria-pressed','false');
-  moveBtn.addEventListener('click',function(e){
-    e.preventDefault();e.stopPropagation();
-    var on=moveBtn.classList.toggle('on');
-    moveBtn.setAttribute('aria-pressed',String(on));
-    moveBtn.innerHTML=ic('move',16)+(on?' إيقاف التحريك':' تحريك');
-    el.classList.toggle('move-on',on);
-    if(on)map.dragging.enable();else map.dragging.disable();
-  });
-  el.appendChild(moveBtn);
-  /* أزرار زوم وإعادة ضبط خاصة: ضغطة واحدة = درجة واحدة، بلا روابط ولا إعادة رسم للصفحة */
-  var zoomBox=document.createElement('div');
-  zoomBox.className='map-zoom';
-  zoomBox.innerHTML='<button type="button" data-act="in" aria-label="تكبير الخريطة">+</button>'
-    +'<button type="button" data-act="out" aria-label="تصغير الخريطة">−</button>'
-    +'<button type="button" data-act="fit" class="fit-btn" aria-label="موقعي — إظهار الحي كاملًا">'+ic('target',20)+'</button>'
-    +'<button type="button" data-act="full" class="fit-btn" aria-label="ملء الشاشة">'+ic('expand',20)+'</button>';
-  var btnIn=zoomBox.querySelector('[data-act="in"]');
-  var btnOut=zoomBox.querySelector('[data-act="out"]');
-  function syncZoomBtns(){
-    btnIn.disabled=map.getZoom()>=map.getMaxZoom();
-    btnOut.disabled=map.getZoom()<=map.getMinZoom();
-  }
-  zoomBox.addEventListener('click',function(e){
-    var b=e.target.closest?e.target.closest('button'):null;
-    if(!b)return;
-    e.preventDefault();e.stopPropagation();
-    if(b.dataset.act==='in')map.zoomIn(1,{animate:true});
-    else if(b.dataset.act==='out')map.zoomOut(1,{animate:true});
-    else if(b.dataset.act==='full')toggleMapFull(true);
-    else fitDistrict(true);
-  });
-  ['touchstart','mousedown','dblclick'].forEach(function(ev){
-    zoomBox.addEventListener(ev,function(e){e.stopPropagation();},{passive:true});
-    moveBtn.addEventListener(ev,function(e){e.stopPropagation();},{passive:true});
-  });
-  el.appendChild(zoomBox);
-  var tileKind=state.mapLayer==='satellite'?'satellite':'streets';
-  var tileIdx=0,tileErrors=0;
-  var tiles=tileLayerAt(tileKind,0);
-  function watchTiles(layer){
-    layer.on('tileload',function(){var ph=el.querySelector('.map-loading');if(ph)ph.remove();});
-    layer.on('tileerror',function(){
-      tileErrors++;
-      if(tileErrors>=3&&tileIdx>=TILE_SOURCES[tileKind].length-1){
-        /* البلاطات غائبة (دون اتصال): خريطة الحي المحلية بدل إطار فارغ عالق */
-        destroyMap(elId);
-        drawOfflineMap(el,district,opts);
-        return;
-      }
-      if(tileErrors<3)return;
-      tileIdx++;tileErrors=0;
-      map.removeLayer(layer);
-      tiles=tileLayerAt(tileKind,tileIdx);
-      watchTiles(tiles);
-      tiles.addTo(map);
-      tiles.bringToBack();
-    });
-  }
-  watchTiles(tiles);
-  tiles.addTo(map);
-  /* زر طبقات يبدل الشوارع والقمر الصناعي في مكانه بلا إعادة رسم تفقد الزوم */
-  var layersBtn=document.createElement('button');
-  layersBtn.type='button';
-  layersBtn.className='map-layers-btn';
-  layersBtn.setAttribute('aria-label','طبقة الخريطة');
-  function s
+  });

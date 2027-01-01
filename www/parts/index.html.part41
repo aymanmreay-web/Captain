@@ -1,0 +1,21 @@
+الرئيسية أولًا');return;}
+  try{
+    toast('جارٍ حفظ إعدادات الشركة…');
+    await rpc('complete_company_setup',{
+      p_company_name:name,p_city_name:city,p_address:address||null,
+      p_currency_code:curCode,p_currency_symbol:curSym,
+      p_invoice_prefix:prefix,p_decimal_places:dec,
+      p_rounding_step:dec>0?0.01:1,p_invoice_paper:invPaper,p_report_paper:repPaper
+    });
+    COMPANY.name=name;COMPANY.city=city;COMPANY.address=address;
+    COMPANY.currencyCode=curCode;COMPANY.invPrefix=prefix;COMPANY.setupCompleted=true;
+    state.city=city;state.currencyUnit=curSym;state.currencyDecimals=dec;
+    closeSheet();
+    toast('حُفظت إعدادات شركتك بنجاح وستُطبّق دائمًا');
+    await loadAll(false);refreshRoleNumbers();renderScreen(state.screen);
+  }catch(e){toast('تعذّر حفظ الإعدادات: '+e.message);}
+}
+
+</script>
+</body>
+</html>

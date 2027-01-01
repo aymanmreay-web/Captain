@@ -436,8 +436,4 @@ textarea.input{min-height:76px;resize:vertical}
 .track-bar .t{font-size:calc(14px * var(--cap-font-scale));font-weight:800;line-height:1.5}
 .track-bar .s{font-size:calc(12px * var(--cap-font-scale));color:var(--on-navy-soft);line-height:1.6}
 .track-bar .btn{flex:0 0 auto;min-width:108px;padding-inline:8px}
-.track-dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:0 0 12px;border:2px solid var(--surface)}
-.track-dot.on{background:var(--green);animation:trackpulse 2.4s ease-out infinite}
-@keyframes trackpulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 55%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
-@media (prefers-reduced-motion:reduce){.track-dot.on,.gps-pulse{animation:none}}
-.map-move-btn{position:absolute;top:8px;inset-inline-start:8px;z-ind
+.track-dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:0 0

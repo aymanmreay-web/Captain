@@ -1,6 +1,134 @@
-
-    status:co.status==='active'?'مفعلة':(co.status||''),renewal:sub.ends_at?String(sub.ends_at).slice(0,10):'',since:co.created_at?String(co.created_at).slice(0,4):''};
-  state.currencyUnit='ل.س';
+e_code||ro.code||(typeof d.role==='string'?d.role:'')||'',
+    section_id:d.section_id||pr.section_id||null,section_name:d.section_name||'',
+    status:d.status||((d.company_id||co.id)?'active':'none'),
+    is_platform_admin:!!d.is_platform_admin};
+}
+async function loadContext(){var d=await rpc('my_context',{});ctx=normCtx(d);return ctx;}
+function roleKey(code){return code==='general_manager'?'manager':code==='supervisor'?'supervisor':'rep';}
+function daysAgoOf(ts){if(!ts)return 999;var d=new Date(ts);var t=new Date();t.setHours(0,0,0,0);d.setHours(0,0,0,0);return Math.max(0,Math.round((t-d)/86400000));}
+function whenLabel(ts){var n=daysAgoOf(ts);if(n===0)return 'اليوم';if(n===1)return 'أمس';return gregDate(n);}
+function timeLabel(ts){if(!ts)return '';var d=new Date(ts);return whenLabel(ts)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+async function safeRest(table,query){try{return await rest(table,query)||[];}catch(e){return[];}}
+/* تحميل كل بيانات الشركة الحية وتحويلها لأشكال التخيلية نفسها (معرّفات محلية رقمية + _uuid) */
+async function loadAll(rerender){
+  if(!ctx||!ctx.company_id)return;
+  var cid=ctx.company_id;
+  var jobs={
+    company:safeRest('companies','select=*&id=eq.'+cid),
+    settings:safeRest('company_settings','select=*&company_id=eq.'+cid),
+    profiles:safeRest('profiles','select=id,company_id,role_id,full_name,phone,email,section_id,tour_mode,is_active,last_login_at,created_at&company_id=eq.'+cid+'&deleted_at=is.null&order=full_name.asc'),
+    roles:safeRest('roles','select=id,code,name_ar&order=sort_order.asc'),
+    sections:safeRest('sections','select=id,company_id,city_id,name_ar,sort_order&order=sort_order.asc'),
+    neighborhoods:safeRest('neighborhoods_geo','select=id,section_id,name_ar,center_lat,center_lng,boundary_geojson,boundary_source,sort_order&order=sort_order.asc,name_ar.asc&limit=500'),
+    categories:safeRest('customer_categories','select=id,name_ar,color,icon,default_price_level,sort_order,is_active&company_id=eq.'+cid+'&deleted_at=is.null&order=sort_order.asc'),
+    customers:safeRest('customers','select=id,name,owner_name,category_id,main_phone,neighborhood_id,street_address,nearest_landmark,lat,lng,location_accuracy_m,preferred_visit_weekday,preferred_delivery_type,delivery_from,delivery_to,notes,is_general_account,is_active,created_by,created_at&company_id=eq.'+cid+'&deleted_at=is.null&order=name.asc&limit=2000'),
+    contacts:safeRest('customer_contacts','select=id,customer_id,contact_role_id,full_name,personal_phone,same_as_main_phone,is_primary,sort_order&company_id=eq.'+cid+'&deleted_at=is.null&order=sort_order.asc&limit=4000'),
+    contactRoles:safeRest('contact_roles','select=id,name_ar&order=sort_order.asc'),
+    repAccounts:safeRest('customer_rep_accounts','select=id,customer_id,representative_id,credit_ceiling,is_active&company_id=eq.'+cid+'&limit=4000'),
+    balances:safeRest('account_balances','select=customer_id,representative_id,credit_ceiling,balance,last_transaction_at&company_id=eq.'+cid+'&limit=4000'),
+    visitCodes:safeRest('customer_visit_codes','select=id,customer_id,short_reference,status,generated_at,delivered_at,activated_at&company_id=eq.'+cid+'&order=generated_at.desc&limit=2000'),
+    payMethods:safeRest('customer_payment_methods','select=customer_id,method&company_id=eq.'+cid+'&limit=4000'),
+    visits:safeRest('visits','select=id,customer_id,representative_id,outcome_code,no_order_reason_id,postponed_to,closed_reason,note,lat,lng,accuracy_m,visited_at,proof_method,match_distance_m,match_status&company_id=eq.'+cid+'&deleted_at=is.null&order=visited_at.desc&limit=1000'),
+    reasons:safeRest('no_order_reasons','select=id,name_ar,sort_order&order=sort_order.asc'),
+    items:safeRest('items','select=id,name_ar,item_category_id,barcode,base_unit_id,wholesale_price,half_wholesale_price,consumer_price,is_active&company_id=eq.'+cid+'&deleted_at=is.null&order=name_ar.asc&limit=2000'),
+    itemCats:safeRest('item_categories','select=id,name_ar&company_id=eq.'+cid+'&deleted_at=is.null&order=sort_order.asc'),
+    itemUnits:safeRest('item_units','select=id,item_id,unit_id,conversion_factor,barcode,is_default_sale_unit,wholesale_price,half_wholesale_price,consumer_price&company_id=eq.'+cid+'&limit=4000'),
+    units:safeRest('units_of_measure','select=id,name_ar,code,sort_order&order=sort_order.asc'),
+    itemCosts:safeRest('item_costs','select=item_id,purchase_price,min_sale_price&company_id=eq.'+cid+'&limit=2000'),
+    invoices:safeRest('invoices','select=id,invoice_number,kind,customer_id,representative_id,settlement_type,payment_method,subtotal,discount_amount,total,status,issued_at,cancelled_by,cancel_reason,note&company_id=eq.'+cid+'&order=issued_at.desc&limit=1000'),
+    invoiceItems:safeRest('invoice_items','select=id,invoice_id,item_id,item_unit_id,quantity,base_quantity,unit_price,price_level,line_total,sort_order&company_id=eq.'+cid+'&order=sort_order.asc&limit=5000'),
+    payments:safeRest('payments','select=id,customer_id,invoice_id,amount,method,reference,paid_at,received_by,note,receipt_number,cancelled_at&company_id=eq.'+cid+'&order=paid_at.desc&limit=1000'),
+    cheques:safeRest('cheques','select=id,customer_id,invoice_id,received_by,cheque_number,bank_name,amount,due_date,status&company_id=eq.'+cid+'&order=due_date.asc&limit=500'),
+    expenses:safeRest('expenses','select=id,category_id,created_by,amount,expense_date,description,status,payment_method&company_id=eq.'+cid+'&deleted_at=is.null&order=expense_date.desc&limit=500'),
+    expenseCats:safeRest('expense_categories','select=id,name_ar&company_id=eq.'+cid+'&deleted_at=is.null&order=sort_order.asc'),
+    plans:safeRest('distribution_plans','select=id,name,representative_id,section_id,weekday,status,notes&company_id=eq.'+cid+'&deleted_at=is.null&order=weekday.asc&limit=500'),
+    planNb:safeRest('plan_neighborhoods','select=plan_id,neighborhood_id,sort_order&company_id=eq.'+cid+'&limit=2000'),
+    planCust:safeRest('plan_customers','select=plan_id,customer_id,sort_order&company_id=eq.'+cid+'&limit=5000'),
+    planEx:safeRest('plan_exceptions','select=id,plan_id,representative_id,exception_date,exception_type,reason&company_id=eq.'+cid+'&order=exception_date.asc&limit=200'),
+    warehouses:safeRest('warehouses','select=id,name_ar,address,is_main,is_active&company_id=eq.'+cid+'&deleted_at=is.null'),
+    vehicles:safeRest('vehicles','select=id,name_ar,plate_number,representative_id,warehouse_id,is_active&company_id=eq.'+cid+'&deleted_at=is.null'),
+    stock:safeRest('stock_balances','select=item_id,location_type,warehouse_id,vehicle_id,quantity&company_id=eq.'+cid+'&limit=5000'),
+    movements:safeRest('inventory_movements','select=id,item_id,location_type,warehouse_id,vehicle_id,movement_type,quantity,created_by,note,created_at&company_id=eq.'+cid+'&order=created_at.desc&limit=500'),
+    loadOrders:safeRest('loading_orders','select=id,representative_id,vehicle_id,warehouse_id,status,requested_at,note&company_id=eq.'+cid+'&order=requested_at.desc&limit=300'),
+    loadOrderItems:safeRest('loading_order_items','select=id,loading_order_id,item_id,requested_quantity,approved_quantity,loaded_quantity&company_id=eq.'+cid+'&limit=2000'),
+    returns:safeRest('stock_return_documents','select=id,document_type,vehicle_id,warehouse_id,customer_id,invoice_id,created_by,status,note,created_at&company_id=eq.'+cid+'&order=created_at.desc&limit=300'),
+    returnItems:safeRest('stock_return_items','select=id,stock_return_document_id,item_id,quantity,condition,note&company_id=eq.'+cid+'&limit=2000'),
+    notifications:safeRest('notifications','select=id,type,title_ar,body_ar,target_type,target_id,is_read,is_critical,created_at&company_id=eq.'+cid+'&order=created_at.desc&limit=200'),
+    requests:safeRest('account_requests','select=id,user_id,full_name,phone,email,requested_role,status,created_at&company_id=eq.'+cid+'&order=created_at.desc&limit=200'),
+    permissions:safeRest('permissions','select=id,code,name_ar,category_ar,sort_order&order=sort_order.asc'),
+    rolePerms:safeRest('role_permissions','select=role_id,permission_id,is_granted&company_id=eq.'+cid+'&limit=500'),
+    supervisorReps:safeRest('supervisor_representatives','select=supervisor_id,representative_id,ended_at&company_id=eq.'+cid+'&limit=500'),
+    tours:safeRest('tours','select=id,representative_id,plan_id,section_id,status,started_at,ended_at,distance_m&company_id=eq.'+cid+'&order=started_at.desc&limit=200'),
+    geoRequests:safeRest('geography_requests','select=id,requested_by,request_type,proposed_name_ar,status,created_at&company_id=eq.'+cid+'&order=created_at.desc&limit=100'),
+    followups:safeRest('customer_followups','select=id,customer_id,representative_id,due_date,reason_type,note,status&company_id=eq.'+cid+'&order=due_date.asc&limit=300'),
+    dayClosures:safeRest('day_closures','select=id,representative_id,closure_date,status,cash_counted_amount,cash_expected_amount,cash_difference_amount,confirmed_by&company_id=eq.'+cid+'&order=closure_date.desc&limit=100'),
+    targets:safeRest('rep_targets','select=representative_id,period_start,period_end,target_visits,target_sales_amount&company_id=eq.'+cid+'&order=period_start.desc&limit=100'),
+    subscriptions:safeRest('company_subscriptions','select=id,plan_id,status,starts_at,ends_at,grace_ends_at,limits_snapshot&company_id=eq.'+cid+'&order=created_at.desc&limit=5'),
+    streets:safeRest('streets','select=id,neighborhood_id,name_ar&limit=1000'),
+    subPlans:safeRest('subscription_plans','select=id,code,name_ar,price,max_representatives&order=sort_order.asc')
+  };
+  var keys=Object.keys(jobs);
+  var vals=await Promise.all(keys.map(function(k){return jobs[k];}));
+  keys.forEach(function(k,i){DB[k]=vals[i];});
+  mapLiveData();
+  liveReady=true;
+  state.lastSync=lstore('captain-last-sync')||'—';
+  state.syncQueue=syncQueueItems().length;
+  if(rerender)renderScreen(state.screen);
+}
+function byId(rows){var m={};(rows||[]).forEach(function(r){m[r.id]=r;});return m;}
+function ringFromGeoJSON(g){
+  if(!g)return null;
+  var coords=null;
+  if(g.type==='Polygon')coords=g.coordinates&&g.coordinates[0];
+  else if(g.type==='MultiPolygon')coords=g.coordinates&&g.coordinates[0]&&g.coordinates[0][0];
+  else if(Array.isArray(g))coords=g;
+  if(!coords||coords.length<3)return null;
+  return coords.map(function(pt){return [Number(pt[1]),Number(pt[0])];});
+}
+var SECTION_KEY_BY_NAME={'أحياء حمص الشرقية':'east','أحياء حمص الغربية':'west','ريف حمص':'rural'};
+function mapLiveData(){
+  var roleMap=byId(DB.roles);
+  var secRows=(DB.sections||[]).filter(function(s){return !s.company_id||s.company_id===ctx.company_id;});
+  var secKey={}; /* uuid -> east/west/rural */
+  SECTIONS=secRows.map(function(s){
+    var key=SECTION_KEY_BY_NAME[s.name_ar]||('sec-'+String(s.id).slice(0,8));
+    secKey[s.id]=key;
+    return {id:key,_uuid:s.id,city:'حمص',name:s.name_ar,dir:[0,0],districts:[]};
+  });
+  if(!SECTIONS.length)SECTIONS=[{id:'east',city:'حمص',name:'أحياء حمص الشرقية',dir:[0,0],districts:[]}];
+  DB._secKey=secKey;
+  var nbMap={};
+  (DB.neighborhoods||[]).forEach(function(n){
+    nbMap[n.id]=n;
+    var key=secKey[n.section_id];
+    var sec=SECTIONS.filter(function(s){return s.id===key;})[0];
+    if(sec&&sec.districts.indexOf(n.name_ar)<0)sec.districts.push(n.name_ar);
+    if(n.center_lat!=null&&n.center_lng!=null)COORDS[n.name_ar]=[Number(n.center_lat),Number(n.center_lng)];
+    var ring=ringFromGeoJSON(n.boundary_geojson);
+    if(ring)DISTRICT_GEO[n.name_ar]={s:n.boundary_source==='osm'?'osm':'approx',r:ring};
+    n._sectionKey=key||'east';
+  });
+  DB._nb=nbMap;
+  if(!SECTIONS.some(function(s){return s.id===state.section;}))state.section=SECTIONS[0].id;
+  var curSec=secById(state.section);
+  if(allDistricts(curSec).indexOf(state.district)<0){
+    var withBoundary=allDistricts(curSec).filter(function(d){return DISTRICT_GEO[d];});
+    state.district=withBoundary[0]||allDistricts(curSec)[0]||state.district;
+  }
+  /* الشركة: بلا مدينة أو عملة مفروضة (تُطلب من المدير عند أول إعداد) */
+  var co=(DB.company||[])[0]||{};
+  var st=(DB.settings||[])[0]||{};
+  var sub=(DB.subscriptions||[])[0]||{};
+  var subPlan=(DB.subPlans||[]).filter(function(p){return p.id===sub.plan_id;})[0]||{};
+  var cityName=st.default_city_name||'';
+  COMPANY={id:co.id||ctx.company_id,_uuid:co.id||ctx.company_id,name:co.name||ctx.company_name||'',sector:'',city:cityName,
+    phone:co.phone||'',address:co.address||'',invPrefix:st.invoice_number_prefix||'INV',
+    manager:'',plan:subPlan.name_ar||'',planLimit:subPlan.max_representatives||0,repsUsed:0,
+    status:co.status==='active'?'مفعلة':(co.status||''),renewal:sub.ends_at?String(sub.ends_at).slice(0,10):'',since:co.created_at?String(co.created_at).slice(0,4):'',
+    currencyCode:co.currency_code||'',setupCompleted:st.setup_completed!==false};
+  state.currencyUnit=st.currency_symbol||co.currency_code||'';
+  if(cityName)state.city=cityName;
   if(st.decimal_places!=null)state.currencyDecimals=st.decimal_places;
   if(st.rounding_step!=null)state.currencyRound=Number(st.rounding_step)||1;
   if(st.default_report_paper)state.companyPaper={a4:'a4',thermal_80:'r80',thermal_58:'r58'}[st.default_report_paper]||'a4';
@@ -126,7 +254,7 @@
   proofLog={noProof:[],far:[]};
   (DB.visits||[]).forEach(function(v){
     var c=customers.filter(function(x){return x._uuid===v.customer_id;})[0];
-    if(v.proof_method==='exception'||v.match_status==='exception'){
+    if(v.proof_method==='exception'||v.proof_method==='exception_approved'||v.match_status==='exception'){
       proofLog.noProof.push({customer:c?c.name:'',rep:(profMap[v.representative_id]||{}).full_name||'',
         reason:v.note||'زيارة بلا مسح',when:timeLabel(v.visited_at),approved:'مسجل'});
     }
@@ -193,7 +321,7 @@ function mapCustomers(){
       visits:myVisits.slice(0,30).map(function(v){
         return {result:outcomeLabel[v.outcome_code]||v.outcome_code,when:gregDate(daysAgoOf(v.visited_at)),
           by:(profMap[v.representative_id]||{}).full_name||'',
-          proof:v.proof_method==='code'?'مسح الكود — '+(v.match_status==='matched'?'مطابق':'مسجل'):v.proof_method==='exception'?'استثناء معتمد':'بلا إثبات',
+          proof:(v.proof_method==='code'||v.proof_method==='qr_scan')?'مسح الكود — '+(v.match_status==='matched'?'مطابق':'مسجل'):v.proof_method==='manual_reference'?'رقم مرجعي يدوي':(v.proof_method==='exception'||v.proof_method==='exception_approved')?'استثناء معتمد':'بلا إثبات',
           note:v.note||v.closed_reason||''};
       }),
       visitDay:c.preferred_visit_weekday!=null?WEEK_DAYS[c.preferred_visit_weekday]:todayName(),
@@ -361,8 +489,9 @@ function applyRolePermissions(){
 /* ===== الهوية والنطاق والأرقام: حية فقط ===== */
 identity=function(){
   var sec=ctx&&ctx.section_id?(DB._secKey||{})[ctx.section_id]:null;
-  var sub=state.viewRole==='manager'?'الشركة كاملة — '+(COMPANY.city||'حمص')
-    :state.viewRole==='supervisor'?'فريقي في '+(COMPANY.city||'حمص')
+  var cityText=COMPANY.city||'';
+  var sub=state.viewRole==='manager'?'الشركة كاملة'+(cityText?' — '+cityText:'')
+    :state.viewRole==='supervisor'?'فريقي'+(cityText?' في '+cityText:'')
     :(sec?secById(sec).name:'نطاقي');
   return {name:ME||(ctx?ctx.full_name:''),role:state.viewRole,sub:sub};
 };
@@ -420,249 +549,4 @@ allowedSections=function(city){
 visibleCustomers=function(list){return list.slice();};
 visibleInvoices=function(){return invoicesLog.slice();};
 visibleCheques=function(){return cheques.slice();};
-visibleReturns=function(){return returnsLog.slice();};
-visibleNotifications=function(){return notifications.slice();};
-visibleExpenses=function(){return expensesLog.slice();};
-ensureDetails=function(c){
-  if(!c)return;
-  if(c.debtDays==null)c.debtDays=0;
-  if(c.lastOrderDays==null)c.lastOrderDays=999;
-  if(c.dormantReason==null)c.dormantReason='';
-  if(!c.contacts)c.contacts=[{role:'صاحب المحل',name:c.owner,phone:c.phone,same:true}];
-  if(!c.repAccounts)c.repAccounts=[];
-  if(!c.visits)c.visits=[];
-  if(!c.visitDay)c.visitDay=todayName();
-  if(!c.delivery)c.delivery='any';
-  c._ready=true;
-};
-custById=function(id){
-  for(var i=0;i<customers.length;i++)if(customers[i].id===id)return customers[i];
-  return customers[0]||{id:null,name:'',district:state.district,section:state.section,cat:(CATS[0]||{}).id,
-    phone:'',street:'',balance:0,credit:5000,lastDays:999,status:'unvisited',lat:34.7324,lon:36.7137,
-    code:'pending',ref:'',createdBy:'',note:'',contacts:[],repAccounts:[],visits:[],visitDay:todayName(),delivery:'any',_ready:true};
-};
-matById=function(id){
-  for(var i=0;i<MATERIALS.length;i++)if(MATERIALS[i].id===id)return MATERIALS[i];
-  return MATERIALS[0]||{id:'m0',name:'لا مواد بعد',unit:'قطعة',subUnit:'قطعة',factor:1,buy:null,
-    wholesale:0,half:0,consumer:0,active:false,van:0,warehouse:0,cat:'أصناف أخرى',code:''};
-};
-catById=function(id){
-  for(var i=0;i<CATS.length;i++)if(CATS[i].id===id)return CATS[i];
-  return CATS[0]||{id:'mini',name:'بقالية',color:'#0B3B4D',icon:'building',n:0};
-};
-/* ===== الدخول الحقيقي بهوية التخيلية: هاتف/إيميل وكلمة مرور، Google، إنشاء شركة، طلب حساب ===== */
-state.loginBy=state.loginBy||'phone';
-state.signupMode=state.signupMode||'company';
-state.remember=true;
-renderLogin=function(){
-  var t=state.loginTab;
-  var h=tabsHtml([['data','بياناتك'],['google','Google'],['signup','حساب جديد']],t,'loginTab');
-  if(t==='data'){
-    h+='<div class="tabs compact" role="tablist">'
-      +'<button role="tab" class="'+(state.loginBy==='phone'?'on':'')+'" onclick="state.loginBy=\'phone\';renderLogin()">رقم الجوال</button>'
-      +'<button role="tab" class="'+(state.loginBy==='email'?'on':'')+'" onclick="state.loginBy=\'email\';renderLogin()">الإيميل</button></div>';
-    if(state.loginBy==='phone')h+=field('رقم الجوال',phoneInputHtml('loginPhone',''));
-    else h+=field('الإيميل','<input class="input ltr" id="loginEmail" type="email" autocomplete="email" placeholder="name@example.com">');
-    h+=field('كلمة المرور','<div class="rel"><input class="input" id="loginPass" type="password" autocomplete="current-password" aria-label="كلمة المرور"><button class="iconbtn light pass-eye" onclick="togglePass(\'loginPass\',this)" aria-label="إظهار كلمة المرور">'+ic('eye',20)+'</button></div>')
-      +'<div class="switch-row"><div class="grow b700">تذكرني</div>'+switchHtml(state.remember!==false,'state.remember=!state.remember;this.classList.toggle(\'on\',state.remember)','تذكرني')+'</div>'
-      +'<button class="btn amber" onclick="doLogin()">دخول</button>'
-      +'<div class="center"><button class="linkbtn" onclick="forgotSheet()">نسيت كلمة المرور</button></div>';
-  }else if(t==='google'){
-    h+='<div class="empty"><div class="tile-icon amber">'+googleIcon(26)+'</div><p>الدخول بحساب Google المرتبط بحسابك في الشركة</p>'
-      +'<button class="btn ghost" onclick="googleSheet()">'+googleIcon(20)+' متابعة بحساب Google</button></div>';
-  }else{
-    h+='<div class="tabs compact" role="tablist">'
-      +'<button role="tab" class="'+(state.signupMode==='company'?'on':'')+'" onclick="state.signupMode=\'company\';renderLogin()">إنشاء شركة</button>'
-      +'<button role="tab" class="'+(state.signupMode==='request'?'on':'')+'" onclick="state.signupMode=\'request\';renderLogin()">طلب حساب</button></div>';
-    if(state.signupMode==='company'){
-      h+=field('اسم الشركة','<input class="input" id="suCompany" placeholder="اسم شركتك">')
-        +field('اسم المدير العام','<input class="input" id="suName" placeholder="الاسم الكامل">')
-        +field('رقم الجوال',phoneInputHtml('suPhone',''))
-        +field('الإيميل','<input class="input ltr" id="suEmail" type="email" autocomplete="email" placeholder="name@example.com">')
-        +field('كلمة المرور','<input class="input" id="suPass" type="password" autocomplete="new-password">')
-        +'<button class="btn amber" onclick="doSignupCompany()">إنشاء الشركة والدخول مديرًا عامًا</button>';
-    }else{
-      h+=field('الاسم الكامل','<input class="input" id="rqName" placeholder="الاسم الكامل">')
-        +field('رقم الجوال',phoneInputHtml('rqPhone',''))
-        +field('الإيميل','<input class="input ltr" id="rqEmail" type="email" autocomplete="email" placeholder="name@example.com">')
-        +field('الدور المطلوب',sel('rqRole',[['representative','مندوب'],['supervisor','مشرف']],'representative'))
-        +field('الشركة',sel('rqCompany',state.companiesForRequest||[],''))
-        +field('كلمة المرور','<input class="input" id="rqPass" type="password" autocomplete="new-password">')
-        +'<button class="btn amber" onclick="doSignupRequest()">إرسال طلب الحساب</button>'
-        +'<div class="note12 mt8">يصل طلبك إلى مدير الشركة، ولا تدخل التطبيق قبل موافقته.</div>';
-      if(!state.companiesForRequest)loadCompaniesForRequest();
-    }
-  }
-  h+='<div class="login-status"><div class="ls"><b>'+(navigator.onLine?'متصل':'لا اتصال')+'</b>حالة الاتصال</div>'
-    +'<div class="ls"><b>'+esc(lstore('captain-last-sync')||'—')+'</b>آخر مزامنة</div>'
-    +'<div class="ls"><b>'+fmt(syncQueueItems().length)+' عملية</b>طابور معلق</div></div>';
-  document.getElementById('loginCard').innerHTML=h;
-};
-async function loadCompaniesForRequest(){
-  /* قائمة الشركات تتطلب جلسة؛ قبلها تظهر فارغة ويُستكمل الطلب بعد إنشاء الحساب */
-  state.companiesForRequest=[];
-}
-function phoneToEmail(phone){return phone.replace(/\D/g,'')+'@phone.captain.local';}
-doLogin=async function(){
-  var pass=document.getElementById('loginPass').value;
-  if(!pass){toast('أدخل كلمة المرور');return;}
-  var email;
-  if(state.loginBy==='phone'){
-    if(!checkPhone('loginPhone','رقم الجوال',true))return;
-    email=phoneToEmail(phoneValue('loginPhone'));
-  }else{
-    email=(document.getElementById('loginEmail').value||'').trim();
-    if(!email){toast('أدخل الإيميل');return;}
-  }
-  try{
-    toast('جارٍ تسجيل الدخول…');
-    var d=await authFetch('token?grant_type=password',{email:email,password:pass});
-    saveSession(sessionFromAuth(d));
-    await afterLogin();
-  }catch(e){toast('تعذّر الدخول: '+e.message);}
-};
-googleSheet=function(){
-  /* مزوّد Google غير مفعّل بعد في Supabase بانتظار بيانات OAuth من المالك */
-  var redirect='com.aymanmreay.captain://auth-callback';
-  var url=SB_URL+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(redirect);
-  toast('جارٍ فتح دخول Google…');
-  window.location.href=url;
-};
-forgotSheet=function(){
-  openSheet('استعادة كلمة المرور','رابط الاستعادة يصلك على إيميلك',
-    field('الإيميل','<input class="input ltr" id="forgotEmail" type="email" placeholder="name@example.com">')
-    +'<button class="btn primary" onclick="sendReset()">إرسال رابط الاستعادة</button>');
-};
-sendReset=async function(){
-  var email=(document.getElementById('forgotEmail').value||'').trim();
-  if(!email){toast('أدخل الإيميل');return;}
-  try{
-    await authFetch('recover',{email:email});
-    closeSheet();toast('إن كان الإيميل مسجلًا فسيصلك رابط استعادة كلمة المرور');
-  }catch(e){toast('تعذّر الإرسال: '+e.message);}
-};
-async function signupAuth(email,pass,meta){
-  var d=await authFetch('signup',{email:email,password:pass,data:meta||{}});
-  if(d&&d.access_token){saveSession(sessionFromAuth(d));return true;}
-  return false; /* تأكيد الإيميل مفعّل: لا جلسة بعد */
-}
-doSignupCompany=async function(){
-  var company=document.getElementById('suCompany').value.trim();
-  var name=document.getElementById('suName').value.trim();
-  var email=document.getElementById('suEmail').value.trim();
-  var pass=document.getElementById('suPass').value;
-  if(!company||!name){toast('أدخل اسم الشركة واسم المدير');return;}
-  if(!checkPhone('suPhone','رقم الجوال',true))return;
-  if(!email||pass.length<6){toast('أدخل إيميلًا صحيحًا وكلمة مرور من 6 أحرف فأكثر');return;}
-  var phone=phoneValue('suPhone');
-  try{
-    var hasSession=await signupAuth(email,pass,{full_name:name,phone:phone});
-    if(!hasSession){
-      lstore('captain-pending-onboarding',{mode:'company',company_name:company,full_name:name,phone:phone,email:email});
-      toast('أُنشئ حسابك — أكّد إيميلك من الرسالة الواصلة ثم سجّل الدخول لتُنشأ شركتك');
-      state.loginTab='data';state.loginBy='email';renderLogin();return;
-    }
-    await rpc('register_company',{p_company_name:company,p_manager_name:name,p_phone:phone});
-    await afterLogin();
-  }catch(e){toast('تعذّر إنشاء الشركة: '+e.message);}
-};
-doSignupRequest=async function(){
-  var name=document.getElementById('rqName').value.trim();
-  var email=document.getElementById('rqEmail').value.trim();
-  var pass=document.getElementById('rqPass').value;
-  var role=document.getElementById('rqRole').value;
-  if(!name){toast('أدخل الاسم الكامل');return;}
-  if(!checkPhone('rqPhone','رقم الجوال',true))return;
-  if(!email||pass.length<6){toast('أدخل إيميلًا صحيحًا وكلمة مرور من 6 أحرف فأكثر');return;}
-  var phone=phoneValue('rqPhone');
-  try{
-    var hasSession=await signupAuth(email,pass,{full_name:name,phone:phone});
-    if(!hasSession){
-      lstore('captain-pending-onboarding',{mode:'request',full_name:name,phone:phone,email:email,role_code:role});
-      toast('أُنشئ حسابك — أكّد إيميلك ثم سجّل الدخول ليُرسل طلبك إلى مدير الشركة');
-      state.loginTab='data';state.loginBy='email';renderLogin();return;
-    }
-    await completePendingOnboarding({mode:'request',full_name:name,phone:phone,email:email,role_code:role});
-    await afterLogin();
-  }catch(e){toast('تعذّر إرسال الطلب: '+e.message);}
-};
-async function completePendingOnboarding(pending){
-  var p=pending||lstore('captain-pending-onboarding');
-  if(!p)return false;
-  try{
-    if(p.mode==='company'){
-      await rpc('register_company',{p_company_name:p.company_name,p_manager_name:p.full_name,p_phone:p.phone});
-    }else{
-      var companies=await rpc('list_companies_for_request',{});
-      var companyId=p.company_id||(companies&&companies[0]&&companies[0].id);
-      if(!companyId)throw new Error('لا شركة متاحة لطلب الحساب بعد');
-      await rpc('request_account',{p_full_name:p.full_name,p_phone:p.phone,p_email:p.email,
-        p_requested_role:p.role_code,p_company_id:companyId});
-    }
-    lstore('captain-pending-onboarding',null);
-    return true;
-  }catch(e){return false;}
-}
-async function afterLogin(){
-  try{await loadContext();}catch(e){ctx=null;}
-  if(!ctx||!ctx.company_id){
-    if(await completePendingOnboarding()){try{await loadContext();}catch(e){}}
-  }
-  if(ctx&&ctx.company_id&&(ctx.status==='active'||!ctx.status)){
-    state.viewRole=roleKey(ctx.role_code);
-    ME=ctx.full_name||'';
-    await loadAll(false);
-    refreshRoleNumbers();
-    buildScreens();
-    document.querySelectorAll('.bottomnav').forEach(function(nav){nav.innerHTML=bottomNavInner();});
-    state.stack=['home'];showScreen('home');
-    toast('أهلًا بك، '+ME);
-    syncQueueNow(false);
-    if(!resumeTourIfAny())getGPSOnce().then(updateGpsMarkers).catch(function(){});
-  }else if(ctx&&ctx.status==='pending'){
-    openSheet('طلبك قيد المراجعة','',
-      '<div class="card"><p class="para">وصل طلب حسابك إلى مدير الشركة. ستدخل التطبيق فور موافقته على دورك وقسمك.</p></div>'
-      +'<button class="btn ghost" onclick="closeSheet();logout()">تسجيل الخروج</button>');
-    state.stack=['login'];showScreen('login');
-  }else{
-    openSheet('أكمل إعداد حسابك','',
-      '<div class="card"><p class="para">حسابك لا ينتمي إلى شركة بعد. أنشئ شركتك أو أرسل طلب حساب إلى مدير شركتك.</p></div>'
-      +'<button class="btn amber" onclick="closeSheet();state.loginTab=\'signup\';renderLogin()">إنشاء شركة أو طلب حساب</button>'
-      +'<button class="btn ghost" onclick="closeSheet();logout()">تسجيل الخروج</button>');
-    state.stack=['login'];showScreen('login');
-  }
-}
-enterApp=function(){afterLogin();};
-logout=async function(){
-  stopGPSWatch();
-  try{await authFetch('logout',null,'POST',session&&session.access_token);}catch(e){}
-  clearSession();
-  customers=[];plans=[];reps=[];MATERIALS=[];invoicesLog=[];notifications=[];
-  state.stack=['login'];state.loginTab='data';
-  document.querySelectorAll('.bottomnav').forEach(function(nav){nav.innerHTML=bottomNavInner();});
-  showScreen('login');
-  toast('سُجل خروجك');
-};
-savePassword=async function(){
-  var cur=document.getElementById('pwCurrent'),nw=document.getElementById('pwNew'),cf=document.getElementById('pwConfirm');
-  if(!nw||nw.value.length<6){toast('كلمة المرور الجديدة 6 أحرف فأكثر');return;}
-  if(cf&&nw.value!==cf.value){toast('كلمتا المرور غير متطابقتين');return;}
-  try{
-    await authFetch('user',{password:nw.value},'PUT',session&&session.access_token);
-    closeSheet();toast('غُيّرت كلمة مرور حسابك');
-  }catch(e){toast('تعذّر تغيير كلمة المرور: '+e.message);}
-};
-/* ===== حفظ حقيقي: طابور مزامنة أولًا ثم تحديث محلي، ولا ادعاء عند الفشل ===== */
-function nbUuidByName(name){
-  var rows=DB.neighborhoods||[];
-  for(var i=0;i<rows.length;i++)if(rows[i].name_ar===name)return rows[i].id;
-  return null;
-}
-function repUuidByName(name){
-  var r=reps.filter(function(x){return x.name===name;})[0];
-  return r?r._uuid:null;
-}
-function afterSave(msg){
-  state.syncQueue=syncQueueItems().length;
-  if(msg)toast(msg+(navigator.onLine?'':' — محفوظ في طابور المزامنة'));
-  syncQu
+visibleReturns=function(){return returns

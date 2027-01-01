@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة مالك المنصة — Captain كابتن</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#0B3B4D;
+  --navy-dark:#072633;
+  --on-navy-soft:rgba(255,255,255,.76);
+  --amber:#E5A020;
+  --amber-soft:#FFF3D6;
+  --bg:#F2F7F9;
+  --surface:#FFFFFF;
+  --text:#14313D;
+  --muted:#5B7480;
+  --line:#D8E4E9;
+  --green:#1B7F4E;
+  --green-soft:#E3F6EC;
+  --red:#C0392B;
+  --red-soft:#FDECEB;
+  --shadow-card:0 4px 16px rgba(11,59,77,.07);
+  --shadow-float:0 16px 42px rgba(7,38,51,.18);
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans Arabic',system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.6}
+button,input,select,textarea{font-family:inherit;font-size:14px}
+button{cursor:pointer;border:0;background:none;color:inherit}
+bdi,.ltr{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.muted{color:var(--muted)}
+.fs12{font-size:12px}
+.b700{font-weight:700}
+.grow{flex:1;min-width:0}
+
+/* Login Screen */
+.login-wrap{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(145deg,var(--navy-dark),var(--navy))}
+.login-card{width:min(440px,100%);background:var(--surface);border-radius:20px;padding:28px;box-shadow:var(--shadow-float);text-align:right}
+.brand-row{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.brand-logo{width:48px;height:48px;border-radius:14px;background:var(--amber);color:var(--navy-dark);display:grid;place-items:center;font-weight:900;font-size:20px;flex-shrink:0}
+.login-card h1{margin:0;font-size:20px;font-weight:900;color:var(--navy)}
+.login-card .sub{font-size:12px;color:var(--muted)}
+
+/* App Shell */
+.platform-head{background:var(--navy);color:#fff;padding:16px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:30;box-shadow:0 4px 14px rgba(7,38,51,.14)}
+.platform-head .logo{width:42px;height:42px;border-radius:12px;background:var(--amber);color:var(--navy-dark);display:grid;place-items:center;font-weight:900;font-size:18px}
+.platform-head h2{margin:0;font-size:19px;font-weight:900}
+.platform-head .s{font-size:12px;color:var(--on-navy-soft)}
+.platform-layout{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:calc(100dvh - 76px);max-width:1440px;margin:0 auto}
+.platform-nav{background:var(--surface);border-inline-end:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:6px}
+.platform-nav button{display:flex;gap:10px;align-items:center;justify-content:flex-start;text-align:right;min-height:46px;padding:10px 12px;border-radius:12px;font-size:14px;font-weight:700;color:var(--muted);transition:.15s}
+.platform-nav button:hover{background:var(--bg);color:var(--navy)}
+.platform-nav button.on{background:var(--navy);color:#fff}
+.platform-nav .sign{margin-top:auto;padding:12px 8px 4px;font-size:11px;color:var(--muted);text-align:center;border-top:1px solid var(--line)}
+.platform-main{padding:20px;min-width:0}
+
+/* Cards & Stats */
+.platform-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow-card);text-align:right}
+.stat .num{font-size:26px;font-weight:900;color:var(--navy);line-height:1.2}
+.stat .lbl{font-size:12px;color:var(--muted);margin-top:4px;font-weight:700}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow-card);margin-bottom:12px}
+.sec-title{font-size:14px;font-weight:900;color:var(--navy);margin:18px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+
+/* Badges */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.badge.green{background:var(--green-soft);color:var(--green)}
+.badge.amber{background:var(--amber-soft);color:#9B6500}
+.badge.red{background:var(--red-soft);color:var(--red)}
+.badge.navy{background:rgba(11,59,77,.1);color:var(--navy)}
+
+/* Rows & Tables */
+.plat-row{display:grid;grid-template-columns:minmax(220px,1.7fr) repeat(3,minmax(110px,1fr)) auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-card);padding:14px 16px;margin-bottom:10px;width:100%;text-align:right;transition:.15s}
+.plat-row:hover{border-color:var(--navy);transform:translateY(-1px)}
+.plat-main{display:flex;gap:12px;align-items:center;min-width:0}
+.tile-icon{width:42px;height:42px;border-radius:12px;background:var(--bg);color:var(--navy);display:grid;place-items:center;font-weight:900;flex-shrink:0}
+.tile-icon.amber{background:var(--amber-soft);color:#9B6500}
+.plat-cell .k{display:block;font-size:11px;color:var(--muted)}
+.plat-cell .v{display:block;font-size:13px;font-weight:700;overflow-wrap:break-word}
+
+.tbl{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow-x:auto;box-shadow:var(--shadow-card);margin-bottom:14px}
+table{width:100%;border-collapse:collapse;text-align:right}
+th,td{padding:11px 14px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}
+th{background:var(--bg);color:var(--muted);font-weight:700;font-size:12px;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+
+/* Forms & Buttons */
+.field{margin-bottom:12px}
+.field label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:5px}
+.input,.select,.textarea{width:100%;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;color:var(--text);text-align:right}
+.textarea{min-height:90px;resize:vertical}
+.input:focus,.select:focus,.textarea:focus{outline:2px solid var(--amber);outline-offset:1px;border-color:var(--amber)}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin-bottom:14px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{min-height:42px;padding:8px 16px;border-radius:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:.15s}
+.btn.sm{min-height:34px;padding:5px 12px;font-size:12px;border-radius:8px}
+.btn.primary{background:var(--navy);color:#fff}
+.btn.primary:hover{background:var(--navy-dark)}
+.btn.amber{background:var(--amber);color:var(--navy-dark)}
+.btn.danger{background:var(--red-soft);color:var(--red)}
+.btn.ghost{background:var(--bg);color:var(--navy);border:1px solid var(--line)}
+.btn.full{width:100%}
+
+/* Modal & Toast */
+.modal-backdrop{position:fixed;inset:0;background:rgba(7,38,51,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:80}
+.modal-backdrop.open{display:flex}
+.modal{background:var(--bg);border-radius:16px;width:min(580px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;padding:20px;box-shadow:var(--shadow-float)}
+.modal-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
+.modal-head h3{margin:0;font-size:18px;font-weight:900;color:var(--navy)}
+.toast{position:fixed;bottom:20px;inset-inline:16px;max-width:520px;margin:0 auto;background:var(--navy-dark);color:#fff;border-radius:12px;padding:12px 16px;font-weight:700;z-index:95;opacity:0;pointer-events:none;transition:.2s;text-align:center;box-shadow:var(--shadow-float)}
+.toast.show{opacity:1}
+.empty{text-align:center;padding:34px 16px;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius)}
+
+@media (max-width:860px){
+  .platform-layout{grid-template-columns:1fr}
+  .platform-nav{flex-direction:row;flex-wrap:wrap;border-inline-end:0;border-bottom:1px solid var(--line);padding:10px}
+  .platform-nav button{flex:1 1 30%;justify-content:center;font-size:12px}
+  .platform-nav .sign{display:none}
+  .platform-stats{grid-template-columns:1fr 1fr}
+  .plat-row{grid-template-columns:1fr 1fr}
+  .plat-row .plat-main{grid-column:1/-1}
+  .filters,.grid-2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal" id="modalBox"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const SB_URL = 'https://mglozesmrgaojflxbpvi.supabase.co';
+const SB_KEY = 'sb_publishable_mL_TvVIuWBm0juB3ydXLYA_a_N9S4b7';
+
+const state = {
+  session: loadLS('cap-admin-session'),
+  ctx: null,
+  tab: 'companies',
+  q: '',
+  statusF: 'all',
+  planF: 'all',
+  data: {
+    companies: [],
+    subscriptions: [],
+    plans: [],
+    payments: [],
+    geoRequests: [],
+    cities: [],
+    sections: [],
+    neighborhoods: [],
+    tickets: [],
+    messages: [],
+    releases: [],
+    appSettings: []
+  }
+};
+
+function loadLS(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch{ return null; } }
+function saveLS(k,v){ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function fmt(n){ return Number(n||0).toLocaleString('en-US'); }
+function fmtDate(d){ return d ? String(d).slice(0,10) : '—'; }
+function daysUntil(d){
+  if(!d) return null;
+  const target = new Date(String(d).slice(0,10)+'T00:00:00');
+  const today = new Date(new Date().toDateString());
+  return Math.round((target - today)/86400000);
+}
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 3200);
+}
+function openModal(title, sub, html){
+  document.getElementById('modalBox').innerHTML =
+    `<div class="modal-head"><div class="grow"><h3>${esc(title)}</h3>${sub?`<div class="muted fs12">${esc(sub)}</div>`:''}</div>`+
+    `<button class="btn ghost sm" onclick="closeModal()">إغلاق</button></div>${html}`;
+  document.getElementById('modalBackdrop').classList.add('open');
+}
+function closeModal(){ document.getElementById('modalBackdrop').classList.remove('open'); }
+document.getElementById('modalBackdrop').addEventListener('click', e => { if(e.target.id==='modalBackdrop') closeModal(); });
+
+async function authFetch(path, body, method='POST', token=null){
+  const r = await fetch(`${SB_URL}/auth/v1/${path}`, {
+    method,
+    headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Authorization: `Bearer ${token || SB_KEY}` },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const d = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(d.msg || d.message || d.error_description || d.error || `خطأ ${r.status}`);
+  return d;
+}
+async function refreshSession(){
+  if(!state.session || !state.session.refresh_token) return false;
+  try{
+    const d = await authFetch('token?grant_type=refresh_token', { refresh_token: state.session.refresh_token });
+    if(d.access_token){
+      state.session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Date.now() + (d.expires_in||3600)*1000, user: d.user || state.session.user };
+      saveLS('cap-admin-session', state.session);
+      return true;
+    }
+  }catch{}
+  return false;
+}
+async function api(path, opts={}){
+  const run = () => fetch(`${SB_URL}${path}`, {
+    method: opts.method || 'GET',
+    headers: { apikey: SB_KEY, 'Content-Type': 'application/json', Authorization: `Bearer ${(state.session&&state.session.access_token)||SB_KEY}`, ...(opts.headers||{}) },
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+  });
+  let r = await run();
+  if(r.status === 401 && state.session && await refreshSession()) r = await run();
+  if(opts.raw) return r;
+  const d = await r.json().catch(() => null);
+  if(!r.ok) throw new Error((d && (d.message || d.msg || d.hint || d.details)) || `خطأ ${r.status}`);
+  return d;
+}
+const rest = (t, q='') => api(`/rest/v1/${t}${q?'?'+q:''}`);
+const rpc = (fn, args={}) => api(`/rest/v1/rpc/${fn}`, { method:'POST', body: args });
+async function safeRest(t, q=''){ try{ return (await rest(t,q)) || []; }catch{ return []; } }
+
+async function loadAll(){
+  const [companies, subscriptions, plans, payments, geoRequests, cities, sections, neighborhoods, tickets, releases, appSettings] = await Promise.all([
+    safeRest('companies', 'select=*&order=created_at.desc'),
+    safeRest('company_subscriptions', 'select=*&order=created_at.desc'),
+    safeRest('subscription_plans', 'select=*&order=sort_order.asc'),
+    safeRest('subscription_payments', 'select=*&order=created_at.desc&limit=100'),
+    safeRest('geography_requests', 'select=*&order=created_at.desc&limit=200'),
+    safeRest('cities', 'select=id,name_ar&order=name_ar.asc'),
+    safeRest('sections', 'select=id,city_id,name_ar,sort_order&company_id=is.null&order=sort_order.asc'),
+    safeRest('neighborhoods', 'select=id,section_id,name_ar&company_id=is.null&deleted_at=is.null&limit=2000'),
+    safeRest('platform_support_tickets', 'select=*&order=created_at.desc&limit=200'),
+    safeRest('app_releases', 'select=*&order=created_at.desc&limit=50'),
+    safeRest('app_settings', 'select=*&order=key.asc')
+  ]);
+  state.data = { companies, subscriptions, plans, payments, geoRequests, cities, sections, neighborhoods, tickets, messages:[], releases, appSettings };
+}
+
+function latestSub(companyId){
+  return state.data.subscriptions.find(s => s.company_id === companyId) || null;
+}
+function planById(id){
+  return state.data.plans.find(p => p.id === id) || null;
+}
+function cityById(id){
+  return state.data.cities.find(c => c.id === id) || null;
+}
+function statusBadge(st){
+  const map = {
+    active:['مفعّلة','green'],
+    trialing:['تجربة مجانية','amber'],
+    grace:['فترة سماح','amber'],
+    suspended:['موقوفة','red'],
+    closed:['مغلقة','red'],
+    expired:['منتهية','red'],
+    open:['مفتوحة','amber'],
+    in_progress:['قيد المتابعة','navy'],
+    resolved:['تم الحل','green'],
+    pending:['بانتظار الاعتماد','amber'],
+    approved:['معتمد','green'],
+    rejected:['مرفوض','red']
+  };
+  const [label, cls] = map[st] || [st||'—','navy'];
+  return `<span class="badge ${cls}">${esc(label)}</span>`;
+}
+
+function renderLogin(errMsg=''){
+  document.getElementById('app').innerHTML = `
+  <div class="login-wrap">
+    <div class="login-card">
+      <div class="brand-row">
+        <div class="brand-logo">C</div>
+        <div>
+          <h1>لوحة مالك المنصة — <bdi>Captain</bdi></h1>
+          <div class="sub">إدارة الشركات المشتركة والاشتراكات وإصدارات التطبيق</div>
+        </div>
+      </div>
+      ${errMsg ? `<div class="badge red" style="width:100%;justify-content:center;padding:10px;margin-bottom:12px;border-radius:10px">${esc(errMsg)}</div>` : ''}
+      <div class="field">
+        <label>البريد الإلكتروني لمالك المنصة</label>
+        <input class="input ltr" id="admEmail" type="email" placeholder="aymanmreay@gmail.com" autocomplete="email">
+      </div>
+      <div class="field">
+        <label>كلمة المرور</label>
+        <input class="input ltr" id="admPass" type="password" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <button class="btn amber full" onclick="doAdminLogin()">دخول إلى لوحة الإدارة</button>
+      <div style="height:10px"></div>
+      <button class="btn ghost full" onclick="doGoogleLogin()">الدخول بحساب <bdi>Google</bdi></button>
+      <div class="muted fs12" style="margin-top:16px;text-align:center">مخصصة لمالك المنصة فقط (<bdi class="mono">is_platform_admin</bdi>)</div>
+    </div>
+  </div>`;
+}
+
+async function doAdminLogin(){
+  const email = (document.getElementById('admEmail').value||'').trim();
+  const password = document.getElementById('admPass').value || '';
+  if(!email || !password){ toast('أدخل البريد الإلكتروني وكلمة المرور'); return; }
+  try{
+    const d = await authFetch('token?grant_type=password', { email, password });
+    state.session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Date.now() + (d.expires_in||3600)*1000, user: d.user };
+    saveLS('cap-admin-session', state.session);
+    await enterAdmin();
+  }catch(e){ renderLogin('تعذّر الدخول: ' + e.message); }
+}
+
+function doGoogleLogin(){
+  const redirect = window.location.origin + window.location.pathname;
+  window.location.href = `${SB_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}`;
+}
+
+async function doLogout(){
+  try{ await authFetch('logout', null, 'POST', state.session && state.session.access_token); }catch{}
+  state.session = null; state.ctx = null;
+  saveLS('cap-admin-session', null);
+  renderLogin();
+}
+
+async function enterAdmin(){
+  try{
+    const ctx = await rpc('my_context', {});
+    state.ctx = Array.isArray(ctx) ? ctx[0] : ctx;
+    if(!state.ctx || !state.ctx.is_platform_admin){
+      state.session = null; saveLS('cap-admin-session', null);
+      renderLogin('هذا الحساب لا يملك صلاحية مالك المنصة.');
+      return;
+    }
+    await loadAll();
+    renderApp();
+  }catch(e){
+    state.session = null; saveLS('cap-admin-session', null);
+    renderLogin('تعذّر التحقق من الجلسة: ' + e.message);
+  }
+}
+
+function setTab(t){ state.tab = t; renderApp(); }
+
+function renderCompanies(){
+  const { companies, plans, payments } = state.data;
+  const active = companies.filter(c => c.status === 'active').length;
+  const suspended = companies.filter(c => c.status === 'suspended' || c.status === 'closed').length;
+  const trialing = companies.filter(c => (latestSub(c.id)||{}).status === 'trialing').length;
+  const revenue = payments.reduce((a,p) => a + Number(p.amount||0), 0);
+
+  const q = state.q.trim().toLowerCase();
+  const list = companies.filter(c => {
+    const sub = latestSub(c.id);
+    if(state.statusF !== 'all' && c.status !== state.statusF) return false;
+    if(state.planF !== 'all' && (!sub || sub.plan_id !== state.planF)) return false;
+    if(q && !String(c.name||'').toLowerCase().includes(q) && !String(c.phone||'').includes(q) && !String(c.email||'').toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const alerts = companies.filter(c => {
+    const sub = latestSub(c.id);
+    const d = sub ? daysUntil(sub.ends_at) : null;
+    return c.status !== 'active' || (d !== null && d <= 14);
+  });
+
+  return `
+    <div class="platform-stats">
+      <div class="stat"><div class="num">${fmt(companies.length)}</div><div class="lbl">إجمالي الشركات</div></div>
+      <div class="stat"><div class="num">${fmt(active)}</div><div class="lbl">شركات مفعّلة</div></div>
+      <div class="stat"><div class="num">${fmt(trialing)}</div><div class="lbl">في فترة تجربة</div></div>
+      <div class="stat"><div class="num">${fmt(revenue)}</div><div class="lbl">إجمالي مدفوعات الاشتراكات</div></div>
+    </div>
+    ${alerts.length ? `<div class="sec-title">تنبيهات التجديد والإيقاف (${fmt(alerts.length)})</div>` +
+      alerts.slice(0,5).map(c => {
+        const sub = latestSub(c.id);
+        const d = sub ? daysUntil(sub.ends_at) : null;
+        return `<div class="card" style="display:flex;align-items:center;gap:12px;cursor:pointer" onclick="openCompanyModal('${c.id}')">
+          <div class="tile-icon amber">!</div>
+          <div class="grow">
+            <div class="b700">${esc(c.name)}</div>
+            <div class="muted fs12">الحالة: ${esc(c.status)} ${d!==null ? (d<0?`— منتهٍ منذ ${fmt(-d)} يوم`:`— يتبقى ${fmt(d)} يوم`) : '— بلا اشتراك مسجّل'}</div>
+          </div>
+          ${statusBadge(sub ? sub.status : c.status)}
+        </div>`;
+      }).join('') : ''}
+    <div class="sec-title">الشركات المشتركة (${fmt(list.length)}) <button class="btn ghost sm" onclick="reloadData()">تحديث البيانات</button></div>
+    <div class="filters">
+      <input class="input" placeholder="ابحث باسم الشركة أو الهاتف أو البريد..." value="${esc(state.q)}" oninput="state.q=this.value;renderApp()">
+      <select class="select" onchange="state.planF=this.value;renderApp()">
+        <option value="all">كل الباقات</option>
+        ${plans.map(p => `<option value="${p.id}" ${state.planF===p.id?'selected':''}>${esc(p.name_ar)}</option>`).join('')}
+      </select>
+      <select class="select" onchange="state.statusF=this.value;renderApp()">
+        <option value="all">كل الحالات</option>
+        <option value="active" ${state.statusF==='active'?'selected':''}>مفعّلة</option>
+        <option value="suspended" ${state.statusF==='suspended'?'selected':''}>موقوفة</option>
+        <option value="closed" ${state.statusF==='closed'?'selected':''}>مغلقة</option>
+      </select>
+    </div>
+    ${list.length ? list.map(c => {
+      const sub = latestSub(c.id);
+      const pl = sub ? planById(sub.plan_id) : null;
+      const city = cityById(c.default_city_id);
+      return `<button class="plat-row" onclick="openCompanyModal('${c.id}')">
+        <div class="plat-main">
+          <div class="tile-icon ${c.status==='active'?'amber':''}">🏢</div>
+          <div class="grow">
+            <div class="b700">${esc(c.name)}</div>
+            <div class="muted fs12">${city ? esc(city.name_ar) + ' — ' : ''}<bdi>${esc(c.phone||'—')}</bdi> — <bdi>${esc(c.currency_code||'—')}</bdi></div>
+          </div>
+        </div>
+        <div class="plat-cell"><span class="k">الباقة</span><span class="v">${pl ? esc(pl.name_ar) : 'بلا باقة'}</span></div>
+        <div class="plat-cell"><span class="k">الاشتراك</span><span class="v">${sub ? statusBadge(sub.status) : '—'}</span></div>
+        <div class="plat-cell"><span class="k">ينتهي في</span><span class="v"><bdi>${sub ? fmtDate(sub.ends_at) : '—'}</bdi></span></div>
+        <div>${statusBadge(c.status)}</div>
+      </button>`;
+    }).join('') : `<div class="empty">لا توجد شركات مطابقة للفلاتر الحالية.</div>`}`;
+}
+
+function openCompanyModal(id){
+  const c = state.data.companies.find(x => x.id === id);
+  if(!c) return;
+  const sub = latestSub(c.id);
+  const plans = state.data.plans;
+  openModal(c.name, `تاريخ الإنشاء: ${fmtDate(c.created_at)}`, `
+    <div class="card">
+      <div class="grid-2">
+        <div class="field"><label>حالة الشركة</label>
+          <select class="select" id="mCoStatus">
+            <option value="active" ${c.status==='active'?'selected':''}>مفعّلة</option>
+            <option value="suspended" ${c.status==='suspended'?'selected':''}>موقوفة</option>
+            <option value="closed" ${c.status==='closed'?'selected':''}>مغلقة</option>
+          </select>
+        </div>
+        <div class="field"><label>سبب الإيقاف (إن وُجد)</label>
+          <input class="input" id="mCoReason" value="${esc(c.suspended_reason||'')}" placeholder="انتهاء الاشتراك / طلب العميل">
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label>الباقة</label>
+          <select class="select" id="mSubPlan">
+            ${plans.map(p => `<option value="${p.id}" ${(sub&&sub.plan_id===p.id)?'selected':''}>${esc(p.name_ar)} (${fmt(p.price)})</option>`).join('')}
+          </select>
+        </div>
+        <div class="field"><label>حالة الاشتراك</label>
+          <select class="select" id="mSubStatus">
+            <option value="active" ${(sub&&sub.status==='active')?'selected':''}>مفعّل</option>
+            <option value="trialing" ${(sub&&sub.status==='trialing')?'selected':''}>تجربة مجانية</option>
+            <option value="grace" ${(sub&&sub.status==='grace')?'selected':''}>فترة سماح</option>
+            <option value="suspended" ${(sub&&sub.status==='suspended')?'selected':''}>موقوف</option>
+            <option value="expired" ${(sub&&sub.status==='expired')?'selected':''}>منتهٍ</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>تاريخ انتهاء الاشتراك</label>
+        <input class="input ltr" type="date" id="mSubEnds" value="${sub && sub.ends_at ? String(sub.ends_at).slice(0,10) : ''}">
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" onclick="saveCompanyAdmin('${c.id}', '${sub?sub.id:''}')">حفظ التغييرات</button>
+        <button class="btn amber" onclick="extendSubDays('${sub?sub.id:''}', 30)">تمديد +30 يوماً</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="b700" style="margin-bottom:10px">تسجيل دفعة اشتراك جديدة</div>
+      <div class="grid-2">
+        <div class="field"><label>المبلغ</label><input class="input ltr" type="number" step="0.01" id="mPayAmt" placeholder="0"></div>
+        <div class="field"><label>طريقة الدفع</label>
+          <select class="select" id="mPayMethod">
+            <option value="cash">نقدي</option>
+            <option value="transfer">تحويل بنكي</option>
+            <option value="other">أخرى</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>ملاحظة / رقم حوالة</label><input class="input" id="mPayNote" placeholder="مرجع الدفع"></div>
+      <button class="btn primary sm" onclick="recordSubPayment('${c.id}','${sub?sub.id:''}')">تسجيل الدفعة</button>
+    </div>`);
+}
+
+async function saveCompanyAdmin(companyId, subId){
+  try{
+    const status = document.getElementById('mCoStatus').value;
+    const reason = document.getElementById('mCoReason').value.trim() || null;
+    await api(`/rest/v1/companies?id=eq.${companyId}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body:{ status, suspended_reason: reason } });
+    const plan_id = document.getElementById('mSubPlan').value;
+    const subStatus = document.getElementById('mSubStatus').value;
+    const ends = document.getElementById('mSubEnds').value || null;
+    if(subId){
+      await api(`/rest/v1/company_subscriptions?id=eq.${subId}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body:{ plan_id, status: subStatus, ends_at: ends ? ends+'T23:59:59Z' : null } });
+    }else if(plan_id){
+      const pl = planById(plan_id);
+      await api(`/rest/v1/company_subscriptions`, { method:'POST', headers:{Prefer:'return=minimal'}, body:{
+        company_id: companyId, plan_id, status: subStatus,
+        ends_at: ends ? ends+'T23:59:59Z' : null,
+        price_snapshot: pl ? pl.price : 0, billing_period_snapshot: pl ? pl.billing_period : 'monthly',
+        limits_snapshot: pl ? { max_representatives: pl.max_representatives, max_customers: pl.max_customers } : {}
+      }});
+    }
+    toast('حُفظت بيانات الشركة والاشتراك');
+    closeModal(); await reloadData();
+  }catch(e){ toast('تعذّر الحفظ: ' + e.message); }
+}
+
+async function extendSubDays(subId, days){
+  if(!subId){ toast('احفظ الاشتراك أولاً ثم مدّده'); return; }
+  const cur = document.getElementById('mSubEnds').value;
+  const base = cur ? new Date(cur+'T00:00:00') : new Date();
+  if(base < new Date()) base.setTime(Date.now());
+  base.setDate(base.getDate() + days);
+  document.getElementById('mSubEnds').value = base.toISOString().slice(0,10);
+  toast(`تم تحديث التاريخ إلى ${document.getElementById('mSubEnds').value} — اضغط حفظ التغييرات`);
+}
+
+async function recordSubPayment(companyId, subId){
+  const amount = parseFloat(document.getElementById('mPayAmt').value) || 0;
+  if(amount <= 0){ toast('أدخل مبلغ الدفعة'); return; }
+  const method = document.getElementById('mPayMethod').value;
+  const note = document.getElementById('mPayNote').value.trim() || null;
+  try{
+    await api('/rest/v1/subscription_payments', { method:'POST', headers:{Prefer:'return=minimal'}, body:{
+      company_id: companyId, subscription_id: subId || null,
+      amount, payment_method: method, reference: note,
+      recorded_by: state.ctx && state.ctx.profile ? state.ctx.profile.id : null,
+      paid_at: new Date().toISOString()
+    }});
+    toast('سُجّلت دفعة الاشتراك');
+    closeModal(); await reloadData();
+  }catch(e){ toast('تعذّر تسجيل الدفعة: ' + e.message); }
+}
+
+function renderPlans(){
+  const { plans, subscriptions, payments } = state.data;
+  return `
+    <div class="sec-title">باقات الاشتراك (${fmt(plans.length)}) <button class="btn amber sm" onclick="openPlanModal()">+ باقة جديدة</button></div>
+    <div class="tbl"><table>
+      <thead><tr><th>الباقة</th><th>الرمز</th><th>السعر</th><th>أقصى مندوبين</th><th>أقصى عملاء</th><th>أيام التجربة</th><th>مشتركون</th><th></th></tr></thead>
+      <tbody>
+        ${plans.map(p => {
+          const count = subscriptions.filter(s => s.plan_id === p.id).length;
+          return `<tr>
+            <td class="b700">${esc(p.name_ar)}</td>
+            <td><bdi class="mono">${esc(p.code)}</bdi></td>
+            <td><bdi>${fmt(p.price)}</bdi></td>
+            <td><bdi>${fmt(p.max_representatives)}</bdi></td>
+            <td><bdi>${fmt(p.max_customers)}</bdi></td>
+            <td><bdi>${fmt(p.trial_days)}</bdi></td>
+            <td><bdi>${fmt(count)}</bdi></td>
+            <td><button class="btn ghost sm" onclick="openPlanModal('${p.id}')">تعديل</button></td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table></div>
+    <div class="sec-title">آخر دفعات الاشتراكات (${fmt(payments.length)})</div>
+    <div class="tbl"><table>
+      <thead><tr><th>التاريخ</th><th>الشركة</th><th>المبلغ</th><th>الطريقة</th><th>المرجع</th></tr></thead>
+      <tbody>
+        ${payments.length ? payments.map(p => {
+          const co = state.data.companies.find(c => c.id === p.company_id);
+          return `<tr><td><bdi>${fmtDate(p.paid_at||p.created_at)}</bdi></td><td>${esc(co?co.name:'—')}</td><td class="b700"><bdi>${fmt(p.amount)}</bdi></td><td>${esc(p.payment_method||'—')}</td><td>${esc(p.reference||'—')}</td></tr>`;
+        }).join('') : `<tr><td colspan="5" class="muted" style="text-align:center">لا دفعات مسجّلة بعد.</td></tr>`}
+      </tbody>
+    </table></div>`;
+}
+
+function openPlanModal(id=''){
+  const p = id ? planById(id) : null;
+  openModal(p ? `تعديل باقة ${p.name_ar}` : 'باقة اشتراك جديدة', '', `
+    <div class="card">
+      <div class="grid-2">
+        <div class="field"><label>الاسم بالعربية</label><input class="input" id="plName" value="${esc(p?p.name_ar:'')}"></div>
+        <div class="field"><label>الرمز الإنجليزي</label><input class="input ltr" id="plCode" value="${esc(p?p.code:'')}" placeholder="pro"></div>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label>السعر</label><input class="input ltr" type="number" step="0.01" id="plPrice" value="${p?p.price:0}"></div>
+        <div class="field"><label>أيام التجربة</label><input class="input ltr" type="number" id="plTrial" value="${p?p.trial_days:14}"></div>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label>أقصى مندوبين</label><input class="input ltr" type="number" id="plReps" value="${p?p.max_representatives:5}"></div>
+        <div class="field"><label>أقصى عملاء</label><input class="input ltr" type="number" id="plCusts" value="${p?p.max_customers:500}"></div>
+      </div>
+      <button class="btn primary full" onclick="savePlan('${p?p.id:''}')">حفظ الباقة</button>
+    </div>`);
+}
+
+async function savePlan(id){
+  const body = {
+    name_ar: document.getElementById('plName').value.trim(),
+    code: document.getElementById('plCode').value.trim().toLowerCase(),
+    price: parseFloat(document.getElementById('plPrice').value) || 0,
+    trial_days: parseInt(document.getElementById('plTrial').value,10) || 14,
+    max_representatives: parseInt(document.getElementById('plReps').value,10) || 5,
+    max_customers: parseInt(document.getElementById('plCusts').value,10) || 500
+  };
+  if(!body.name_ar || !body.code){ toast('أدخل اسم الباقة ورمزها'); return; }
+  try{
+    if(id) await api(`/rest/v1/subscription_plans?id=eq.${id}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body });
+    else await api('/rest/v1/subscription_plans', { method:'POST', headers:{Prefer:'return=minimal'}, body });
+    toast('حُفظت الباقة'); closeModal(); await reloadData();
+  }catch(e){ toast('تعذّر الحفظ: ' + e.message); }
+}
+
+function renderGeo(){
+  const { geoRequests, sections, neighborhoods, companies } = state.data;
+  return `
+    <div class="sec-title">طلبات الجغرافيا من الشركات (${fmt(geoRequests.length)})</div>
+    ${geoRequests.length ? geoRequests.map(r => {
+      const co = companies.find(c => c.id === r.company_id);
+      return `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <div class="tile-icon amber">📍</div>
+        <div class="grow">
+          <div class="b700">${esc(r.proposed_name_ar||'طلب جغرافيا')} <span class="muted fs12">— ${esc(r.request_type||'')}</span></div>
+          <div class="muted fs12">الشركة: ${esc(co?co.name:'—')} — <bdi>${fmtDate(r.created_at)}</bdi></div>
+        </div>
+        ${r.status==='pending' ? `<div class="btn-row"><button class="btn primary sm" onclick="reviewGeo('${r.id}','approved')">اعتماد</button><button class="btn danger sm" onclick="reviewGeo('${r.id}','rejected')">رفض</button></div>` : statusBadge(r.status)}
+      </div>`;
+    }).join('') : `<div class="empty">لا طلبات جغرافيا حالياً.</div>`}
+    <div class="sec-title">الأقسام المرجعية في القاعدة (${fmt(sections.length)})</div>
+    <div class="tbl"><table>
+      <thead><tr><th>القسم</th><th>المدينة</th><th>عدد الأحياء</th></tr></thead>
+      <tbody>
+        ${sections.map(s => {
+          const city = cityById(s.city_id);
+          const count = neighborhoods.filter(n => n.section_id === s.id).length;
+          return `<tr><td class="b700">${esc(s.name_ar)}</td><td>${esc(city?city.name_ar:'—')}</td><td><bdi>${fmt(count)}</bdi></td></tr>`;
+        }).join('')}
+      </tbody>
+    </table></div>`;
+}
+
+async function reviewGeo(id, status){
+  try{
+    await api(`/rest/v1/geography_requests?id=eq.${id}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body:{ status, reviewed_at: new Date().toISOString() } });
+    toast(status==='approved' ? 'تم اعتماد الطلب' : 'تم رفض الطلب');
+    await reloadData();
+  }catch(e){ toast('تعذّر التحديث: ' + e.message); }
+}
+
+function renderTickets(){
+  const { tickets, companies } = state.data;
+  return `
+    <div class="sec-title">تذاكر الدعم الفني (${fmt(tickets.length)})</div>
+    ${tickets.length ? tickets.map(t => {
+      const co = companies.find(c => c.id === t.company_id);
+      return `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <div class="grow">
+          <div class="b700">${esc(t.subject||'تذكرة دعم')}</div>
+          <div class="muted fs12">${esc(co?co.name:'—')} — <bdi>${fmtDate(t.created_at)}</bdi></div>
+        </div>
+        ${statusBadge(t.status)}
+        <button class="btn ghost sm" onclick="closeTicket('${t.id}','resolved')">إغلاق كـ تم الحل</button>
+      </div>`;
+    }).join('') : `<div class="empty">لا توجد تذاكر دعم فني حالياً.</div>`}`;
+}
+
+async function closeTicket(id, status){
+  try{
+    await api(`/rest/v1/platform_support_tickets?id=eq.${id}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body:{ status } });
+    toast('حُدّثت حالة التذكرة'); await reloadData();
+  }catch(e){ toast('تعذّر التحديث: ' + e.message); }
+}
+
+function renderSettings(){
+  const { releases, appSettings } = state.data;
+  return `
+    <div class="sec-title">إصدارات التطبيق (<bdi>APK</bdi>) <button class="btn amber sm" onclick="openReleaseModal()">+ إصدار جديد</button></div>
+    <div class="tbl"><table>
+      <thead><tr><th>الإصدار</th><th>المنصة</th><th>إلزامي؟</th><th>ملاحظات</th><th>التاريخ</th></tr></thead>
+      <tbody>
+        ${releases.length ? releases.map(r => `<tr>
+          <td class="b700"><bdi class="mono">${esc(r.version_name||r.version_code||'—')}</bdi></td>
+          <td>${esc(r.platform||'android')}</td>
+          <td>${r.is_mandatory ? '<span class="badge red">إلزامي</span>' : '<span class="badge green">اختياري</span>'}</td>
+          <td>${esc(r.release_notes||'—')}</td>
+          <td><bdi>${fmtDate(r.created_at)}</bdi></td>
+        </tr>`).join('') : `<tr><td colspan="5" class="muted" style="text-align:center">لا إصدارات مسجّلة بعد.</td></tr>`}
+      </tbody>
+    </table></div>
+    <div class="sec-title">إعدادات التطبيق العامة (<bdi class="mono">app_settings</bdi>)</div>
+    <div class="tbl"><table>
+      <thead><tr><th>المفتاح</th><th>القيمة</th><th>عام؟</th></tr></thead>
+      <tbody>
+        ${appSettings.length ? appSettings.map(s => `<tr>
+          <td><bdi class="mono">${esc(s.key)}</bdi></td>
+          <td><bdi class="mono">${esc(JSON.stringify(s.value))}</bdi></td>
+          <td>${s.is_public ? 'نعم' : 'لا'}</td>
+        </tr>`).join('') : `<tr><td colspan="3" class="muted" style="text-align:center">لا توجد إعدادات عامة مسجّلة.</td></tr>`}
+      </tbody>
+    </table></div>`;
+}
+
+function openReleaseModal(){
+  openModal('تسجيل إصدار تطبيق جديد', '', `
+    <div class="card">
+      <div class="grid-2">
+        <div class="field"><label>اسم الإصدار</label><input class="input ltr" id="relName" placeholder="0.4.0"></div>
+        <div class="field"><label>رقم البناء</label><input class="input ltr" type="number" id="relCode" placeholder="4"></div>
+      </div>
+      <div class="field"><label>رابط التحميل (<bdi>APK URL</bdi>)</label><input class="input ltr" id="relUrl" placeholder="https://..."></div>
+      <div class="field"><label>ملاحظات التحديث</label><textarea class="textarea" id="relNotes" placeholder="ما الجديد في هذا الإصدار..."></textarea></div>
+      <button class="btn primary full" onclick="saveRelease()">نشر الإصدار</button>
+    </div>`);
+}
+
+async function saveRelease(){
+  const body = {
+    version_name: document.getElementById('relName').value.trim(),
+    version_code: parseInt(document.getElementById('relCode').value,10) || 1,
+    platform: 'android',
+    download_url: document.getElementById('relUrl').value.trim() || null,
+    release_notes: document.getElementById('relNotes').value.trim() || null,
+    is_mandatory: false
+  };
+  if(!body.version_name){ toast('أدخل اسم الإصدار'); return; }
+  try{
+    await api('/rest/v1/app_releases', { method:'POST', headers:{Prefer:'return=minimal'}, body });
+    toast('نُشر الإصدار الجديد'); closeModal(); await reloadData();
+  }catch(e){ toast('تعذّر النشر: ' + e.message); }
+}
+
+async function reloadData(){
+  toast('جارٍ التحديث...');
+  await loadAll();
+  renderApp();
+}
+
+function renderApp(){
+  const pendingGeo = state.data.geoRequests.filter(r => r.status==='pending').length;
+  const openTickets = state.data.tickets.filter(t => t.status==='open').length;
+  let main = '';
+  if(state.tab==='companies') main = renderCompanies();
+  else if(state.tab==='plans') main = renderPlans();
+  else if(state.tab==='geo') main = renderGeo();
+  else if(state.tab==='tickets') main = renderTickets();
+  else main = renderSettings();
+
+  document.getElementById('app').innerHTML = `
+    <header class="platform-head">
+      <div class="logo">C</div>
+      <div class="grow">
+        <h2>لوحة مالك المنصة — <bdi>Captain</bdi> كابتن</h2>
+        <div class="s">م. أيمن مريعي — إدارة الشركات والاشتراكات والجغرافيا وإصدارات التطبيق</div>
+      </div>
+      <span class="badge amber">${fmt(state.data.companies.length)} شركة</span>
+      <button class="btn ghost sm" onclick="doLogout()">تسجيل الخروج</button>
+    </header>
+    <div class="platform-layout">
+      <nav class="platform-nav" aria-label="أقسام لوحة مالك المنصة">
+        <button class="${state.tab==='companies'?'on':''}" onclick="setTab('companies')">الشركات المشتركة</button>
+        <button class="${state.tab==='plans'?'on':''}" onclick="setTab('plans')">الاشتراكات والباقات</button>
+        <button class="${state.tab==='geo'?'on':''}" onclick="setTab('geo')">الجغرافيا المرجعية${pendingGeo?` (${fmt(pendingGeo)})`:''}</button>
+        <button class="${state.tab==='tickets'?'on':''}" onclick="setTab('tickets')">الدعم الفني${openTickets?` (${fmt(openTickets)})`:''}</button>
+        <button class="${state.tab==='settings'?'on':''}" onclick="setTab('settings')">الإصدارات والإعدادات</button>
+        <div class="sign">جميع الحقوق محفوظة — م. أيمن مريعي</div>
+      </nav>
+      <main class="platform-main">${main}</main>
+    </div>`;
+}
+
+// Boot
+(async function boot(){
+  if(location.hash && location.hash.includes('access_token')){
+    const p = new URLSearchParams(location.hash.slice(1));
+    const access_token = p.get('access_token');
+    if(access_token){
+      state.session = { access_token, refresh_token: p.get('refresh_token'), expires_at: Date.now() + (Number(p.get('expires_in'))||3600)*1000 };
+      saveLS('cap-admin-session', state.session);
+    }
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  if(state.session && state.session.access_token){
+    if(state.session.expires_at && state.session.expires_at < Date.now()) await refreshSession();
+    await enterAdmin();
+  } else {
+    renderLogin();
+  }
+})();
+</script>
+</body>
+</html>

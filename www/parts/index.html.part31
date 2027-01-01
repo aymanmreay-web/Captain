@@ -1,4 +1,79 @@
-strict),
+ist);
+      return {dist:dist,now:now,customers:districtCustomers(dist).length};
+    }).sort(function(a,b){return a.now-b.now;});
+    var avg=rows.length?Math.round(rows.reduce(function(a,r){return a+r.now;},0)/rows.length):0;
+    return {title:'تغطية الأحياء عبر الزمن',period:weekly?'آخر 6 أسابيع':'آخر 4 أشهر',scope:scope,
+      inds:[[fmt(avg)+'%','متوسط التغطية الآن'],[fmt(rows.length),'حيًا في النطاق'],[fmt(rows.filter(function(r){return r.now<50;}).length),'حيًا تغطيته دون 50%']],
+      cols:[{t:'الحي'},{t:'عملاء مسجلون',num:1},{t:'التغطية الآن',num:1}],
+      rows:rows.map(function(r){return [districtLabel(r.dist),docCell(fmt(r.customers),1),docCell(fmt(r.now)+'%',1)];}),
+      totals:[['متوسط التغطية',fmt(avg)+'%',1]],long:rows.length>12};
+  }
+  if(tab==='fair'){
+    var fr=fairRows();
+    return {title:'أداء مندوب مقارن بعدل',period:state.fairPeriod==='month'?'الشهر':'الأسبوع',scope:scope,
+      note:'المقارنة منسوبة لعملاء خطة كل مندوب وأيام عمله: الأرقام لكل 10 عملاء خطة في يوم عمل واحد.',
+      inds:[[fmt(fr.length),'مندوبًا في المقارنة'],[fmt(fr.reduce(function(a,r){return a+r.sales;},0)),'مبيعات الفترة '+state.currencyUnit],[fmt(fr.reduce(function(a,r){return a+r.visits;},0)),'زيارة في الفترة']],
+      cols:[{t:'المندوب'},{t:'عملاء خطته',num:1},{t:'أيام عمله',num:1},{t:'زيارات /10/يوم',num:1},{t:'مبيعات /10/يوم',num:1}],
+      rows:fr.map(function(r){return [r.name,docCell(fmt(r.planCust),1),docCell(fmt(r.workdays),1),docCell(fmt(r.visitsPer10),1),docCell(fmt(r.salesPer10),1)];}),
+      totals:[['مبيعات الفترة',fmt(fr.reduce(function(a,r){return a+r.sales;},0))+' '+state.currencyUnit,1]]};
+  }
+  if(tab==='followups'){
+    var fu=followUps.filter(function(f){
+      if(state.viewRole==='manager')return true;
+      if(state.viewRole==='supervisor')return teamRepNames().indexOf(f.rep)>-1||f.rep===ME;
+      return f.rep===ME;
+    }).slice().sort(function(a,b){return a.date<b.date?-1:1;});
+    var due=fu.filter(function(f){return !f.done&&f.date<=datePlus(0);});
+    var over=fu.filter(function(f){return !f.done&&f.date<datePlus(0);});
+    return {title:'متابعات مستحقة',period:period,scope:scope,
+      inds:[[fmt(due.length),'متابعة مستحقة اليوم'],[fmt(over.length),'متابعة متأخرة'],[fmt(fu.filter(function(f){return f.done;}).length),'متابعة أُنجزت']],
+      cols:[{t:'العميل'},{t:'الحي'},{t:'الموعد',num:1},{t:'السبب'},{t:'الحالة'}],
+      rows:fu.map(function(f){var c=custById(f.customerId);
+        return [c.name,districtLabel(c.district),docCell(fmtDateInput(f.date),1),f.reason,f.done?'أُنجزت':(f.date<datePlus(0)?'متأخرة':'مستحقة')];}),
+      totals:[['مستحقة اليوم',fmt(due.length)+' متابعة',1]],long:fu.length>12};
+  }
+  if(tab==='syncqueue'){
+    return {title:'طابور المزامنة',period:'حتى '+gregDate(0),scope:scope,
+      inds:[[fmt(syncItems.length),'عملية معلقة'],[fmt(syncItems.reduce(function(a,x){return a+x.tries;},0)),'محاولة إرسال'],[state.lastSync,'آخر مزامنة ناجحة']],
+      cols:[{t:'النوع'},{t:'العملية'},{t:'الوقت'},{t:'سبب التأخر'},{t:'محاولات',num:1}],
+      rows:syncItems.map(function(x){return [x.type,x.title,x.when,x.reason,docCell(fmt(x.tries),1)];}),
+      totals:[['عمليات معلقة',fmt(syncItems.length)+' عملية',1]]};
+  }
+  if(tab==='audit'){
+    var al=auditLog;
+    return {title:'سجل تدقيق بشري',period:period,scope:scope,
+      inds:[[fmt(al.length),'حدثًا مسجلًا'],[fmt(al.filter(function(a){return a.kind==='price';}).length),'تغيير سعر'],[fmt(al.filter(function(a){return a.kind==='perm';}).length),'تغيير صلاحية']],
+      cols:[{t:'الحدث'},{t:'الفاعل'},{t:'الوقت'}],
+      rows:al.map(function(a){return [a.text,a.who,a.when];}),
+      totals:[['أحداث مسجلة',fmt(al.length)+' حدثًا',1]],long:al.length>12};
+  }
+  if(tab==='sales'){
+    var maxD={today:0,week:6,month:29}[state.reportPeriod];
+    var invs=visibleInvoices().filter(function(inv){return inv.status!=='cancelled'&&(inv.daysAgo||0)<=maxD;});
+    return {title:'المبيعات والفواتير',period:period,scope:scope,
+      inds:[[fmt(invs.reduce(function(a,i){return a+i.total;},0)),'مبيعات الفترة '+state.currencyUnit],
+        [fmt(invs.reduce(function(a,i){return a+(i.paid||0);},0)),'محصّل '+state.currencyUnit],
+        [fmt(invs.reduce(function(a,i){return a+invRemaining(i);},0)),'متبقٍ '+state.currencyUnit]],
+      cols:[{t:'الفاتورة'},{t:'العميل'},{t:'المندوب'},{t:'الإجمالي',num:1},{t:'المتبقي',num:1}],
+      rows:invs.map(function(inv){return [docCell(String(inv.no),1),inv.who,inv.rep||'—',docCell(fmt(inv.total),1),docCell(fmt(invRemaining(inv)),1)];}),
+      totals:[['مبيعات الفترة',fmt(invs.reduce(function(a,i){return a+i.total;},0))+' '+state.currencyUnit,1]],long:invs.length>12};
+  }
+  if(tab==='balances'){
+    var sorted=visibleCustomers(customers).slice().sort(function(a,b){return (viewBalance(b)||0)-(viewBalance(a)||0);});
+    return {title:'أرصدة العملاء وسقوف الدين',period:period,scope:scope,
+      inds:[[fmt(debtsTotal()),balanceLabel()+' — ديون '+state.currencyUnit],
+        [fmt(sorted.filter(function(c){return (viewBalance(c)||0)>c.credit;}).length),'عميلًا متجاوزًا سقفه'],
+        [fmt(sorted.length),'عميلًا في النطاق']],
+      cols:[{t:'العميل'},{t:'الحي'},{t:balanceLabel(),num:1},{t:'سقف الدين',num:1}],
+      rows:sorted.map(function(c){return [c.name,districtLabel(c.district),docCell(fmt(viewBalance(c)||0),1),docCell(fmt(c.credit),1)];}),
+      totals:[['إجمالي الديون',fmt(debtsTotal())+' '+state.currencyUnit,1]],long:sorted.length>12};
+  }
+  if(tab==='visits'){
+    var list=visibleCustomers(customers);
+    return {title:'الزيارات',period:period,scope:scope,
+      inds:[[d.visits,'زيارة منجزة في النطاق'],[fmt(list.filter(function(c){return c.status==='done';}).length),'عميلًا مزارًا اليوم'],[fmt(list.length),'عميلًا في النطاق']],
+      cols:[{t:'العميل'},{t:'الحي'},{t:'الحالة'},{t:'آخر زيارة'}],
+      rows:list.map(function(c){return [c.name,districtLabel(c.district),
         {done:'مزار اليوم',closed:'مغلق — غير موجود',waiting:'بانتظار الزيارة',order:'طلب جديد',unvisited:'لم يُزر بعد'}[c.status]||c.status,
         gregDate(c.lastDays)];}),
       totals:[['زيارات الفترة',d.visits+' زيارة',1]],long:list.length>12};
@@ -518,114 +593,4 @@ function renderInvoices(){
     +field('حالة الفاتورة',sel('invStatusF',[['all','كل الحالات'],'مدفوعة','مدفوعة جزئيًا','آجلة','ملغاة'],state.invStatusF,"state.invStatusF=this.value;renderInvoices()"))
     +field('طريقة الدفع',sel('invPayF',[['all','كل الطرق']].concat(PAY_METHODS.map(function(m){return [m.id,m.name];})),state.invPayF,"state.invPayF=this.value;renderInvoices()"))
     +field('الفترة',sel('invPeriodF',[['all','كل الفترات'],['today','اليوم'],['week','آخر أسبوع'],['month','آخر شهر']],state.invPeriodF,"state.invPeriodF=this.value;renderInvoices()"))
-    +(state.viewRole!=='rep'?field('المندوب',sel('invRepF',[['all','كل المندوبين']].concat(repNames),state.invRepF,"state.invRepF=this.value;renderInvoices()")):'')
-    +exportBar('sales')
-    +(list.length?list.map(invoiceRowHtml).join(''):emptyState('receipt','لا فواتير مطابقة للفلاتر الحالية.'))
-    +signHtml(false);
-  document.getElementById('invoicesBody').innerHTML=h;
-}
-function invoiceDetailSheet(no){
-  var inv=invByNo(no);
-  if(!inv)return;
-  var st=invStatus(inv);
-  var rets=returnsLog.filter(function(r){return r.invoiceNo===no;});
-  var chqs=cheques.filter(function(ch){return ch.invoiceNo===no;});
-  var h='<div class="card">'
-    +kv('العميل',esc(inv.who))+kv('نوع الفاتورة',esc(inv.type||'عميل'))
-    +kv('الحي',districtLabel(inv.district||state.district))
-    +kv('المندوب',esc(inv.rep||'—'))+kv('التاريخ',inv.date)
-    +kv('طريقة الدفع',payById(inv.pay||'cash').name)
-    +kv('الحالة',badge(st[0],st[1]))
-    +kv('إجمالي الفاتورة',money(inv.total))
-    +kv('المدفوع',money(inv.paid||0))
-    +((inv.returnsValue||0)>0?kv('قيمة المرتجعات',money(inv.returnsValue)):'')
-    +kv('المتبقي',money(invRemaining(inv)))
-    +(inv.status==='cancelled'?kv('ألغاها',esc(inv.cancelledBy||'—'))+kv('سبب الإلغاء',esc(inv.cancelReason||'—')):'')
-    +'</div><div class="sec-title">بنود الفاتورة</div><div class="card">'
-    +(inv.lineItems&&inv.lineItems.length?inv.lineItems.map(function(it){
-        var m=matById(it.mat);
-        return kv(esc(m.name)+' — '+fmt(it.qty)+' '+m.unit+' × '+moneyText(it.price),money(it.qty*it.price));
-      }).join(''):kv('البنود',esc(inv.items||'—')))
-    +'</div><div class="sec-title">الدفعات المقبوضة</div><div class="card">'
-    +(inv.payments&&inv.payments.length?inv.payments.map(function(pay){
-        return kv(payById(pay.method).name+' — '+pay.when+' — '+esc(pay.by),money(pay.amount));
-      }).join(''):'<p class="para muted">لا دفعات مقبوضة بعد.</p>')
-    +'</div>';
-  if(rets.length){
-    h+='<div class="sec-title">مرتجعات مرتبطة بهذه الفاتورة</div><div class="card">'
-      +rets.map(function(r){var m=matById(r.mat);return kv(esc(m.name)+' — '+fmt(r.qty)+' '+m.unit+' — '+esc(r.reason),money(r.value||0));}).join('')+'</div>';
-  }
-  if(chqs.length){
-    h+='<div class="sec-title">شيكات هذه الفاتورة</div><div class="card">'
-      +chqs.map(function(ch){return kv(esc(ch.bank)+' — الاستحقاق '+fmtDateInput(ch.due)+' — '+ch.status,money(ch.amount));}).join('')+'</div>';
-  }
-  h+=exportBar('invoice:'+no);
-  if(inv.status!=='cancelled'){
-    h+='<div class="btn-row">'
-      +(invRemaining(inv)>0?'<button class="btn amber" onclick="collectSheet('+no+')">'+ic('wallet',18)+' قبض دفعة</button>':'')
-      +'<button class="btn ghost" onclick="returnFromInvoiceSheet('+no+')">'+ic('sync',18)+' مرتجع مرتبط</button></div>';
-    if(state.viewRole==='manager'){
-      h+='<div class="sp8"></div><button class="btn danger" onclick="cancelInvoiceSheet('+no+')">إلغاء الفاتورة</button>';
-    }
-  }
-  openSheet('فاتورة '+no,esc(inv.who)+' — '+inv.date,h);
-}
-function collectPickerSheet(){
-  var open=visibleInvoices().filter(function(inv){return invRemaining(inv)>0;});
-  openSheet('قبض دفعة','اختر فاتورة عليها متبقٍ','<div class="menu-list">'
-    +(open.length?open.map(function(inv){
-      return '<button class="rowitem" onclick="collectSheet('+inv.no+')"><span class="tile-icon amber">'+ic('wallet',22)+'</span>'
-        +'<span class="grow"><span class="t sm">فاتورة <span class="ltr">'+inv.no+'</span> — '+esc(inv.who)+'</span>'
-        +'<span class="s">المتبقي '+moneyText(invRemaining(inv))+' — '+inv.date+'</span></span>'+badge(invStatus(inv)[0],invStatus(inv)[1])+'</button>';
-    }).join(''):emptyState('wallet','لا فواتير عليها مبالغ متبقية.'))
-    +'</div>');
-}
-function collectSheet(no){
-  var inv=invByNo(no);
-  if(!inv)return;
-  openSheet('قبض دفعة — فاتورة '+no,esc(inv.who)+' — المتبقي '+moneyText(invRemaining(inv)),
-    field('المبلغ المقبوض','<input class="input" id="collectAmount" inputmode="numeric" value="'+invRemaining(inv)+'">')
-    +field('طريقة القبض',sel('collectMethod',[['cash','نقدًا'],['transfer','تحويل'],['cheque','شيك']],'cash'))
-    +field('ملاحظة','<input class="input" id="collectNote" placeholder="ملاحظة اختيارية">')
-    +'<button class="btn amber" onclick="saveCollect('+no+')">تسجيل القبض</button>');
-}
-function saveCollect(no){
-  var inv=invByNo(no);
-  var amount=parseInt(document.getElementById('collectAmount').value,10)||0;
-  var method=document.getElementById('collectMethod').value;
-  if(amount<=0){toast('أدخل مبلغًا أكبر من صفر');return;}
-  if(amount>invRemaining(inv)){toast('المبلغ أكبر من المتبقي على الفاتورة ('+moneyText(invRemaining(inv))+')');return;}
-  inv.paid=(inv.paid||0)+amount;
-  inv.payments=inv.payments||[];
-  inv.payments.push({amount:amount,method:method,when:'اليوم',by:identity().name});
-  if(inv.customerId){
-    var c=custById(inv.customerId);ensureDetails(c);
-    var acc=c.repAccounts.filter(function(a){return a.rep===inv.rep;})[0];
-    if(acc)acc.balance=Math.max(0,acc.balance-amount);
-  }
-  if(method==='cheque'){
-    cheques.unshift({id:Date.now(),customer:inv.who,bank:'—',amount:amount,due:datePlus(14),status:'مستلم',invoiceNo:no,rep:inv.rep});
-  }
-  queueSync(1);
-  toast('قُبضت دفعة '+moneyText(amount)+' من '+inv.who+(method==='cheque'?' وسُجل الشيك':''));
-  if(state.screen==='invoices')renderInvoices();
-  if(state.screen==='invoice')renderInvoice();
-  if(state.screen==='fin')renderFin();
-  invoiceDetailSheet(no);
-}
-function returnFromInvoiceSheet(no){
-  var inv=invByNo(no);
-  if(!inv)return;
-  var mats=(inv.lineItems&&inv.lineItems.length)?inv.lineItems.map(function(it){return it.mat;}):MATERIALS.filter(function(m){return m.active;}).map(function(m){return m.id;});
-  openSheet('مرتجع مرتبط — فاتورة '+no,esc(inv.who),
-    field('المادة',sel('retInvMat',mats.map(function(id){var m=matById(id);return [id,m.name+' — '+m.unit];}),mats[0]))
-    +field('الكمية','<input class="input" id="retInvQty" inputmode="numeric" value="1">')
-    +field('سبب الإرجاع',sel('retInvReason',['تلف في العبوة','انتهاء صلاحية قريب','طلب خاطئ','جودة غير مطابقة'],'تلف في العبوة'))
-    +'<button class="btn primary" onclick="saveReturnFromInvoice('+no+')">تسجيل المرتجع</button>');
-}
-function saveReturnFromInvoice(no){
-  var inv=invByNo(no);
-  var m=matById(document.getElementById('retInvMat').value);
-  var qty=parseInt(document.getElementById('retInvQty').value,10)||0;
-  if(qty<=0){toast('أدخل كمية أكبر من صفر');return;}
-  var line=(inv.lineItems||[]).filter(function(it){return it.mat===m.
+    +(state.viewRole!=='rep'?field('المندوب',sel('invRepF',[['all'

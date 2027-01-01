@@ -17,6 +17,7 @@ jobs:
           cat vendor/parts/leaflet.js.part* > vendor/leaflet.js
       - run: npm install
       - run: rm -rf android && npx cap add android
+      - run: node tools/inject-permissions.js
       - run: npx cap sync android
       - run: cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
