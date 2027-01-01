@@ -1024,12 +1024,50 @@ doLogin=async function(){
     await afterLogin();
   }catch(e){toast('تعذّر الدخول: '+e.message);}
 };
-googleSheet=function(){
-  /* مزوّد Google غير مفعّل بعد في Supabase بانتظار بيانات OAuth من المالك */
+function capPlugin(name){try{return window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins[name];}catch(e){return null;}}
+async function handleOAuthCallbackUrl(url){
+  if(!url)return false;
+  var hashIdx=url.indexOf('#');
+  var qIdx=url.indexOf('?');
+  var hash=hashIdx>=0?url.slice(hashIdx+1):'';
+  var qs=qIdx>=0?url.slice(qIdx+1,hashIdx>=0?hashIdx:undefined):'';
+  var hp=new URLSearchParams(hash);
+  var qp=new URLSearchParams(qs);
+  var err=hp.get('error_description')||qp.get('error_description')||hp.get('error')||qp.get('error');
+  if(err){toast('تعذّر الدخول عبر Google: '+err);return true;}
+  var at=hp.get('access_token');
+  if(at){
+    saveSession({access_token:at,refresh_token:hp.get('refresh_token')||null,
+      expires_at:Date.now()+((Number(hp.get('expires_in'))||3600)*1000),user:null});
+    var br=capPlugin('Browser');if(br&&br.close)br.close().catch(function(){});
+    await afterLogin();
+    return true;
+  }
+  return false;
+}
+(function(){
+  var app=capPlugin('App');
+  if(app&&app.addListener){
+    app.addListener('appUrlOpen',function(ev){
+      if(ev&&ev.url&&ev.url.indexOf('auth-callback')>=0){
+        handleOAuthCallbackUrl(ev.url).catch(function(e){toast('تعذّر إكمال الدخول: '+e.message);});
+      }
+    });
+  }
+})();
+googleSheet=async function(){
   var redirect='com.aymanmreay.captain://auth-callback';
   var url=SB_URL+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(redirect);
+  var br=capPlugin('Browser');
   toast('جارٍ فتح دخول Google…');
-  window.location.href=url;
+  if(br&&br.open){
+    try{await br.open({url:url,windowName:'_blank'});return;}catch(e){}
+  }
+  if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){
+    window.open(url,'_system');
+  }else{
+    window.location.href=url;
+  }
 };
 forgotSheet=function(){
   openSheet('استعادة كلمة المرور','رابط الاستعادة يصلك على إيميلك',

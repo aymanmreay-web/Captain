@@ -668,7 +668,7 @@ async function closeTicket(id, status){
 function renderSettings(){
   const { releases, appSettings } = state.data;
   return `
-    <div class="sec-title">إصدارات التطبيق (<bdi>APK</bdi>) <button class="btn amber sm" onclick="openReleaseModal()">+ إصدار جديد</button></div>
+    <div class="sec-title"><span>إصدارات التطبيق (<bdi>APK</bdi>)</span> <button class="btn amber sm" onclick="openReleaseModal()">+ إصدار جديد</button></div>
     <div class="tbl"><table>
       <thead><tr><th>الإصدار</th><th>المنصة</th><th>إلزامي؟</th><th>ملاحظات</th><th>التاريخ</th></tr></thead>
       <tbody>
@@ -681,7 +681,7 @@ function renderSettings(){
         </tr>`).join('') : `<tr><td colspan="5" class="muted" style="text-align:center">لا إصدارات مسجّلة بعد.</td></tr>`}
       </tbody>
     </table></div>
-    <div class="sec-title">إعدادات التطبيق العامة (<bdi class="mono">app_settings</bdi>)</div>
+    <div class="sec-title"><span>إعدادات التطبيق العامة (<bdi class="mono">app_settings</bdi>)</span></div>
     <div class="tbl"><table>
       <thead><tr><th>المفتاح</th><th>القيمة</th><th>عام؟</th></tr></thead>
       <tbody>

@@ -1,4 +1,27 @@
-:amount,expense_date:datePlus(0),description:title.trim(),
+afterSave('حُفظت الخطة الأسبوعية');renderPlans();
+};
+saveException=function(){
+  var date=document.getElementById('exDate').value;
+  var repName=document.getElementById('exRep').value;
+  var reason=document.getElementById('exReason').value;
+  var note=document.getElementById('exNote').value||'';
+  enqueue('insert',{table:'plan_exceptions',row:{company_id:ctx.company_id,
+    representative_id:repName&&repName!=='كل المندوبين'?repUuidByName(repName):null,
+    exception_date:date,exception_type:'skip_day',reason:reason+(note?' — '+note:''),created_by:ctx.profile_id}},'استثناء خطة');
+  planExceptions.unshift({id:planExceptions.length+1,date:date,rep:repName,reason:reason,note:note||'—'});
+  closeSheet();afterSave('حُفظ استثناء العطلة');renderPlans();
+};
+saveExpense=function(){
+  var title=(document.getElementById('expTitle')||{}).value||'';
+  var amount=parseFloat((document.getElementById('expAmount')||{}).value)||0;
+  if(!title.trim()||amount<=0){toast('أدخل عنوان المصروف ومبلغه');return;}
+  var cat=(document.getElementById('expCat')||{}).value||'أخرى';
+  var method=(document.getElementById('expMethod')||{}).value||'cash';
+  var catRow=(DB.expenseCats||[]).filter(function(c){return c.name_ar===cat;})[0];
+  var id=luuid();
+  var expStatus=state.viewRole==='manager'?'approved':'pending';
+  enqueue('insert',{table:'expenses',row:{id:id,company_id:ctx.company_id,category_id:catRow?catRow.id:null,
+    created_by:ctx.profile_id,amount:amount,expense_date:datePlus(0),description:title.trim(),
     status:expStatus,payment_method:method==='cheque'?'check':method,client_uuid:id}},'مصروف '+title.trim());
   expensesLog.unshift({id:expensesLog.length+1,_uuid:id,title:title.trim(),cat:cat,amount:amount,
     method:method,when:'اليوم',by:ME});
@@ -685,21 +708,4 @@ function openFirstTimeSetup(){
     +field('عنوان الشركة (اختياري)','<input class="input" id="ftsAddress" dir="rtl" value="'+esc(COMPANY.address||'')+'" placeholder="الشارع / المنطقة">')
     +field('رمز العملة','<input class="input ltr" id="ftsCurCode" value="'+esc(COMPANY.currencyCode||'SYP')+'" placeholder="SYP / SAR / USD">')
     +field('اسم / رمز العملة المعروض','<input class="input" id="ftsCurSym" dir="rtl" value="'+esc(state.currencyUnit||'')+'" placeholder="مثال: ل.س أو ر.س أو $">')
-    +field('بادئة رقم الفاتورة','<input class="input ltr" id="ftsPrefix" value="'+esc(COMPANY.invPrefix||'INV')+'" placeholder="INV">')
-    +field('الخانات العشرية للمبالغ',sel('ftsDec',[['0','0 (بدون كسور)'],['2','2 (مثال: 10.50)']],String(state.currencyDecimals||0)))
-    +field('مقاس ورق الفاتورة الافتراضي',sel('ftsInvPaper',[['thermal_80','رول 80 مم'],['thermal_58','رول 58 مم'],['a4','A4']],'thermal_80'))
-    +field('مقاس ورق التقارير الافتراضي',sel('ftsRepPaper',[['a4','A4'],['thermal_80','رول 80 مم'],['thermal_58','رول 58 مم']],'a4'))
-    +'<button class="btn amber" onclick="saveFirstTimeSetup()">حفظ الإعدادات وتثبيتها نهائيًا</button>';
-  openSheet('إعداد الشركة لأول مرة','تُطلب مرة واحدة فقط وتُحفظ للجميع',html);
-}
-async function saveFirstTimeSetup(){
-  var name=(document.getElementById('ftsName').value||'').trim();
-  var city=(document.getElementById('ftsCity').value||'').trim();
-  var address=(document.getElementById('ftsAddress').value||'').trim();
-  var curCode=(document.getElementById('ftsCurCode').value||'SYP').trim().toUpperCase();
-  var curSym=(document.getElementById('ftsCurSym').value||curCode).trim();
-  var prefix=(document.getElementById('ftsPrefix').value||'INV').trim().toUpperCase();
-  var dec=parseInt(document.getElementById('ftsDec').value,10)||0;
-  var invPaper=document.getElementById('ftsInvPaper').value||'thermal_80';
-  var repPaper=document.getElementById('ftsRepPaper').value||'a4';
-  if(!name||!city){toast('أدخل اسم الشركة والمدينة 
+    +field('بادئة رقم الفاتور

@@ -1,4 +1,21 @@
-الرئيسية أولًا');return;}
+ة','<input class="input ltr" id="ftsPrefix" value="'+esc(COMPANY.invPrefix||'INV')+'" placeholder="INV">')
+    +field('الخانات العشرية للمبالغ',sel('ftsDec',[['0','0 (بدون كسور)'],['2','2 (مثال: 10.50)']],String(state.currencyDecimals||0)))
+    +field('مقاس ورق الفاتورة الافتراضي',sel('ftsInvPaper',[['thermal_80','رول 80 مم'],['thermal_58','رول 58 مم'],['a4','A4']],'thermal_80'))
+    +field('مقاس ورق التقارير الافتراضي',sel('ftsRepPaper',[['a4','A4'],['thermal_80','رول 80 مم'],['thermal_58','رول 58 مم']],'a4'))
+    +'<button class="btn amber" onclick="saveFirstTimeSetup()">حفظ الإعدادات وتثبيتها نهائيًا</button>';
+  openSheet('إعداد الشركة لأول مرة','تُطلب مرة واحدة فقط وتُحفظ للجميع',html);
+}
+async function saveFirstTimeSetup(){
+  var name=(document.getElementById('ftsName').value||'').trim();
+  var city=(document.getElementById('ftsCity').value||'').trim();
+  var address=(document.getElementById('ftsAddress').value||'').trim();
+  var curCode=(document.getElementById('ftsCurCode').value||'SYP').trim().toUpperCase();
+  var curSym=(document.getElementById('ftsCurSym').value||curCode).trim();
+  var prefix=(document.getElementById('ftsPrefix').value||'INV').trim().toUpperCase();
+  var dec=parseInt(document.getElementById('ftsDec').value,10)||0;
+  var invPaper=document.getElementById('ftsInvPaper').value||'thermal_80';
+  var repPaper=document.getElementById('ftsRepPaper').value||'a4';
+  if(!name||!city){toast('أدخل اسم الشركة والمدينة الرئيسية أولًا');return;}
   try{
     toast('جارٍ حفظ إعدادات الشركة…');
     await rpc('complete_company_setup',{
