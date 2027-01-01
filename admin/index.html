@@ -620,6 +620,7 @@ let geoMap = null;
 let geoLayerGroup = null;
 let geoEditPoints = [];
 let geoEditMarkers = [];
+let geoMidMarkers = [];
 let geoEditLine = null;
 let geoLayerType = 'street';
 let geoSelectedCityId = '';
@@ -829,9 +830,9 @@ function ensureHatchPattern(){
   const svg = geoMap.getPanes().overlayPane.querySelector('svg');
   if(!svg || svg.querySelector('#capHatch')) return;
   const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
-  defs.innerHTML = `<pattern id="capHatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-    <line x1="0" y1="0" x2="0" y2="12" stroke="#C0392B" stroke-width="2" stroke-opacity="0.45" />
-    <line x1="0" y1="0" x2="12" y2="0" stroke="#C0392B" stroke-width="1.2" stroke-opacity="0.28" />
+  defs.innerHTML = `<pattern id="capHatch" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <line x1="0" y1="0" x2="0" y2="14" stroke="#7F8C8D" stroke-width="2" stroke-opacity="0.5" />
+    <line x1="0" y1="0" x2="14" y2="0" stroke="#7F8C8D" stroke-width="2" stroke-opacity="0.5" />
   </pattern>`;
   svg.insertBefore(defs, svg.firstChild);
 }
@@ -887,18 +888,14 @@ function drawGeoMapLayers(){
       });
     });
 
-    // Outer dim mask + hatched unmapped gaps box ("حي إكس") for the selected section
+    // Outer dim mask + gray cross-hatched unmapped gaps box for the selected section
     if(mappedRings.length && geoViewMode === 'section'){
       const padLat = 0.004, padLng = 0.004;
       const box = [[minLat-padLat,minLng-padLng],[minLat-padLat,maxLng+padLng],[maxLat+padLat,maxLng+padLng],[maxLat+padLat,minLng-padLng]];
       const world = [[-85,-180],[-85,180],[85,180],[85,-180]];
-      L.polygon([world, box], { color:'transparent', fillColor:'#072633', fillOpacity:0.50, interactive:false }).addTo(geoLayerGroup);
-      // Cross-hatched background + dashed border clearly marking unmapped areas as "✕ غير محدد"
-      L.polygon([box, ...mappedRings], { color:'#C0392B', weight:2, dashArray:'7 5', fillColor:'url(#capHatch)', fillOpacity:0.75, interactive:false }).addTo(geoLayerGroup);
-      L.marker([maxLat + padLat*0.45, (minLng+maxLng)/2], {
-        interactive:false,
-        icon: L.divIcon({ className:'', html:`<div style="background:rgba(192,57,43,.92);color:#fff;font-size:11px;font-weight:900;padding:3px 10px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25)">✕ المساحات المخططة = غير محددة لحي بعد</div>`, iconSize:null })
-      }).addTo(geoLayerGroup);
+      L.polygon([world, box], { color:'transparent', fillColor:'#072633', fillOpacity:0.45, interactive:false }).addTo(geoLayerGroup);
+      // Gray dashed border + gray X cross-hatch for any area NOT covered by a neighborhood
+      L.polygon([box, ...mappedRings], { color:'#7F8C8D', weight:2, dashArray:'7 5', fillColor:'url(#capHatch)', fillOpacity:0.75, interactive:false }).addTo(geoLayerGroup);
       focusBounds = L.latLngBounds([minLat-padLat,minLng-padLng],[maxLat+padLat,maxLng+padLng]);
     }
 
@@ -908,20 +905,12 @@ function drawGeoMapLayers(){
         selCenter = [Number(n.center_lat), Number(n.center_lng)];
       }
       const ring = geoRingFromJSON(n.boundary_geojson);
-      if(!ring){
-        // Mark unmapped neighborhood with a small red X dot if it has a center coordinate
-        if(n.center_lat != null && n.center_lng != null){
-          const mk = L.marker([Number(n.center_lat), Number(n.center_lng)], {
-            icon: L.divIcon({ className:'', html:`<div style="background:#C0392B;color:#fff;font-size:11px;font-weight:900;padding:2px 6px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.25)">✕ ${esc(n.name_ar)}</div>`, iconSize:null })
-          }).addTo(geoLayerGroup);
-          mk.on('click', () => { geoSelectedNbId = n.id; geoSelectedSubNbId=''; renderApp(); });
-        }
-        return;
-      }
+      // Unmapped neighborhoods are NOT shown as X markers on the map (only in the list/chips above)
+      if(!ring) return;
       const col = NB_COLORS[idx % NB_COLORS.length];
       const poly = L.polygon(ring, isSelected
-        ? { color:'#C0392B', weight:3.5, fillColor: geoViewMode==='section' ? col : '#C0392B', fillOpacity: geoViewMode==='section' ? 0.42 : 0.18 }
-        : { color: geoViewMode==='section' ? col : '#0B3B4D', weight: geoViewMode==='section' ? 1.8 : 1.2, dashArray: geoViewMode==='section' ? null : '4 4', fillColor: geoViewMode==='section' ? col : '#0B3B4D', fillOpacity: geoViewMode==='section' ? 0.28 : 0.04 }
+        ? { color:'#072633', weight:3.2, fillColor: geoViewMode==='section' ? col : '#C0392B', fillOpacity: geoViewMode==='section' ? 0.44 : 0.18 }
+        : { color: geoViewMode==='section' ? col : '#0B3B4D', weight: geoViewMode==='section' ? 1.8 : 1.2, dashArray: geoViewMode==='section' ? null : '4 4', fillColor: geoViewMode==='section' ? col : '#0B3B4D', fillOpacity: geoViewMode==='section' ? 0.30 : 0.04 }
       ).addTo(geoLayerGroup);
       poly.bindTooltip(n.name_ar, { permanent: geoViewMode==='section', direction:'center', className:'nb-lbl' });
       poly.on('click', () => { if(!geoEditPoints.length){ geoSelectedNbId = n.id; geoSelectedSubNbId=''; renderApp(); } });
@@ -962,10 +951,39 @@ function drawGeoDraft(){
   if(!geoMap) return;
   geoEditMarkers.forEach(m => geoMap.removeLayer(m));
   geoEditMarkers = [];
+  geoMidMarkers.forEach(m => geoMap.removeLayer(m));
+  geoMidMarkers = [];
   if(geoEditLine){ geoMap.removeLayer(geoEditLine); geoEditLine = null; }
   if(geoEditPoints.length > 1){
     geoEditLine = L.polygon(geoEditPoints, { color:'#E5A020', weight:3, dashArray:'6 4', fillColor:'#E5A020', fillOpacity:0.18 }).addTo(geoMap);
   }
+  const updateMidMarkers = () => {
+    geoMidMarkers.forEach(m => geoMap.removeLayer(m));
+    geoMidMarkers = [];
+    if(geoEditPoints.length < 2) return;
+    const edgeCount = geoEditPoints.length >= 3 ? geoEditPoints.length : geoEditPoints.length - 1;
+    for(let i = 0; i < edgeCount; i++){
+      const a = geoEditPoints[i];
+      const b = geoEditPoints[(i + 1) % geoEditPoints.length];
+      const mid = [(a[0]+b[0])/2, (a[1]+b[1])/2];
+      const mm = L.marker(mid, {
+        draggable: false,
+        icon: L.divIcon({
+          className: '',
+          html: `<div style="width:14px;height:14px;border-radius:50%;background:rgba(11,59,77,.82);color:#fff;font-size:11px;font-weight:900;line-height:14px;text-align:center;border:1.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer">+</div>`,
+          iconSize: [14,14],
+          iconAnchor: [7,7]
+        })
+      }).addTo(geoMap);
+      mm.bindTooltip('انقر لإضافة زاوية جديدة هنا', { direction:'top', offset:[0,-8] });
+      mm.on('click', e => {
+        L.DomEvent.stopPropagation(e);
+        geoEditPoints.splice(i + 1, 0, mid);
+        drawGeoDraft();
+      });
+      geoMidMarkers.push(mm);
+    }
+  };
   geoEditPoints.forEach((pt, idx) => {
     const mk = L.marker(pt, {
       draggable: true,
@@ -982,17 +1000,15 @@ function drawGeoDraft(){
       geoEditPoints[idx] = [ll.lat, ll.lng];
       if(geoEditLine) geoEditLine.setLatLngs(geoEditPoints);
     });
+    mk.on('dragend', () => updateMidMarkers());
     mk.on('contextmenu', e => {
       L.DomEvent.stopPropagation(e);
-      if(geoEditPoints.length <= 3){
-        geoEditPoints.splice(idx, 1);
-      } else {
-        geoEditPoints.splice(idx, 1);
-      }
+      geoEditPoints.splice(idx, 1);
       drawGeoDraft();
     });
     geoEditMarkers.push(mk);
   });
+  updateMidMarkers();
   const cnt = document.getElementById('geoDraftCount');
   if(cnt) cnt.textContent = `${fmt(geoEditPoints.length)} نقطة`;
 }
@@ -1007,10 +1023,12 @@ function clearGeoDraft(){
   if(geoMap){
     geoEditMarkers.forEach(m => geoMap.removeLayer(m));
     geoEditMarkers = [];
+    geoMidMarkers.forEach(m => geoMap.removeLayer(m));
+    geoMidMarkers = [];
     if(geoEditLine){ geoMap.removeLayer(geoEditLine); geoEditLine = null; }
   }
   const cnt = document.getElementById('geoDraftCount');
-  if(cnt) cnt.textContent = '0 نقطة جديدة';
+  if(cnt) cnt.textContent = '0 نقطة';
 }
 
 async function toggleNeighborhoodBranching(id, isBranching){
