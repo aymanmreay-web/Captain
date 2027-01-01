@@ -1,4 +1,14 @@
-ة','<input class="input ltr" id="ftsPrefix" value="'+esc(COMPANY.invPrefix||'INV')+'" placeholder="INV">')
+mary,#0B3B4D)">'
+        +'<span>'+esc(gov)+'</span></label>';
+    }).join('')
+    +'</div>';
+  var html='<div class="card" dir="rtl"><p class="para">هذه هي المرة الأولى لدخول مدير الشركة. حدّد محافظات سوريا التي توزّع فيها شركتك منتجاتها، وأدخل إعداداتك العامة — وستُطبَّق تلقائيًا ودائمًا لكل المرات والمستخدمين ولن يُطلب إدخالها مجددًا.</p></div>'
+    +field('اسم الشركة','<input class="input text-right" dir="rtl" id="ftsName" value="'+esc(COMPANY.name||'')+'" placeholder="اسم الشركة">')
+    +field('محافظات التوزيع في سوريا (اختر محافظة أو أكثر)',citiesHtml)
+    +field('عنوان الشركة (اختياري)','<input class="input text-right" dir="rtl" id="ftsAddress" value="'+esc(COMPANY.address||'')+'" placeholder="الشارع / المنطقة">')
+    +field('رمز العملة','<input class="input ltr" id="ftsCurCode" value="'+esc(COMPANY.currencyCode||'SYP')+'" placeholder="SYP / USD">')
+    +field('اسم / رمز العملة المعروض','<input class="input text-right" dir="rtl" id="ftsCurSym" value="'+esc(state.currencyUnit||'ل.س')+'" placeholder="ل.س">')
+    +field('بادئة رقم الفاتورة','<input class="input ltr" id="ftsPrefix" value="'+esc(COMPANY.invPrefix||'INV')+'" placeholder="INV">')
     +field('الخانات العشرية للمبالغ',sel('ftsDec',[['0','0 (بدون كسور)'],['2','2 (مثال: 10.50)']],String(state.currencyDecimals||0)))
     +field('مقاس ورق الفاتورة الافتراضي',sel('ftsInvPaper',[['thermal_80','رول 80 مم'],['thermal_58','رول 58 مم'],['a4','A4']],'thermal_80'))
     +field('مقاس ورق التقارير الافتراضي',sel('ftsRepPaper',[['a4','A4'],['thermal_80','رول 80 مم'],['thermal_58','رول 58 مم']],'a4'))
@@ -7,7 +17,7 @@
 }
 async function saveFirstTimeSetup(){
   var name=(document.getElementById('ftsName').value||'').trim();
-  var city=(document.getElementById('ftsCity').value||'').trim();
+  var checkedCities=[].slice.call(document.querySelectorAll('.fts-gov-cb:checked')).map(function(el){return el.value;});
   var address=(document.getElementById('ftsAddress').value||'').trim();
   var curCode=(document.getElementById('ftsCurCode').value||'SYP').trim().toUpperCase();
   var curSym=(document.getElementById('ftsCurSym').value||curCode).trim();
@@ -15,20 +25,34 @@ async function saveFirstTimeSetup(){
   var dec=parseInt(document.getElementById('ftsDec').value,10)||0;
   var invPaper=document.getElementById('ftsInvPaper').value||'thermal_80';
   var repPaper=document.getElementById('ftsRepPaper').value||'a4';
-  if(!name||!city){toast('أدخل اسم الشركة والمدينة الرئيسية أولًا');return;}
+  if(!name){toast('أدخل اسم الشركة أولًا');return;}
+  if(!checkedCities.length){toast('اختر محافظة سورية واحدة على الأقل من قائمة التوزيع');return;}
+  var mainCity=checkedCities[0];
   try{
     toast('جارٍ حفظ إعدادات الشركة…');
-    await rpc('complete_company_setup',{
-      p_company_name:name,p_city_name:city,p_address:address||null,
-      p_currency_code:curCode,p_currency_symbol:curSym,
-      p_invoice_prefix:prefix,p_decimal_places:dec,
-      p_rounding_step:dec>0?0.01:1,p_invoice_paper:invPaper,p_report_paper:repPaper
-    });
-    COMPANY.name=name;COMPANY.city=city;COMPANY.address=address;
-    COMPANY.currencyCode=curCode;COMPANY.invPrefix=prefix;COMPANY.setupCompleted=true;
-    state.city=city;state.currencyUnit=curSym;state.currencyDecimals=dec;
+    try{
+      await rpc('complete_company_setup',{
+        p_company_name:name,p_city_name:mainCity,p_address:address||null,
+        p_currency_code:curCode,p_currency_symbol:curSym,
+        p_invoice_prefix:prefix,p_decimal_places:dec,
+        p_rounding_step:dec>0?0.01:1,p_invoice_paper:invPaper,p_report_paper:repPaper,
+        p_operating_cities:checkedCities
+      });
+    }catch(e1){
+      /* توافق احتياطي إن لم تُطبّق هجرة 0015 بعد */
+      await rpc('complete_company_setup',{
+        p_company_name:name,p_city_name:mainCity,p_address:address||null,
+        p_currency_code:curCode,p_currency_symbol:curSym,
+        p_invoice_prefix:prefix,p_decimal_places:dec,
+        p_rounding_step:dec>0?0.01:1,p_invoice_paper:invPaper,p_report_paper:repPaper
+      });
+    }
+    COMPANY.name=name;COMPANY.city=mainCity;COMPANY.operatingCities=checkedCities;
+    COMPANY.address=address;COMPANY.currencyCode=curCode;COMPANY.invPrefix=prefix;COMPANY.setupCompleted=true;
+    state.city=mainCity;state.currencyUnit=curSym;state.currencyDecimals=dec;
+    lstore('captain-operating-cities',checkedCities);
     closeSheet();
-    toast('حُفظت إعدادات شركتك بنجاح وستُطبّق دائمًا');
+    toast('حُفظت إعدادات شركتك ('+fmt(checkedCities.length)+' محافظات) وستُطبّق دائمًا');
     await loadAll(false);refreshRoleNumbers();renderScreen(state.screen);
   }catch(e){toast('تعذّر حفظ الإعدادات: '+e.message);}
 }

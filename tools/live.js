@@ -496,7 +496,8 @@ function mapLiveData(){
   var sub=(DB.subscriptions||[])[0]||{};
   var subPlan=(DB.subPlans||[]).filter(function(p){return p.id===sub.plan_id;})[0]||{};
   var cityName=st.default_city_name||'';
-  COMPANY={id:co.id||ctx.company_id,_uuid:co.id||ctx.company_id,name:co.name||ctx.company_name||'',sector:'',city:cityName,
+  var opCities=Array.isArray(st.operating_cities)&&st.operating_cities.length?st.operating_cities:(cityName?[cityName]:[]);
+  COMPANY={id:co.id||ctx.company_id,_uuid:co.id||ctx.company_id,name:co.name||ctx.company_name||'',sector:'',city:cityName,operatingCities:opCities,
     phone:co.phone||'',address:co.address||'',invPrefix:st.invoice_number_prefix||'INV',
     manager:'',plan:subPlan.name_ar||'',planLimit:subPlan.max_representatives||0,repsUsed:0,
     status:co.status==='active'?'مفعلة':(co.status||''),renewal:sub.ends_at?String(sub.ends_at).slice(0,10):'',since:co.created_at?String(co.created_at).slice(0,4):'',
@@ -2296,15 +2297,28 @@ async function saveBoundaryEdit(){
   if(typeof renderMap==='function'){var _rm2=renderMap;renderMap=function(){_rm2();injectBoundaryTool();};}
 })();
 
-/* ===== إعدادات الشركة العامة لأول مرة (لا مدينة مفروضة، تُطلب مرة واحدة فقط) ===== */
+/* ===== إعدادات الشركة العامة لأول مرة: قائمة متعددة لمحافظات سوريا فقط ===== */
+var SYRIA_GOVERNORATES=[
+  'دمشق','ريف دمشق','حلب','حمص','حماة','اللاذقية','طرطوس',
+  'إدلب','دير الزور','الرقة','الحسكة','درعا','السويداء','القنيطرة'
+];
 function openFirstTimeSetup(){
   if(state.viewRole!=='manager'||COMPANY.setupCompleted!==false)return;
-  var html='<div class="card"><p class="para">هذه هي المرة الأولى لدخول مدير الشركة. أدخل الإعدادات العامة لشركتك، وستُطبَّق تلقائيًا ودائمًا لكل المرات والمستخدمين ولن يُطلب إدخالها مجددًا.</p></div>'
-    +field('اسم الشركة','<input class="input" id="ftsName" dir="rtl" value="'+esc(COMPANY.name||'')+'" placeholder="اسم الشركة">')
-    +field('المدينة / المنطقة الرئيسية','<input class="input" id="ftsCity" dir="rtl" value="'+esc(COMPANY.city||'')+'" placeholder="مثال: دمشق، حلب، الرياض، عمّان...">')
-    +field('عنوان الشركة (اختياري)','<input class="input" id="ftsAddress" dir="rtl" value="'+esc(COMPANY.address||'')+'" placeholder="الشارع / المنطقة">')
-    +field('رمز العملة','<input class="input ltr" id="ftsCurCode" value="'+esc(COMPANY.currencyCode||'SYP')+'" placeholder="SYP / SAR / USD">')
-    +field('اسم / رمز العملة المعروض','<input class="input" id="ftsCurSym" dir="rtl" value="'+esc(state.currencyUnit||'')+'" placeholder="مثال: ل.س أو ر.س أو $">')
+  var selected=Array.isArray(COMPANY.operatingCities)?COMPANY.operatingCities:(COMPANY.city?[COMPANY.city]:[]);
+  var citiesHtml='<div dir="rtl" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">'
+    +SYRIA_GOVERNORATES.map(function(gov){
+      var checked=selected.indexOf(gov)>=0?' checked':'';
+      return '<label style="display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--cap-border,#D8E4E9);border-radius:10px;background:var(--cap-surface,#fff);cursor:pointer;font-weight:700;font-size:13px">'
+        +'<input type="checkbox" class="fts-gov-cb" value="'+esc(gov)+'"'+checked+' style="width:18px;height:18px;accent-color:var(--cap-primary,#0B3B4D)">'
+        +'<span>'+esc(gov)+'</span></label>';
+    }).join('')
+    +'</div>';
+  var html='<div class="card" dir="rtl"><p class="para">هذه هي المرة الأولى لدخول مدير الشركة. حدّد محافظات سوريا التي توزّع فيها شركتك منتجاتها، وأدخل إعداداتك العامة — وستُطبَّق تلقائيًا ودائمًا لكل المرات والمستخدمين ولن يُطلب إدخالها مجددًا.</p></div>'
+    +field('اسم الشركة','<input class="input text-right" dir="rtl" id="ftsName" value="'+esc(COMPANY.name||'')+'" placeholder="اسم الشركة">')
+    +field('محافظات التوزيع في سوريا (اختر محافظة أو أكثر)',citiesHtml)
+    +field('عنوان الشركة (اختياري)','<input class="input text-right" dir="rtl" id="ftsAddress" value="'+esc(COMPANY.address||'')+'" placeholder="الشارع / المنطقة">')
+    +field('رمز العملة','<input class="input ltr" id="ftsCurCode" value="'+esc(COMPANY.currencyCode||'SYP')+'" placeholder="SYP / USD">')
+    +field('اسم / رمز العملة المعروض','<input class="input text-right" dir="rtl" id="ftsCurSym" value="'+esc(state.currencyUnit||'ل.س')+'" placeholder="ل.س">')
     +field('بادئة رقم الفاتورة','<input class="input ltr" id="ftsPrefix" value="'+esc(COMPANY.invPrefix||'INV')+'" placeholder="INV">')
     +field('الخانات العشرية للمبالغ',sel('ftsDec',[['0','0 (بدون كسور)'],['2','2 (مثال: 10.50)']],String(state.currencyDecimals||0)))
     +field('مقاس ورق الفاتورة الافتراضي',sel('ftsInvPaper',[['thermal_80','رول 80 مم'],['thermal_58','رول 58 مم'],['a4','A4']],'thermal_80'))
@@ -2314,7 +2328,7 @@ function openFirstTimeSetup(){
 }
 async function saveFirstTimeSetup(){
   var name=(document.getElementById('ftsName').value||'').trim();
-  var city=(document.getElementById('ftsCity').value||'').trim();
+  var checkedCities=[].slice.call(document.querySelectorAll('.fts-gov-cb:checked')).map(function(el){return el.value;});
   var address=(document.getElementById('ftsAddress').value||'').trim();
   var curCode=(document.getElementById('ftsCurCode').value||'SYP').trim().toUpperCase();
   var curSym=(document.getElementById('ftsCurSym').value||curCode).trim();
@@ -2322,20 +2336,34 @@ async function saveFirstTimeSetup(){
   var dec=parseInt(document.getElementById('ftsDec').value,10)||0;
   var invPaper=document.getElementById('ftsInvPaper').value||'thermal_80';
   var repPaper=document.getElementById('ftsRepPaper').value||'a4';
-  if(!name||!city){toast('أدخل اسم الشركة والمدينة الرئيسية أولًا');return;}
+  if(!name){toast('أدخل اسم الشركة أولًا');return;}
+  if(!checkedCities.length){toast('اختر محافظة سورية واحدة على الأقل من قائمة التوزيع');return;}
+  var mainCity=checkedCities[0];
   try{
     toast('جارٍ حفظ إعدادات الشركة…');
-    await rpc('complete_company_setup',{
-      p_company_name:name,p_city_name:city,p_address:address||null,
-      p_currency_code:curCode,p_currency_symbol:curSym,
-      p_invoice_prefix:prefix,p_decimal_places:dec,
-      p_rounding_step:dec>0?0.01:1,p_invoice_paper:invPaper,p_report_paper:repPaper
-    });
-    COMPANY.name=name;COMPANY.city=city;COMPANY.address=address;
-    COMPANY.currencyCode=curCode;COMPANY.invPrefix=prefix;COMPANY.setupCompleted=true;
-    state.city=city;state.currencyUnit=curSym;state.currencyDecimals=dec;
+    try{
+      await rpc('complete_company_setup',{
+        p_company_name:name,p_city_name:mainCity,p_address:address||null,
+        p_currency_code:curCode,p_currency_symbol:curSym,
+        p_invoice_prefix:prefix,p_decimal_places:dec,
+        p_rounding_step:dec>0?0.01:1,p_invoice_paper:invPaper,p_report_paper:repPaper,
+        p_operating_cities:checkedCities
+      });
+    }catch(e1){
+      /* توافق احتياطي إن لم تُطبّق هجرة 0015 بعد */
+      await rpc('complete_company_setup',{
+        p_company_name:name,p_city_name:mainCity,p_address:address||null,
+        p_currency_code:curCode,p_currency_symbol:curSym,
+        p_invoice_prefix:prefix,p_decimal_places:dec,
+        p_rounding_step:dec>0?0.01:1,p_invoice_paper:invPaper,p_report_paper:repPaper
+      });
+    }
+    COMPANY.name=name;COMPANY.city=mainCity;COMPANY.operatingCities=checkedCities;
+    COMPANY.address=address;COMPANY.currencyCode=curCode;COMPANY.invPrefix=prefix;COMPANY.setupCompleted=true;
+    state.city=mainCity;state.currencyUnit=curSym;state.currencyDecimals=dec;
+    lstore('captain-operating-cities',checkedCities);
     closeSheet();
-    toast('حُفظت إعدادات شركتك بنجاح وستُطبّق دائمًا');
+    toast('حُفظت إعدادات شركتك ('+fmt(checkedCities.length)+' محافظات) وستُطبّق دائمًا');
     await loadAll(false);refreshRoleNumbers();renderScreen(state.screen);
   }catch(e){toast('تعذّر حفظ الإعدادات: '+e.message);}
 }

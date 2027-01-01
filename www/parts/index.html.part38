@@ -122,7 +122,8 @@ function mapLiveData(){
   var sub=(DB.subscriptions||[])[0]||{};
   var subPlan=(DB.subPlans||[]).filter(function(p){return p.id===sub.plan_id;})[0]||{};
   var cityName=st.default_city_name||'';
-  COMPANY={id:co.id||ctx.company_id,_uuid:co.id||ctx.company_id,name:co.name||ctx.company_name||'',sector:'',city:cityName,
+  var opCities=Array.isArray(st.operating_cities)&&st.operating_cities.length?st.operating_cities:(cityName?[cityName]:[]);
+  COMPANY={id:co.id||ctx.company_id,_uuid:co.id||ctx.company_id,name:co.name||ctx.company_name||'',sector:'',city:cityName,operatingCities:opCities,
     phone:co.phone||'',address:co.address||'',invPrefix:st.invoice_number_prefix||'INV',
     manager:'',plan:subPlan.name_ar||'',planLimit:subPlan.max_representatives||0,repsUsed:0,
     status:co.status==='active'?'مفعلة':(co.status||''),renewal:sub.ends_at?String(sub.ends_at).slice(0,10):'',since:co.created_at?String(co.created_at).slice(0,4):'',
@@ -547,6 +548,4 @@ allowedSections=function(city){
 };
 /* العزل الحقيقي في RLS: ما وصل من القاعدة هو نطاق الحساب */
 visibleCustomers=function(list){return list.slice();};
-visibleInvoices=function(){return invoicesLog.slice();};
-visibleCheques=function(){return cheques.slice();};
-visibleReturns=function(){return returns
+v

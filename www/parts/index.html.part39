@@ -1,4 +1,6 @@
-Log.slice();};
+isibleInvoices=function(){return invoicesLog.slice();};
+visibleCheques=function(){return cheques.slice();};
+visibleReturns=function(){return returnsLog.slice();};
 visibleNotifications=function(){return notifications.slice();};
 visibleExpenses=function(){return expensesLog.slice();};
 ensureDetails=function(c){
@@ -668,6 +670,4 @@ savePlan=function(){
     });
   });
   var custCount=customers.filter(function(c){return dists.indexOf(c.district)>-1;}).length;
-  plans.unshift({id:plans.length+1,_uuid:planId,name:name,day:dayName,rep:repName,section:sec,
-    districts:dists,customers:custCount,done:0,status:'مجدولة'});
-  closeSheet();
+  plans.unshift({id:plans.le

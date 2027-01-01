@@ -1,4 +1,6 @@
-afterSave('حُفظت الخطة الأسبوعية');renderPlans();
+ngth+1,_uuid:planId,name:name,day:dayName,rep:repName,section:sec,
+    districts:dists,customers:custCount,done:0,status:'مجدولة'});
+  closeSheet();afterSave('حُفظت الخطة الأسبوعية');renderPlans();
 };
 saveException=function(){
   var date=document.getElementById('exDate').value;
@@ -699,13 +701,16 @@ async function saveBoundaryEdit(){
   if(typeof renderMap==='function'){var _rm2=renderMap;renderMap=function(){_rm2();injectBoundaryTool();};}
 })();
 
-/* ===== إعدادات الشركة العامة لأول مرة (لا مدينة مفروضة، تُطلب مرة واحدة فقط) ===== */
+/* ===== إعدادات الشركة العامة لأول مرة: قائمة متعددة لمحافظات سوريا فقط ===== */
+var SYRIA_GOVERNORATES=[
+  'دمشق','ريف دمشق','حلب','حمص','حماة','اللاذقية','طرطوس',
+  'إدلب','دير الزور','الرقة','الحسكة','درعا','السويداء','القنيطرة'
+];
 function openFirstTimeSetup(){
   if(state.viewRole!=='manager'||COMPANY.setupCompleted!==false)return;
-  var html='<div class="card"><p class="para">هذه هي المرة الأولى لدخول مدير الشركة. أدخل الإعدادات العامة لشركتك، وستُطبَّق تلقائيًا ودائمًا لكل المرات والمستخدمين ولن يُطلب إدخالها مجددًا.</p></div>'
-    +field('اسم الشركة','<input class="input" id="ftsName" dir="rtl" value="'+esc(COMPANY.name||'')+'" placeholder="اسم الشركة">')
-    +field('المدينة / المنطقة الرئيسية','<input class="input" id="ftsCity" dir="rtl" value="'+esc(COMPANY.city||'')+'" placeholder="مثال: دمشق، حلب، الرياض، عمّان...">')
-    +field('عنوان الشركة (اختياري)','<input class="input" id="ftsAddress" dir="rtl" value="'+esc(COMPANY.address||'')+'" placeholder="الشارع / المنطقة">')
-    +field('رمز العملة','<input class="input ltr" id="ftsCurCode" value="'+esc(COMPANY.currencyCode||'SYP')+'" placeholder="SYP / SAR / USD">')
-    +field('اسم / رمز العملة المعروض','<input class="input" id="ftsCurSym" dir="rtl" value="'+esc(state.currencyUnit||'')+'" placeholder="مثال: ل.س أو ر.س أو $">')
-    +field('بادئة رقم الفاتور
+  var selected=Array.isArray(COMPANY.operatingCities)?COMPANY.operatingCities:(COMPANY.city?[COMPANY.city]:[]);
+  var citiesHtml='<div dir="rtl" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">'
+    +SYRIA_GOVERNORATES.map(function(gov){
+      var checked=selected.indexOf(gov)>=0?' checked':'';
+      return '<label style="display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--cap-border,#D8E4E9);border-radius:10px;background:var(--cap-surface,#fff);cursor:pointer;font-weight:700;font-size:13px">'
+        +'<input type="checkbox" class="fts-gov-cb" value="'+esc(gov)+'"'+checked+' style="width:18px;height:18px;accent-color:var(--cap-pri
