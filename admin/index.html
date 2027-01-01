@@ -1331,10 +1331,25 @@ function renderStreets(){
     return true;
   }).sort((a,b) => {
     if(state.streetSort==='length_desc') return (Number(b.length_m)||0) - (Number(a.length_m)||0);
-    if(state.streetSort==='name_asc') return String(a.name_ar||'').localeCompare(String(b.name_ar||''), 'ar');
+    if(state.streetSort==='name_asc'){
+      const cmp = String(a.name_ar||'').localeCompare(String(b.name_ar||''), 'ar');
+      if(cmp!==0) return cmp;
+      const dirRank = d => d==='go'?0 : d==='return'?1 : 2;
+      return dirRank(a.direction||'both') - dirRank(b.direction||'both');
+    }
     if(state.streetSort==='code_asc') return String(a.smart_code||'zzz').localeCompare(String(b.smart_code||'zzz'));
     const ra = typeRank(a.street_type||'sub'), rb = typeRank(b.street_type||'sub');
     if(ra !== rb) return ra - rb;
+    // تجميع الشوارع المتماثلة بالاسم (مثل رئيسي ذهاب ورئيسي عودة) وراء بعضها مباشرة
+    const na = String(a.name_ar||'').trim(), nbName = String(b.name_ar||'').trim();
+    if(na && nbName && na === nbName){
+      const dirRank = d => d==='go'?0 : d==='return'?1 : 2;
+      const dr = dirRank(a.direction||'both') - dirRank(b.direction||'both');
+      if(dr!==0) return dr;
+    }
+    if(a.smart_code && b.smart_code && a.smart_code !== b.smart_code){
+      return String(a.smart_code).localeCompare(String(b.smart_code), undefined, {numeric:true});
+    }
     return (Number(b.length_m)||0) - (Number(a.length_m)||0);
   });
   const countMain = list.filter(s=>s.street_type==='main').length;
@@ -1413,19 +1428,25 @@ function renderStreets(){
         </select>
       </div>
       <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
-        <thead><tr><th>الرقم الذكي</th><th>اسم الشارع</th>${showNbCol?'<th>الحي</th>':''}<th>التصنيف</th><th>الطول (م)</th><th><bdi>OSM ID</bdi></th><th>إجراء</th></tr></thead>
+        <thead><tr><th>الرقم الذكي</th><th>اسم الشارع</th>${showNbCol?'<th>الحي</th>':''}<th>التصنيف</th><th>الاتجاه</th><th>الطول (م)</th><th><bdi>OSM ID</bdi></th><th>إجراء</th></tr></thead>
         <tbody>${shownList.length ? shownList.map(st => {
           const stType = st.street_type || 'sub';
+          const stDir = st.direction || 'both';
           const badgeCls = stType==='main'?'red':stType==='dirt'?'amber':'blue';
           const nbObj = neighborhoods.find(n=>n.id===st.neighborhood_id);
           return `<tr>
           <td>${st.smart_code ? `<bdi class="badge ${badgeCls} mono">${esc(st.smart_code)}</bdi>` : '<span class="muted fs12">—</span>'}</td>
-          <td><input class="input" style="min-height:34px;padding:4px 8px;font-size:13px" value="${esc(st.name_ar||'')}" placeholder="شارع بدون اسم" onchange="updateStreetRow('${st.id}',this.value,null)"></td>
+          <td><input class="input" style="min-height:34px;padding:4px 8px;font-size:13px" value="${esc(st.name_ar||'')}" placeholder="شارع بدون اسم" onchange="updateStreetRow('${st.id}',this.value,null,null)"></td>
           ${showNbCol?`<td class="fs12" style="white-space:nowrap">${esc(nbObj?nbObj.name_ar:'—')}</td>`:''}
-          <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px" onchange="updateStreetRow('${st.id}',null,this.value)">
+          <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px" onchange="updateStreetRow('${st.id}',null,this.value,null)">
             <option value="main" ${stType==='main'?'selected':''}>رئيسي</option>
             <option value="sub" ${stType==='sub'?'selected':''}>فرعي</option>
             <option value="dirt" ${stType==='dirt'?'selected':''}>ترابي</option>
+          </select></td>
+          <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px;${stDir==='go'?'border-color:var(--green);color:var(--green);font-weight:700':stDir==='return'?'border-color:var(--amber);color:var(--amber-dark);font-weight:700':''}" onchange="updateStreetRow('${st.id}',null,null,this.value)">
+            <option value="both" ${stDir==='both'?'selected':''}>اتجاهين</option>
+            <option value="go" ${stDir==='go'?'selected':''}>ذهاب ↑</option>
+            <option value="return" ${stDir==='return'?'selected':''}>عودة ↓</option>
           </select></td>
           <td><bdi>${fmt(Math.round(st.length_m||0))}</bdi></td>
           <td><bdi class="mono fs12">${esc(st.osm_id||'—')}</bdi></td>
@@ -1433,7 +1454,7 @@ function renderStreets(){
             <button class="btn ghost sm" onclick="focusStreetOnMap('${st.id}')">عرض على الخريطة</button>
             <button class="btn danger sm" onclick="deleteStreetRow('${st.id}')">حذف</button>
           </div></td>
-        </tr>`; }).join('') : `<tr><td colspan="${showNbCol?7:6}" class="muted" style="text-align:center;padding:28px">لا توجد شوارع في هذا النطاق بعد — استخدم أزرار «جلب الشوارع» بالأعلى أو اختر «كل الأحياء».</td></tr>`}</tbody>
+        </tr>`; }).join('') : `<tr><td colspan="${showNbCol?8:7}" class="muted" style="text-align:center;padding:28px">لا توجد شوارع في هذا النطاق بعد — استخدم أزرار «جلب الشوارع» بالأعلى أو اختر «كل الأحياء».</td></tr>`}</tbody>
       </table></div>
     </div>`;
 }
@@ -1559,7 +1580,7 @@ async function renumberStreetsScope(){
     await reloadData();
   }catch(e){ toast('تعذّر الترقيم: '+e.message); }
 }
-async function updateStreetRow(id,name,type){ try{ await rpc('platform_update_street',{p_street:id,p_name_ar:name,p_street_type:type}); toast('حُدّث الشارع'); }catch(e){ toast(e.message); } }
+async function updateStreetRow(id,name,type,dir){ try{ await rpc('platform_update_street',{p_street:id,p_name_ar:name,p_street_type:type,p_direction:dir||null}); toast('حُدّث الشارع'); const st=state.data.streets.find(s=>s.id===id); if(st){ if(name!==null) st.name_ar=name; if(type!==null) st.street_type=type; if(dir!==null) st.direction=dir; } }catch(e){ toast(e.message); } }
 function deleteStreetRow(id){
   openModal('تأكيد حذف الشارع','لا يمكن التراجع عن الحذف',
     `<div class="card"><p style="margin:0 0 12px">هل أنت متأكد من حذف هذا الشارع؟</p>`
