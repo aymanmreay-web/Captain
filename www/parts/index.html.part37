@@ -380,22 +380,32 @@ function updateFailedSyncBanner(){
   el.innerHTML='<span>⚠ يوجد <bdi class="mono">'+fmt(dead.length)+'</bdi> عملية لم تُرسَل للخادم بعد</span>'
     +'<button type="button" onclick="openFailedSyncSheet()" style="background:#fff;color:#b91c1c;border:0;border-radius:10px;padding:9px 14px;font-weight:800;font-size:12px;min-height:44px;cursor:pointer">عرض وإعادة المحاولة</button>';
 }
+function _failedItemKey(it,i){
+  if(it&&(it.id||it.client_uuid||it._qid))return String(it.id||it.client_uuid||it._qid);
+  return 'idx:'+i;
+}
+function _findFailedIdxByKey(dead,key){
+  for(var i=0;i<dead.length;i++){if(_failedItemKey(dead[i],i)===String(key))return i;}
+  return -1;
+}
 function openFailedSyncSheet(){
   var dead=syncFailedItems();
   if(!dead.length){updateFailedSyncBanner();toast('لا توجد عمليات فاشلة');return;}
   var rows=dead.map(function(it,i){
+    var k=_failedItemKey(it,i).replace(/'/g,'');
     return '<div class="card" style="margin-bottom:8px;padding:10px">'
       +'<div class="b700">'+esc(it.label||it.kind||'عملية')+'</div>'
       +'<div class="muted fs12 mt4">'+esc(humanizeError(it.last_error||'فشلت المزامنة'))+'</div>'
       +'<div class="btn-row mt8">'
-      +'<button class="btn primary sm" onclick="retryFailedSyncItem('+i+')">إعادة المحاولة</button>'
-      +'<button class="btn danger sm" onclick="confirmDropFailedSyncItem('+i+')">حذف</button>'
+      +'<button class="btn primary sm" onclick="retryFailedSyncItem(\''+k+'\')">إعادة المحاولة</button>'
+      +'<button class="btn danger sm" onclick="confirmDropFailedSyncItem(\''+k+'\')">حذف</button>'
       +'</div></div>';
   }).join('');
   openSheet('عمليات تحتاج مراجعة','لم تُرسَل هذه العمليات للخادم بعد — يمكنك إعادة المحاولة بضغطة واحدة',rows+'<div class="sp8"></div><button class="btn amber full" onclick="retryAllFailedSyncItems()">إعادة محاولة الكل</button>');
 }
-function retryFailedSyncItem(idx){
-  var dead=syncFailedItems();var it=dead[idx];if(!it)return;
+function retryFailedSyncItem(key){
+  var dead=syncFailedItems();var idx=_findFailedIdxByKey(dead,key);if(idx<0)return;
+  var it=dead[idx];
   dead.splice(idx,1);syncFailedSave(dead);
   it.attempts=0;it.last_error=null;
   var q=syncQueueItems();q.push(it);syncQueueSave(q);
@@ -408,9 +418,11 @@ function retryAllFailedSyncItems(){
   syncQueueSave(q);syncFailedSave([]);
   closeSheet();syncQueueNow(true);
 }
-function confirmDropFailedSyncItem(idx){
-  var dead=syncFailedItems();var it=dead[idx];if(!it)return;
+function confirmDropFailedSyncItem(key){
+  var dead=syncFailedItems();var idx=_findFailedIdxByKey(dead,key);if(idx<0)return;
+  var it=dead[idx];
   var lbl=esc(it.label||it.kind||'هذه العملية');
+  var safeKey=String(key).replace(/'/g,'');
   openSheet('تأكيد حذف العملية الفاشلة','لا يمكن التراجع عن الحذف بعد التأكيد',
     '<div dir="rtl" class="card" style="margin-bottom:10px">'
     +'<div class="b700">'+lbl+'</div>'
@@ -418,11 +430,12 @@ function confirmDropFailedSyncItem(idx){
     +'</div>'
     +'<div class="btn-row">'
     +'<button class="btn ghost" onclick="openFailedSyncSheet()">إلغاء</button>'
-    +'<button class="btn danger" onclick="dropFailedSyncItem('+idx+')">تأكيد الحذف</button>'
+    +'<button class="btn danger" onclick="dropFailedSyncItem(\''+safeKey+'\')">تأكيد الحذف</button>'
     +'</div>');
 }
-function dropFailedSyncItem(idx){
-  var dead=syncFailedItems();dead.splice(idx,1);syncFailedSave(dead);
+function dropFailedSyncItem(key){
+  var dead=syncFailedItems();var idx=_findFailedIdxByKey(dead,key);
+  if(idx>=0){dead.splice(idx,1);syncFailedSave(dead);}
   if(dead.length)openFailedSyncSheet();else closeSheet();
 }
 setTimeout(function(){try{updateFailedSyncBanner();}catch(e){}},400);
@@ -628,11 +641,4 @@ function showPlanExitBanner(msg){
   if(!el){
     el=document.createElement('div');el.id='capPlanExitBanner';
     el.setAttribute('role','alert');el.dir='rtl';
-    el.style.cssText='position:fixed;top:12px;inset-inline:12px;z-index:2500;padding:10px 14px;border-radius:12px;background:#C0392B;color:#fff;font-weight:700;font-size:13px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;gap:10px';
-    document.body.appendChild(el);
-  }
-  el.innerHTML='<span>'+esc(msg)+'</span><button type="button" onclick="this.parentNode.remove()" style="background:rgba(255,255,255,.22);color:#fff;border:0;border-radius:8px;padding:2px 8px;font-weight:900">✕</button>';
-}
-function checkPlanBoundaryAlert(p){
-  if(!state.tourOn||state.tourPaused){hidePlanExitBanner();planExitAlert.outside=false;return;}
-  var plan=typeof myPlanToday==='fun
+    el.style.cssText='position:fixed;top:12px;inset-inline:12px;z-index:2500;padding:10px 14px;border-radius:12px;background:#C0392B;color:#fff;font-weight:700;font-size:13px;text-align:cente

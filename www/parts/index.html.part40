@@ -1,4 +1,12 @@
-loseSheet();openCustomer('+c.id+')">فتح ملف العميل</button></div>');
+}],visits:[],
+    debtDays:0,lastOrderDays:999,dormantReason:'',_ready:true};
+  customers.unshift(c);
+  state.customerId=c.id;
+  afterSave(null);
+  openSheet('حُفظ العميل',esc(c.name)+' — '+districtLabel(c.district),
+    '<div class="card">'+kv('حالة كود الزيارة',codeBadge(c))+kv('المزامنة',navigator.onLine?'جارية الآن':'في طابور المزامنة على الجهاز')+'</div>'
+    +'<div class="menu-list"><button class="btn primary" onclick="closeSheet();codeSheet('+c.id+')">تصدير ورقة الكود PDF</button>'
+    +'<button class="btn ghost" onclick="closeSheet();openCustomer('+c.id+')">فتح ملف العميل</button></div>');
 };
 linkToExisting=function(id){
   var c=custById(id);ensureDetails(c);
@@ -649,16 +657,4 @@ codeSheet=async function(id){
     +(code?'<div class="center b700">الكود: <span class="ltr">'+esc(code)+'</span></div>'
       :'<div class="center b700">الكود يُصدر من الخادم عند الاتصال ويظهر هنا مرة واحدة للطباعة</div>')
     +'<div class="center b700">الرقم المرجعي: <span class="ltr">'+esc(c.ref||'—')+'</span></div>'
-    +instructionText(c)+signHtml(false)+'</div><div class="sp12"></div>'
-    +exportBar('code:'+id)
-    +(c.code==='pending'?'<button class="btn amber" onclick="confirmCodeDelivery('+id+')">تأكيد تسليم الورقة للعميل</button>':''));
-  var el=document.getElementById('qrCode');
-  if(el&&code&&typeof QRCode!=='undefined'){
-    el.innerHTML='';
-    new QRCode(el,{text:code,width:180,height:180,colorDark:'#14313D',colorLight:'#F2F7F9',correctLevel:QRCode.CorrectLevel.M});
-  }
-};
-confirmCodeDelivery=function(id){
-  var c=custById(id);
-  c.code='delivered';
-  if(c._codeUuid)enqueue('
+    +instructionText(c)+signHtml(false)+'</div><di

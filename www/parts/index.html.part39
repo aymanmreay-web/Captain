@@ -1,4 +1,13 @@
-profiles||{};
+t;}).map(function(c){
+    var bal=(DB.balances||[]).filter(function(b){return b.customer_id===c.id;})
+      .reduce(function(a,b){return a+Number(b.balance||0);},0);
+    return {id:'g-'+String(c.id).slice(0,8),_uuid:c.id,name:c.name,balance:bal};
+  });
+  CATS.forEach(function(cat){cat.n=customers.filter(function(c){return c.cat===cat.id;}).length;});
+  if(state.customerId&&!customers.some(function(c){return c.id===state.customerId;}))state.customerId=customers.length?customers[0].id:null;
+}
+function mapPlans(){
+  var profMap=DB._profiles||{};
   var weekday=new Date().getDay();
   plans=(DB.plans||[]).map(function(p,i){
     var dists=(DB.planNb||[]).filter(function(x){return x.plan_id===p.id;})
@@ -665,12 +674,4 @@ saveCustomer=function(force){
     status:'waiting',lat:lat,lon:lon,code:'pending',ref:'',createdBy:ME,note:data.note,
     contacts:data.contacts,visitDay:data.visitDay,delivery:data.delivery,
     pay:data.pay&&data.pay.length?data.pay:['cash','transfer','credit'],
-    repAccounts:[{rep:ME,_repUuid:ctx.profile_id,balance:0,credit:data.credit}],visits:[],
-    debtDays:0,lastOrderDays:999,dormantReason:'',_ready:true};
-  customers.unshift(c);
-  state.customerId=c.id;
-  afterSave(null);
-  openSheet('حُفظ العميل',esc(c.name)+' — '+districtLabel(c.district),
-    '<div class="card">'+kv('حالة كود الزيارة',codeBadge(c))+kv('المزامنة',navigator.onLine?'جارية الآن':'في طابور المزامنة على الجهاز')+'</div>'
-    +'<div class="menu-list"><button class="btn primary" onclick="closeSheet();codeSheet('+c.id+')">تصدير ورقة الكود PDF</button>'
-    +'<button class="btn ghost" onclick="c
+    repAccounts:[{rep:ME,_repUuid:ctx.profile_id,balance:0,credit:data.credit

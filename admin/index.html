@@ -1601,7 +1601,7 @@ function renderSettings(){
             <input type="checkbox" id="stSelfReg" ${selfRegOn?'checked':''} style="width:18px;height:18px;accent-color:var(--green)">
             <span>السماح بالتسجيل الذاتي للشركات الجديدة (تجربة مجانية)</span>
           </label>
-          <div class="muted fs12">يتحكم مباشرةً بقيمة <bdi class="mono">self_registration_enabled</bdi> في قاعدة البيانات.</div>
+          <div class="muted fs12">يتحكم مباشرةً بإتاحة تسجيل الشركات الجديدة في المنصة.</div>
           <button class="btn primary sm" onclick="saveSelfRegSetting()">حفظ خيار التسجيل</button>
         </div>
       </div>
@@ -1609,7 +1609,7 @@ function renderSettings(){
 
     <div class="card">
       <div class="card-head">
-        <h3 class="card-title">إصدارات التطبيق (<bdi>app_releases</bdi>)</h3>
+        <h3 class="card-title">إصدارات التطبيق</h3>
         <div class="btn-row" style="gap:6px">
           <button class="btn primary sm" onclick="syncReleasesFromGithub()">↻ مزامنة من <bdi>GitHub Releases</bdi></button>
           <button class="btn amber sm" onclick="openReleaseModal()">+ نشر إصدار جديد</button>
@@ -1641,7 +1641,7 @@ function renderSettings(){
     </div>
 
     <div class="card">
-      <div class="card-head"><h3 class="card-title">جميع مفاتيح <bdi class="mono">app_settings</bdi></h3></div>
+      <div class="card-head"><h3 class="card-title">إعدادات النظام</h3></div>
       <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
         <thead><tr><th>المفتاح</th><th>القيمة</th><th>عام؟</th><th>آخر تحديث</th></tr></thead>
         <tbody>${appSettings.map(s=>`<tr><td><bdi class="mono">${esc(s.key)}</bdi></td><td><bdi class="mono fs12">${esc(JSON.stringify(s.value))}</bdi></td><td>${s.is_public?'نعم':'لا'}</td><td><bdi>${fmtDate(s.updated_at)}</bdi></td></tr>`).join('')}</tbody>

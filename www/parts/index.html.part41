@@ -1,4 +1,16 @@
-rpc',{name:'mark_visit_code_delivered',args:{p_code_id:c._codeUuid}},'تسليم كود '+c.name);
+v class="sp12"></div>'
+    +exportBar('code:'+id)
+    +(c.code==='pending'?'<button class="btn amber" onclick="confirmCodeDelivery('+id+')">تأكيد تسليم الورقة للعميل</button>':''));
+  var el=document.getElementById('qrCode');
+  if(el&&code&&typeof QRCode!=='undefined'){
+    el.innerHTML='';
+    new QRCode(el,{text:code,width:180,height:180,colorDark:'#14313D',colorLight:'#F2F7F9',correctLevel:QRCode.CorrectLevel.M});
+  }
+};
+confirmCodeDelivery=function(id){
+  var c=custById(id);
+  c.code='delivered';
+  if(c._codeUuid)enqueue('rpc',{name:'mark_visit_code_delivered',args:{p_code_id:c._codeUuid}},'تسليم كود '+c.name);
   closeSheet();afterSave('أُكّد تسليم ورقة الكود إلى '+c.name);
   renderScreen(state.screen);
 };

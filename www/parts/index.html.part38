@@ -1,4 +1,11 @@
-ction'?myPlanToday():null;
+r;box-shadow:0 6px 20px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;gap:10px';
+    document.body.appendChild(el);
+  }
+  el.innerHTML='<span>'+esc(msg)+'</span><button type="button" onclick="this.parentNode.remove()" style="background:rgba(255,255,255,.22);color:#fff;border:0;border-radius:8px;padding:2px 8px;font-weight:900">✕</button>';
+}
+function checkPlanBoundaryAlert(p){
+  if(!state.tourOn||state.tourPaused){hidePlanExitBanner();planExitAlert.outside=false;return;}
+  var plan=typeof myPlanToday==='function'?myPlanToday():null;
   var allowed=(plan&&plan.districts&&plan.districts.length)?plan.districts:(state.tourDistrict?[state.tourDistrict]:[]);
   if(!allowed.length){hidePlanExitBanner();return;}
   var hasAnyRing=false,inside=false;
@@ -594,13 +601,4 @@ function mapCustomers(){
       delivery:{any_time:'any',between:'range'}[c.preferred_delivery_type]||c.preferred_delivery_type||'any',_ready:true};
   });
   nextCustomerId=customers.length+1;
-  GENERAL_ACCOUNTS=(DB.customers||[]).filter(function(c){return c.is_general_account;}).map(function(c){
-    var bal=(DB.balances||[]).filter(function(b){return b.customer_id===c.id;})
-      .reduce(function(a,b){return a+Number(b.balance||0);},0);
-    return {id:'g-'+String(c.id).slice(0,8),_uuid:c.id,name:c.name,balance:bal};
-  });
-  CATS.forEach(function(cat){cat.n=customers.filter(function(c){return c.cat===cat.id;}).length;});
-  if(state.customerId&&!customers.some(function(c){return c.id===state.customerId;}))state.customerId=customers.length?customers[0].id:null;
-}
-function mapPlans(){
-  var profMap=DB._
+  GENERAL_ACCOUNTS=(DB.customers||[]).filter(function(c){return c.is_general_accoun
