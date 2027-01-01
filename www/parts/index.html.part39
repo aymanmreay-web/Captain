@@ -1,4 +1,11 @@
-.weekday,
+turn (a.sort_order||0)-(b.sort_order||0);})
+      .map(function(x){return ((DB._nb||{})[x.neighborhood_id]||{}).name_ar;}).filter(Boolean);
+    var custIds=(DB.planCust||[]).filter(function(x){return x.plan_id===p.id;}).map(function(x){return x.customer_id;});
+    var done=custIds.filter(function(cid){
+      return (DB.visits||[]).some(function(v){return v.customer_id===cid&&daysAgoOf(v.visited_at)===0&&v.representative_id===p.representative_id;});
+    }).length;
+    var tour=(DB.tours||[]).filter(function(t){return t.plan_id===p.id&&daysAgoOf(t.started_at)===0;})[0];
+    return {id:i+1,_uuid:p.id,name:p.name,day:p.weekday!=null?WEEK_DAYS[p.weekday]:todayName(),_weekday:p.weekday,
       rep:(profMap[p.representative_id]||{}).full_name||'',_repUuid:p.representative_id,
       section:p.section_id?((DB._secKey||{})[p.section_id]||'east'):'east',
       districts:dists,customers:custIds.length,done:done,
@@ -338,7 +345,7 @@ function doGoogleJoinCompany(){
   var name=(document.getElementById('rqName')&&document.getElementById('rqName').value||'').trim();
   var phone=document.getElementById('rqPhone')?phoneValue('rqPhone'):'';
   var role=(document.getElementById('rqRole')&&document.getElementById('rqRole').value)||'representative';
-  lstore('captain-pending-onboarding',{mode:'request_code',join_code:state.verifiedJoinCo.code,company_name:state.verifiedJoinCo.name,full_name:name,phone:phone,role_code:role});
+  lstore('captain-pending-onboarding',{mode:'request_code',join_code:state.verifiedJoinCo.code,company_name:state.verifiedJoinCo.name,full_name:name,phone:phone,role_code:role,oauth_flow:true,created_at:Date.now()});
   googleSheet();
 }
 
@@ -348,7 +355,7 @@ function doGoogleNewCompany(){
   var phone=document.getElementById('suPhone')?phoneValue('suPhone'):'';
   if(!company||!name){toast('أدخل اسم الشركة واسم المدير أولاً');return;}
   if(!checkPhone('suPhone','رقم الجوال',true))return;
-  lstore('captain-pending-onboarding',{mode:'company',company_name:company,full_name:name,phone:phone});
+  lstore('captain-pending-onboarding',{mode:'company',company_name:company,full_name:name,phone:phone,oauth_flow:true,created_at:Date.now()});
   googleSheet();
 }
 function phoneToEmail(phone){return phone.replace(/\D/g,'')+'@phone.captain.local';}
@@ -482,7 +489,8 @@ async function completePendingOnboarding(pending){
   var curEmail=((session&&session.user&&session.user.email)||'').toLowerCase();
   var uidMatch=Boolean(p.user_id&&curUid&&p.user_id===curUid);
   var emailMatch=Boolean(p.email&&curEmail&&p.email.toLowerCase()===curEmail);
-  if((p.user_id&&!uidMatch)||(p.email&&!emailMatch)||(!p.user_id&&!p.email&&!pending)){
+  var oauthFresh=Boolean(p.oauth_flow&&p.created_at&&(Date.now()-p.created_at<15*60*1000));
+  if((p.user_id&&!uidMatch)||(p.email&&!emailMatch)||(!p.user_id&&!p.email&&!pending&&!oauthFresh)){
     lstore('captain-pending-onboarding',null);
     return false;
   }
@@ -665,20 +673,4 @@ saveCustomer=function(force){
 };
 linkToExisting=function(id){
   var c=custById(id);ensureDetails(c);
-  if(!c.repAccounts.some(function(a){return a.rep===ME;})){
-    enqueue('insert',{table:'customer_rep_accounts',row:{company_id:ctx.company_id,customer_id:c._uuid,
-      representative_id:ctx.profile_id,credit_ceiling:c.credit,created_by:ctx.profile_id}},'حساب فرعي '+c.name);
-    c.repAccounts.push({rep:ME,_repUuid:ctx.profile_id,balance:0,credit:c.credit});
-  }
-  closeSheet();afterSave('رُبطت بالمحل وأُنشئ حسابك الفرعي فيه');
-  openCustomer(id);
-};
-saveCustomerEdit=function(){
-  if(!can('editCustomer')){denyPerm('editCustomer');return;}
-  var c=custById(state.customerId);
-  var data=readCustomerForm('edit');
-  if(!data.name){toast('أدخل اسم المحل');return;}
-  if(!checkPhone('editPhone','رقم جوال المحل',true))return;
-  var cat=catById(data.cat);
-  enqueue('patch',{table:'customers',filter:'id=eq.'+c._uuid,row:{name:data.name,owner_name:data.owner||null,
-    category_id:cat._uuid||null,main_phone
+  if(!c.repAccounts.some(function(a){return a.rep===ME;

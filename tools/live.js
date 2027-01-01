@@ -82,7 +82,7 @@ function openFailedSyncSheet(){
       +'<div class="muted fs12 mt4">'+esc(humanizeError(it.last_error||'فشلت المزامنة'))+'</div>'
       +'<div class="btn-row mt8">'
       +'<button class="btn primary sm" onclick="retryFailedSyncItem('+i+')">إعادة المحاولة</button>'
-      +'<button class="btn danger sm" onclick="dropFailedSyncItem('+i+')">حذف</button>'
+      +'<button class="btn danger sm" onclick="confirmDropFailedSyncItem('+i+')">حذف</button>'
       +'</div></div>';
   }).join('');
   openSheet('عمليات تحتاج مراجعة','لم تُرسَل هذه العمليات للخادم بعد — يمكنك إعادة المحاولة بضغطة واحدة',rows+'<div class="sp8"></div><button class="btn amber full" onclick="retryAllFailedSyncItems()">إعادة محاولة الكل</button>');
@@ -100,6 +100,19 @@ function retryAllFailedSyncItems(){
   dead.forEach(function(it){it.attempts=0;it.last_error=null;q.push(it);});
   syncQueueSave(q);syncFailedSave([]);
   closeSheet();syncQueueNow(true);
+}
+function confirmDropFailedSyncItem(idx){
+  var dead=syncFailedItems();var it=dead[idx];if(!it)return;
+  var lbl=esc(it.label||it.kind||'هذه العملية');
+  openSheet('تأكيد حذف العملية الفاشلة','لا يمكن التراجع عن الحذف بعد التأكيد',
+    '<div dir="rtl" class="card" style="margin-bottom:10px">'
+    +'<div class="b700">'+lbl+'</div>'
+    +'<div class="muted fs12 mt4">هل أنت متأكد من حذف هذه العملية نهائياً دون إرسالها للخادم؟</div>'
+    +'</div>'
+    +'<div class="btn-row">'
+    +'<button class="btn ghost" onclick="openFailedSyncSheet()">إلغاء</button>'
+    +'<button class="btn danger" onclick="dropFailedSyncItem('+idx+')">تأكيد الحذف</button>'
+    +'</div>');
 }
 function dropFailedSyncItem(idx){
   var dead=syncFailedItems();dead.splice(idx,1);syncFailedSave(dead);
@@ -1271,7 +1284,7 @@ function doGoogleJoinCompany(){
   var name=(document.getElementById('rqName')&&document.getElementById('rqName').value||'').trim();
   var phone=document.getElementById('rqPhone')?phoneValue('rqPhone'):'';
   var role=(document.getElementById('rqRole')&&document.getElementById('rqRole').value)||'representative';
-  lstore('captain-pending-onboarding',{mode:'request_code',join_code:state.verifiedJoinCo.code,company_name:state.verifiedJoinCo.name,full_name:name,phone:phone,role_code:role});
+  lstore('captain-pending-onboarding',{mode:'request_code',join_code:state.verifiedJoinCo.code,company_name:state.verifiedJoinCo.name,full_name:name,phone:phone,role_code:role,oauth_flow:true,created_at:Date.now()});
   googleSheet();
 }
 
@@ -1281,7 +1294,7 @@ function doGoogleNewCompany(){
   var phone=document.getElementById('suPhone')?phoneValue('suPhone'):'';
   if(!company||!name){toast('أدخل اسم الشركة واسم المدير أولاً');return;}
   if(!checkPhone('suPhone','رقم الجوال',true))return;
-  lstore('captain-pending-onboarding',{mode:'company',company_name:company,full_name:name,phone:phone});
+  lstore('captain-pending-onboarding',{mode:'company',company_name:company,full_name:name,phone:phone,oauth_flow:true,created_at:Date.now()});
   googleSheet();
 }
 function phoneToEmail(phone){return phone.replace(/\D/g,'')+'@phone.captain.local';}
@@ -1415,7 +1428,8 @@ async function completePendingOnboarding(pending){
   var curEmail=((session&&session.user&&session.user.email)||'').toLowerCase();
   var uidMatch=Boolean(p.user_id&&curUid&&p.user_id===curUid);
   var emailMatch=Boolean(p.email&&curEmail&&p.email.toLowerCase()===curEmail);
-  if((p.user_id&&!uidMatch)||(p.email&&!emailMatch)||(!p.user_id&&!p.email&&!pending)){
+  var oauthFresh=Boolean(p.oauth_flow&&p.created_at&&(Date.now()-p.created_at<15*60*1000));
+  if((p.user_id&&!uidMatch)||(p.email&&!emailMatch)||(!p.user_id&&!p.email&&!pending&&!oauthFresh)){
     lstore('captain-pending-onboarding',null);
     return false;
   }

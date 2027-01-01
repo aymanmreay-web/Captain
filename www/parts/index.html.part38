@@ -1,4 +1,22 @@
-true;
+;}
+  var hasAnyRing=false,inside=false;
+  for(var i=0;i<allowed.length;i++){
+    var g=DISTRICT_GEO[allowed[i]];
+    if(g&&g.r&&g.r.length>2){
+      hasAnyRing=true;
+      if(pointInRing([p.lat,p.lng],g.r)){inside=true;break;}
+    }
+  }
+  if(!hasAnyRing){hidePlanExitBanner();return;}
+  if(inside){
+    if(planExitAlert.outside){toast('عدت إلى داخل حدود أحياء خطتك');}
+    planExitAlert.outside=false;
+    hidePlanExitBanner();
+  }else{
+    var label=allowed.length===1?districtLabel(allowed[0]):'أحياء خطتك';
+    showPlanExitBanner('تنبيه: خرجت من حدود '+label);
+    if(!planExitAlert.outside||Date.now()-planExitAlert.lastToastAt>120000){
+      planExitAlert.outside=true;
       planExitAlert.lastToastAt=Date.now();
       toast('تنبيه: أنت خارج حدود '+label);
     }
@@ -587,11 +605,4 @@ function mapPlans(){
   var weekday=new Date().getDay();
   plans=(DB.plans||[]).map(function(p,i){
     var dists=(DB.planNb||[]).filter(function(x){return x.plan_id===p.id;})
-      .sort(function(a,b){return (a.sort_order||0)-(b.sort_order||0);})
-      .map(function(x){return ((DB._nb||{})[x.neighborhood_id]||{}).name_ar;}).filter(Boolean);
-    var custIds=(DB.planCust||[]).filter(function(x){return x.plan_id===p.id;}).map(function(x){return x.customer_id;});
-    var done=custIds.filter(function(cid){
-      return (DB.visits||[]).some(function(v){return v.customer_id===cid&&daysAgoOf(v.visited_at)===0&&v.representative_id===p.representative_id;});
-    }).length;
-    var tour=(DB.tours||[]).filter(function(t){return t.plan_id===p.id&&daysAgoOf(t.started_at)===0;})[0];
-    return {id:i+1,_uuid:p.id,name:p.name,day:p.weekday!=null?WEEK_DAYS[p.weekday]:todayName(),_weekday:p
+      .sort(function(a,b){re

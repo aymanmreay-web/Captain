@@ -1,4 +1,20 @@
-:data.phone,neighborhood_id:nbUuidByName(data.district),
+})){
+    enqueue('insert',{table:'customer_rep_accounts',row:{company_id:ctx.company_id,customer_id:c._uuid,
+      representative_id:ctx.profile_id,credit_ceiling:c.credit,created_by:ctx.profile_id}},'حساب فرعي '+c.name);
+    c.repAccounts.push({rep:ME,_repUuid:ctx.profile_id,balance:0,credit:c.credit});
+  }
+  closeSheet();afterSave('رُبطت بالمحل وأُنشئ حسابك الفرعي فيه');
+  openCustomer(id);
+};
+saveCustomerEdit=function(){
+  if(!can('editCustomer')){denyPerm('editCustomer');return;}
+  var c=custById(state.customerId);
+  var data=readCustomerForm('edit');
+  if(!data.name){toast('أدخل اسم المحل');return;}
+  if(!checkPhone('editPhone','رقم جوال المحل',true))return;
+  var cat=catById(data.cat);
+  enqueue('patch',{table:'customers',filter:'id=eq.'+c._uuid,row:{name:data.name,owner_name:data.owner||null,
+    category_id:cat._uuid||null,main_phone:data.phone,neighborhood_id:nbUuidByName(data.district),
     street_address:data.street||null,preferred_visit_weekday:WEEK_DAYS.indexOf(data.visitDay),
     preferred_delivery_type:{any:'any_time',range:'between'}[data.delivery]||data.delivery,notes:data.note||null,updated_by:ctx.profile_id}},'تعديل عميل '+data.name);
   Object.assign(c,data);
@@ -645,22 +661,4 @@ confirmCodeDelivery=function(id){
   closeSheet();afterSave('أُكّد تسليم ورقة الكود إلى '+c.name);
   renderScreen(state.screen);
 };
-confirmRegenerate=async function(id){
-  var c=custById(id);
-  delete issuedCodes[c._uuid];
-  closeSheet();
-  await codeSheet(id);
-  toast('وُلد كود جديد — الرقم المرجعي '+c.ref);
-};
-/* ===== الإدارة: طلبات حسابات وموافقة مدير وصلاحيات وشركة ===== */
-var origRenderEmployees=renderEmployees;
-renderEmployees=function(){
-  origRenderEmployees();
-  if(state.viewRole!=='manager')return;
-  var pending=(DB.requests||[]).filter(function(r){return r.status==='pending';});
-  var body=document.getElementById('employeesBody');
-  if(!body)return;
-  var h='<div class="card" dir="rtl" style="margin-bottom:10px">'
-    +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
-    +'<div><div class="b700">كود انضمام الموظفين لشركتك</div><div class="muted fs12">أعطِ هذا الكود للموظف ليطلب الانضمام إلى شركتك</div></div>'
-  
+confirm

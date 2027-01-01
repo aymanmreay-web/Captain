@@ -1173,7 +1173,17 @@ async function saveGeoBoundary(){
     catch(e){ toast('تعذّر الحفظ: '+e.message); } return;
   }
   const targetId=activeGeoTargetId(); const nb=state.data.neighborhoods.find(n=>n.id===targetId);
-  if(nb&&nb.boundary_geojson&&!confirm(`استبدال حدود «${nb.name_ar}» المحفوظة مسبقاً بالرسم الحالي؟`)) return;
+  if(nb&&nb.boundary_geojson){
+    openModal('تأكيد استبدال الحدود',`سيتم استبدال حدود «${esc(nb.name_ar)}»`,
+      `<div class="card"><p style="margin:0 0 12px">هل أنت متأكد من استبدال الحدود المحفوظة مسبقاً بالرسم الحالي؟</p>`
+      +`<div class="row" style="gap:8px"><button class="btn ghost full" onclick="closeModal()">إلغاء</button>`
+      +`<button class="btn primary full" onclick="closeModal();_doSaveNeighborhoodBoundary('${targetId}')">تأكيد الاستبدال</button></div></div>`);
+    return;
+  }
+  await _doSaveNeighborhoodBoundary(targetId);
+}
+async function _doSaveNeighborhoodBoundary(targetId){
+  const ring=geoEditPoints.map(p=>[p[1],p[0]]); ring.push(ring[0].slice());
   try{
     await rpc('platform_save_neighborhood_boundary',{p_neighborhood:targetId,p_geojson:{type:'Polygon',coordinates:[ring]},p_clip_overlaps:document.getElementById('geoClipOverlap')?.checked!==false});
     clearGeoDraft(); toast('حُفظت حدود الحي بنجاح'); await reloadData();
@@ -1186,8 +1196,13 @@ function openTransferBoundaryModal(fromId){
   openModal(`نقل حدود «${from.name_ar}»`,'',`<div class="card"><div class="field"><label>الحي الصحيح</label><select class="select" id="trTargetNb">${targets.map(t=>`<option value="${t.id}">${esc(t.name_ar)}</option>`).join('')}</select></div><button class="btn primary full" onclick="submitTransferBoundary('${fromId}')">نقل الحدود الآن</button></div>`);
 }
 async function submitTransferBoundary(fromId){ try{ const toId=document.getElementById('trTargetNb').value; await rpc('platform_transfer_neighborhood_boundary',{p_from_neighborhood:fromId,p_to_neighborhood:toId}); geoSelectedNbId=toId; closeModal(); toast('نُقلت الحدود'); await reloadData(); }catch(e){ toast(e.message); } }
-async function runAutoFixBoundaries(){
-  if(!confirm('سيتم إصلاح ومطابقة الحدود المتجاورة مع حفظ نسخة احتياطية لكل حي. متابعة؟')) return;
+function runAutoFixBoundaries(){
+  openModal('تأكيد إصلاح الحدود المتجاورة','سيتم حفظ نسخة احتياطية لكل حي قبل التعديل',
+    `<div class="card"><p style="margin:0 0 12px">سيتم إصلاح ومطابقة الحدود المتجاورة مع حفظ نسخة احتياطية لكل حي. هل تريد المتابعة؟</p>`
+    +`<div class="row" style="gap:8px"><button class="btn ghost full" onclick="closeModal()">إلغاء</button>`
+    +`<button class="btn primary full" onclick="closeModal();_doAutoFixBoundaries()">متابعة</button></div></div>`);
+}
+async function _doAutoFixBoundaries(){
   try{ const r=await rpc('platform_auto_fix_boundaries',{p_section_id:geoSelectedSectionId,p_parent_id:geoSelectedSubNbId?geoSelectedNbId:null,p_gap_snap_m:15}); clearGeoDraft(); toast(`أُصلح ${fmt(r&&r.fixed_count||0)} حي`); await reloadData(); }catch(e){ toast(e.message); }
 }
 function openGeoAddModal(kind){
@@ -1441,8 +1456,13 @@ async function smartFetchOsmStreetsScope(scope){
         const r = await fetch(mirrors[mi],{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
         if(!r.ok) throw new Error('HTTP '+r.status);
         const parsed = await r.json();
-        if(parsed && parsed.remark && (!parsed.elements || !parsed.elements.length)){
-          throw new Error('استجابة مقيّدة من الخادم: '+parsed.remark);
+        if(parsed && parsed.remark){
+          if(/runtime error|timed out|out of memory|too busy/i.test(String(parsed.remark))){
+            throw new Error('استجابة مقيّدة من الخادم: '+parsed.remark);
+          }
+          if(!parsed.elements || !parsed.elements.length){
+            throw new Error('استجابة مقيّدة من الخادم: '+parsed.remark);
+          }
         }
         data = parsed;
         break;
@@ -1463,11 +1483,16 @@ async function smartFetchOsmStreetsScope(scope){
     await reloadData();
   }catch(e){ toast('تعذّر الجلب الذكي: '+e.message); }
 }
-async function bulkDeleteStreetsScope(scope){
+function bulkDeleteStreetsScope(scope){
   const id = scope==='neighborhood'?geoSelectedNbId : scope==='section'?geoSelectedSectionId : geoSelectedCityId;
   if(!id){ toast('اختر النطاق أولاً'); return; }
   const label = scope==='neighborhood'?'هذا الحي' : scope==='section'?'هذا القسم' : 'هذه المدينة';
-  if(!confirm(`هل أنت متأكد من مسح جميع شوارع ${label}؟`)) return;
+  openModal('تأكيد مسح الشوارع',`سيتم مسح جميع شوارع ${label}`,
+    `<div class="card"><p style="margin:0 0 12px">هل أنت متأكد من مسح جميع شوارع ${label}؟ لا يمكن التراجع عن هذه العملية.</p>`
+    +`<div class="row" style="gap:8px"><button class="btn ghost full" onclick="closeModal()">إلغاء</button>`
+    +`<button class="btn danger full" onclick="closeModal();_doBulkDeleteStreetsScope('${scope}','${id}')">مسح الكل</button></div></div>`);
+}
+async function _doBulkDeleteStreetsScope(scope,id){
   try{
     const res = await rpc('platform_delete_streets_scope', { p_scope: scope, p_target_id: id });
     toast(`تم مسح ${fmt(res&&res.deleted||0)} شارع`);
@@ -1495,7 +1520,13 @@ async function renumberStreetsScope(){
   }catch(e){ toast('تعذّر الترقيم: '+e.message); }
 }
 async function updateStreetRow(id,name,type){ try{ await rpc('platform_update_street',{p_street:id,p_name_ar:name,p_street_type:type}); toast('حُدّث الشارع'); }catch(e){ toast(e.message); } }
-async function deleteStreetRow(id){ if(!confirm('حذف الشارع؟')) return; try{ await rpc('platform_delete_street',{p_street:id}); toast('حُذف الشارع'); await reloadData(); }catch(e){ toast(e.message); } }
+function deleteStreetRow(id){
+  openModal('تأكيد حذف الشارع','لا يمكن التراجع عن الحذف',
+    `<div class="card"><p style="margin:0 0 12px">هل أنت متأكد من حذف هذا الشارع؟</p>`
+    +`<div class="row" style="gap:8px"><button class="btn ghost full" onclick="closeModal()">إلغاء</button>`
+    +`<button class="btn danger full" onclick="closeModal();_doDeleteStreetRow('${id}')">حذف الشارع</button></div></div>`);
+}
+async function _doDeleteStreetRow(id){ try{ await rpc('platform_delete_street',{p_street:id}); toast('حُذف الشارع'); await reloadData(); }catch(e){ toast(e.message); } }
 function exportStreetsCsv(){
   const list=state.data.streets.filter(s=>!geoSelectedNbId||s.neighborhood_id===geoSelectedNbId);
   const lines=['id,smart_code,neighborhood_id,name_ar,street_type,length_m,osm_id'];
@@ -1656,7 +1687,13 @@ async function saveRelease(id){
     toast('حُفظ الإصدار'); closeModal(); await reloadData();
   }catch(e){ toast(e.message); }
 }
-async function deleteRelease(id){ if(!confirm('حذف هذا الإصدار؟')) return; try{ await api(`/rest/v1/app_releases?id=eq.${id}`,{method:'DELETE',headers:{Prefer:'return=minimal'}}); toast('حُذف الإصدار'); await reloadData(); }catch(e){ toast(e.message); } }
+function deleteRelease(id){
+  openModal('تأكيد حذف الإصدار','لا يمكن التراجع عن الحذف',
+    `<div class="card"><p style="margin:0 0 12px">هل أنت متأكد من حذف هذا الإصدار من جدول الإصدارات؟</p>`
+    +`<div class="row" style="gap:8px"><button class="btn ghost full" onclick="closeModal()">إلغاء</button>`
+    +`<button class="btn danger full" onclick="closeModal();_doDeleteRelease('${id}')">حذف الإصدار</button></div></div>`);
+}
+async function _doDeleteRelease(id){ try{ await api(`/rest/v1/app_releases?id=eq.${id}`,{method:'DELETE',headers:{Prefer:'return=minimal'}}); toast('حُذف الإصدار'); await reloadData(); }catch(e){ toast(e.message); } }
 
 function parseGhRelease(gh){
   const tag = String(gh.tag_name||'').replace(/^v/i,'').trim();

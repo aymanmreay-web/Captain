@@ -388,7 +388,7 @@ function openFailedSyncSheet(){
       +'<div class="muted fs12 mt4">'+esc(humanizeError(it.last_error||'فشلت المزامنة'))+'</div>'
       +'<div class="btn-row mt8">'
       +'<button class="btn primary sm" onclick="retryFailedSyncItem('+i+')">إعادة المحاولة</button>'
-      +'<button class="btn danger sm" onclick="dropFailedSyncItem('+i+')">حذف</button>'
+      +'<button class="btn danger sm" onclick="confirmDropFailedSyncItem('+i+')">حذف</button>'
       +'</div></div>';
   }).join('');
   openSheet('عمليات تحتاج مراجعة','لم تُرسَل هذه العمليات للخادم بعد — يمكنك إعادة المحاولة بضغطة واحدة',rows+'<div class="sp8"></div><button class="btn amber full" onclick="retryAllFailedSyncItems()">إعادة محاولة الكل</button>');
@@ -406,6 +406,19 @@ function retryAllFailedSyncItems(){
   dead.forEach(function(it){it.attempts=0;it.last_error=null;q.push(it);});
   syncQueueSave(q);syncFailedSave([]);
   closeSheet();syncQueueNow(true);
+}
+function confirmDropFailedSyncItem(idx){
+  var dead=syncFailedItems();var it=dead[idx];if(!it)return;
+  var lbl=esc(it.label||it.kind||'هذه العملية');
+  openSheet('تأكيد حذف العملية الفاشلة','لا يمكن التراجع عن الحذف بعد التأكيد',
+    '<div dir="rtl" class="card" style="margin-bottom:10px">'
+    +'<div class="b700">'+lbl+'</div>'
+    +'<div class="muted fs12 mt4">هل أنت متأكد من حذف هذه العملية نهائياً دون إرسالها للخادم؟</div>'
+    +'</div>'
+    +'<div class="btn-row">'
+    +'<button class="btn ghost" onclick="openFailedSyncSheet()">إلغاء</button>'
+    +'<button class="btn danger" onclick="dropFailedSyncItem('+idx+')">تأكيد الحذف</button>'
+    +'</div>');
 }
 function dropFailedSyncItem(idx){
   var dead=syncFailedItems();dead.splice(idx,1);syncFailedSave(dead);
@@ -623,22 +636,4 @@ function checkPlanBoundaryAlert(p){
   if(!state.tourOn||state.tourPaused){hidePlanExitBanner();planExitAlert.outside=false;return;}
   var plan=typeof myPlanToday==='function'?myPlanToday():null;
   var allowed=(plan&&plan.districts&&plan.districts.length)?plan.districts:(state.tourDistrict?[state.tourDistrict]:[]);
-  if(!allowed.length){hidePlanExitBanner();return;}
-  var hasAnyRing=false,inside=false;
-  for(var i=0;i<allowed.length;i++){
-    var g=DISTRICT_GEO[allowed[i]];
-    if(g&&g.r&&g.r.length>2){
-      hasAnyRing=true;
-      if(pointInRing([p.lat,p.lng],g.r)){inside=true;break;}
-    }
-  }
-  if(!hasAnyRing){hidePlanExitBanner();return;}
-  if(inside){
-    if(planExitAlert.outside){toast('عدت إلى داخل حدود أحياء خطتك');}
-    planExitAlert.outside=false;
-    hidePlanExitBanner();
-  }else{
-    var label=allowed.length===1?districtLabel(allowed[0]):'أحياء خطتك';
-    showPlanExitBanner('تنبيه: خرجت من حدود '+label);
-    if(!planExitAlert.outside||Date.now()-planExitAlert.lastToastAt>120000){
-      planExitAlert.outside=
+  if(!allowed.length){hidePlanExitBanner();return

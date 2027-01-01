@@ -1,4 +1,22 @@
-  +'<bdi class="ltr" style="font-family:monospace;font-size:18px;font-weight:900;background:#FFF4DB;padding:4px 12px;border-radius:8px;color:#0B3B4D">'+esc(COMPANY.joinCode||'—')+'</bdi>'
+Regenerate=async function(id){
+  var c=custById(id);
+  delete issuedCodes[c._uuid];
+  closeSheet();
+  await codeSheet(id);
+  toast('وُلد كود جديد — الرقم المرجعي '+c.ref);
+};
+/* ===== الإدارة: طلبات حسابات وموافقة مدير وصلاحيات وشركة ===== */
+var origRenderEmployees=renderEmployees;
+renderEmployees=function(){
+  origRenderEmployees();
+  if(state.viewRole!=='manager')return;
+  var pending=(DB.requests||[]).filter(function(r){return r.status==='pending';});
+  var body=document.getElementById('employeesBody');
+  if(!body)return;
+  var h='<div class="card" dir="rtl" style="margin-bottom:10px">'
+    +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+    +'<div><div class="b700">كود انضمام الموظفين لشركتك</div><div class="muted fs12">أعطِ هذا الكود للموظف ليطلب الانضمام إلى شركتك</div></div>'
+    +'<bdi class="ltr" style="font-family:monospace;font-size:18px;font-weight:900;background:#FFF4DB;padding:4px 12px;border-radius:8px;color:#0B3B4D">'+esc(COMPANY.joinCode||'—')+'</bdi>'
     +'</div>'
     +'<div style="display:flex;gap:8px;margin-top:8px">'
     +'<input class="input ltr" id="mgrJoinCodeEdit" value="'+esc(COMPANY.joinCode||'')+'" placeholder="مثال: Homs-01" style="text-transform:uppercase">'
@@ -437,7 +455,6 @@ async function saveFirstTimeSetup(){
     await loadAll(false);refreshRoleNumbers();renderScreen(state.screen);
   }catch(e){toast('تعذّر حفظ الإعدادات: '+e.message);}
 }
-
 </script>
 </body>
 </html>
