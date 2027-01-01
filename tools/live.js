@@ -2885,3 +2885,19 @@ savePlan=function(){
   afterSave('حُفظت الخطة: '+fmt(picked.length)+' حي و'+fmt(custCount)+' عميلًا');
   renderPlans();
 };
+
+/* ===== نظام واجهة الشاشات التسع المحسنة (قبل/بعد المعتمدة) ===== */
+(function(){
+  var css=document.createElement('style');
+  css.textContent=[
+    '.btn,.iconbtn,.switch,button{min-height:48px}',
+    '.btn.sm{min-height:48px;padding-inline:16px}',
+    'body{font-size:16px}',
+    '.mono,.ltr,bdi{font-variant-numeric:tabular-nums}',
+    'input,select,textarea{min-height:48px;font-size:16px}',
+    '.cust-dot{border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45)}',
+    '.empty-state button,.card .btn{margin-top:8px}',
+    '@media (prefers-contrast:more){.muted{color:#334155!important}.btn{outline:2px solid currentColor}}'
+  ].join('\n');
+  document.head.appendChild(css);
+})();

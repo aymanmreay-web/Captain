@@ -1936,7 +1936,7 @@ async function upsertSingleGhRelease(r){
     await api('/rest/v1/app_releases?on_conflict=platform,version_code',{
       method:'POST',
       headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
-      body:{platform:'android',version_name:r.version_name,version_code:r.version_code,min_supported_code:1,force_update:false,store_url:r.store_url,release_notes_ar:r.release_notes_ar}
+      body:{platform:'android',version_name:r.version_name,version_code:r.version_code,store_url:r.store_url,release_notes_ar:r.release_notes_ar}
     });
     toast(`تم تسجيل الإصدار ${r.version_name} في جدول التحديثات`);
     await reloadData();
@@ -1952,7 +1952,7 @@ async function syncReleasesFromGithub(){
       await api('/rest/v1/app_releases?on_conflict=platform,version_code',{
         method:'POST',
         headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
-        body:{platform:'android',version_name:r.version_name,version_code:r.version_code,min_supported_code:1,force_update:false,store_url:r.store_url,release_notes_ar:r.release_notes_ar}
+        body:{platform:'android',version_name:r.version_name,version_code:r.version_code,store_url:r.store_url,release_notes_ar:r.release_notes_ar}
       });
       count++;
     }
