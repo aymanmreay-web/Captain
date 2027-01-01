@@ -1,4 +1,111 @@
-e_code||ro.code||(typeof d.role==='string'?d.role:'')||'',
+ refreshTrackingStatus();
+  }
+});
+locateMe=function(){
+  state.mapTab='map';renderMap();
+  getGPSOnce().then(function(p){
+    toast('موقعك الحالي — دقة GPS: '+fmt(Math.round(p.acc))+' م');
+    renderMap();
+  }).catch(function(e){toast(e.message);});
+};
+function distanceToRingEdgeM(lat,lng,ring){
+  var best=1e18;
+  for(var i=0;i<ring.length-1;i++){
+    var a=ring[i],b=ring[i+1];
+    var dx=b[1]-a[1],dy=b[0]-a[0],l2=dx*dx+dy*dy;
+    var t=l2?Math.max(0,Math.min(1,((lng-a[1])*dx+(lat-a[0])*dy)/l2)):0;
+    var d=haversineM(lat,lng,a[0]+t*dy,a[1]+t*dx);
+    if(d<best)best=d;
+  }
+  return best;
+}
+function nearbyBorderDistrict(lat,lng,insideDist,maxM){
+  maxM=maxM||30;
+  var best=null,bestD=maxM+0.1;
+  Object.keys(DISTRICT_GEO).forEach(function(name){
+    if(name===insideDist)return;
+    var g=DISTRICT_GEO[name];if(!g||!g.r||g.r.length<3)return;
+    var d=distanceToRingEdgeM(lat,lng,g.r);
+    if(d<=maxM&&d<bestD){bestD=d;best={name:name,distance:Math.round(d)};}
+  });
+  return best;
+}
+function applyPickedDistrict(prefix,dist,p,info,adjustBorder){
+  var secEl=document.getElementById(prefix+'Section');
+  var sec=sectionOfDistrict(dist);
+  if(secEl&&sec){secEl.value=sec.id;formSectionChanged(prefix);}
+  var distEl=document.getElementById(prefix+'District');
+  if(distEl)distEl.value=dist;
+  if(info)info.innerHTML='الإحداثيات: <span class="ltr">'+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م — '+districtLabel(dist);
+  if(adjustBorder){
+    var nbUuid=nbUuidByName(dist);
+    if(nbUuid&&navigator.onLine){
+      rpc('adjust_border_for_customer',{p_target_nb:nbUuid,p_lat:p.lat,p_lng:p.lng,p_max_shift_m:20,p_pad_m:10})
+        .then(function(res){
+          if(res&&res.adjusted)toast('ثُبّت الزبون في '+districtLabel(dist)+' وعُدّل الحد ('+fmt(res.distance_m)+' م)');
+          else if(res&&res.queued_request)toast('ثُبّت الزبون في '+districtLabel(dist)+' وأُرسل طلب تعديل الحد للمدير');
+          else toast('ثُبّت الزبون في '+districtLabel(dist));
+        }).catch(function(){toast('ثُبّت الزبون في '+districtLabel(dist));});
+      return;
+    }
+  }
+  toast('التُقط موقعك الحالي بدقة '+fmt(Math.round(p.acc))+' م وصُنّف ضمن '+districtLabel(dist));
+}
+useMyLocation=function(prefix){
+  prefix=prefix||'add';
+  var info=document.getElementById(prefix+'GpsInfo');
+  if(info)info.textContent='جارٍ التقاط موقعك الحالي…';
+  getGPSOnce().then(function(p){
+    state.addPos={lat:p.lat,lon:p.lng,acc:p.acc};
+    var dist=districtAtPoint(p.lat,p.lng);
+    var near=dist?nearbyBorderDistrict(p.lat,p.lng,dist,30):null;
+    if(dist&&near){
+      var planDist=(state.tourOn&&state.tourDistrict)?state.tourDistrict:null;
+      var suggested=(planDist===near.name)?near.name:dist;
+      window._borderPick={prefix:prefix,p:p,info:info,d1:dist,d2:near.name};
+      openSheet('الموقع على الحد بين حيين','اختر الحي الصحيح لتثبيت الزبون',
+        '<div class="card" dir="rtl"><p class="para">موقعك الحالي داخل <b>'+esc(districtLabel(dist))+'</b> لكنه على مسافة <b>'+fmt(near.distance)+' مترًا</b> فقط من حد <b>'+esc(districtLabel(near.name))+'</b>.'
+        +(planDist?'<br>حي خطتك الحالية: <b>'+esc(districtLabel(planDist))+'</b>':'')
+        +'<br>إلى أي حي تريد تثبيت الزبون؟</p></div>'
+        +'<div class="menu-list">'
+        +'<button class="btn '+(suggested===near.name?'amber':'ghost')+'" onclick="closeSheet();applyPickedDistrict(window._borderPick.prefix,window._borderPick.d2,window._borderPick.p,window._borderPick.info,true)">تثبيت في '+esc(districtLabel(near.name))+' (تعديل الحد تلقائيًا)</button>'
+        +'<button class="btn '+(suggested===dist?'primary':'ghost')+'" onclick="closeSheet();applyPickedDistrict(window._borderPick.prefix,window._borderPick.d1,window._borderPick.p,window._borderPick.info,false)">تثبيت في '+esc(districtLabel(dist))+' (إبقاء الحدود كما هي)</button>'
+        +'</div>');
+      return;
+    }
+    if(dist){
+      applyPickedDistrict(prefix,dist,p,info,false);
+    }else{
+      if(info)info.innerHTML='الإحداثيات: <span class="ltr">'+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م';
+      toast('التُقط موقعك الحالي بدقة '+fmt(Math.round(p.acc))+' م');
+    }
+  }).catch(function(e){if(info)info.textContent='لم يُلتقط الموقع بعد';toast(e.message);});
+};
+function districtAtPoint(lat,lng){
+  var names=Object.keys(DISTRICT_GEO);
+  for(var i=0;i<names.length;i++){
+    var ring=DISTRICT_GEO[names[i]].r;
+    if(ring&&ring.length>2&&pointInRing([lat,lng],ring))return names[i];
+  }
+  var best=null,bestD=1e18;
+  Object.keys(COORDS).forEach(function(n){
+    var c=COORDS[n];if(!c)return;
+    var d=haversineM(lat,lng,c[0],c[1]);
+    if(d<bestD){bestD=d;best=n;}
+  });
+  return bestD<=3000?best:null;
+}
+/* ===== السياق: الشركة والدور من الحساب، بلا منتقي شركة ===== */
+function normCtx(d){
+  if(Array.isArray(d))d=d[0];
+  if(!d||typeof d!=='object')return null;
+  var pr=d.profile||{},co=d.company||{},ro=d.role||{};
+  return{company_id:d.company_id||co.id||pr.company_id||null,
+    company_name:d.company_name||co.name||'',
+    profile_id:d.profile_id||pr.id||d.id||null,
+    full_name:d.full_name||pr.full_name||d.name||'',
+    phone:d.phone||pr.phone||'',email:d.email||pr.email||'',
+    role_code:d.role_code||ro.code||(typeof d.role==='string'?d.role:'')||'',
     section_id:d.section_id||pr.section_id||null,section_name:d.section_name||'',
     status:d.status||((d.company_id||co.id)?'active':'none'),
     is_platform_admin:!!d.is_platform_admin};
@@ -453,92 +560,4 @@ function mapFinance(){
     var mat=matByUuid[m.item_id];
     var veh=(DB.vehicles||[]).filter(function(v){return v.id===m.vehicle_id;})[0]||{};
     return {id:i+1,_uuid:m.id,mat:mat?mat.id:'m1',qty:Number(m.quantity||0),when:timeLabel(m.created_at),
-      by:(profMap[m.created_by]||{}).full_name||'',rep:veh.representative_id?(profMap[veh.representative_id]||{}).full_name||'':''};
-  });
-  loadOrders=[];
-  (DB.loadOrders||[]).forEach(function(o){
-    (DB.loadOrderItems||[]).filter(function(x){return x.loading_order_id===o.id;}).forEach(function(x){
-      var mat=matByUuid[x.item_id];
-      loadOrders.push({id:loadOrders.length+1,_uuid:o.id,_itemUuid:x.id,
-        rep:(profMap[o.representative_id]||{}).full_name||'',mat:mat?mat.id:'m1',
-        qty:Number(x.requested_quantity||0),
-        status:o.status==='requested'?'بانتظار التحميل':o.status==='loaded'||o.status==='approved'?'حُمّلت':o.status==='rejected'?'مرفوضة':o.status==='cancelled'?'ملغاة':o.status,
-        when:timeLabel(o.requested_at),by:(profMap[o.representative_id]||{}).full_name||'',note:o.note||''});
-    });
-  });
-}
-function mapNotifications(){
-  var iconByType={credit:'alert',tour:'route',sync:'sync',plan:'plan',code:'qr',cheque:'money',account:'users'};
-  notifications=(DB.notifications||[]).map(function(n,i){
-    var c=customers.filter(function(x){return x._uuid===n.target_id;})[0];
-    return {id:i+1,_uuid:n.id,critical:!!n.is_critical,icon:iconByType[n.type]||'bell',
-      title:n.title_ar||'',body:n.body_ar||'',when:timeLabel(n.created_at),
-      read:!!n.is_read,target:n.target_type==='customer'?'profile':(n.target_type||'home'),
-      customerId:c?c.id:null,owner:ME};
-  });
-  /* طلبات الحسابات المعلقة تصل المدير كإشعار وإدارة من قسم الإدارة */
-  if(state.viewRole==='manager'){
-    (DB.requests||[]).filter(function(r){return r.status==='pending';}).forEach(function(r){
-      notifications.unshift({id:9000+notifications.length,_requestUuid:r.id,critical:true,icon:'users',
-        title:'طلب حساب جديد',body:r.full_name+' — '+(r.requested_role==='supervisor'?'مشرف':'مندوب')+' بانتظار موافقتك',
-        when:timeLabel(r.created_at),read:false,target:'employees',customerId:null,owner:ME});
-    });
-  }
-}
-var PERM_CODE_BY_MOCK={addCustomer:'customer.create',deleteCustomer:'customer.edit',editCustomer:'customer.edit',
-  editContacts:'customer.edit',addSubAccount:'customer.edit',recordVisit:'invoice.create',editCredit:'credit_ceiling.edit',
-  freeTour:'plan.manage',viewOthersBalances:'reports.view',createAccounts:'staff.manage',managePlans:'plan.manage',
-  manageCategories:'customer_categories.manage',manageMaterials:'items.manage',setPaymentRules:'company_settings.manage',
-  approveNoScan:'day_closure.confirm',rotateCode:'visit_code.rotate'};
-function applyRolePermissions(){
-  var roleByCode={};(DB.roles||[]).forEach(function(r){roleByCode[r.code]=r.id;});
-  var permCodeById={};(DB.permissions||[]).forEach(function(p){permCodeById[p.id]=p.code;});
-  ['supervisor','rep'].forEach(function(key){
-    var roleId=roleByCode[key==='supervisor'?'supervisor':'representative'];
-    var granted={};
-    (DB.rolePerms||[]).forEach(function(rp){
-      if(rp.role_id===roleId&&rp.is_granted)granted[permCodeById[rp.permission_id]]=true;
-    });
-    if(!Object.keys(granted).length)return; /* بلا صفوف: تبقى افتراضات التخيلية المعتمدة */
-    Object.keys(PERM_CODE_BY_MOCK).forEach(function(mockId){
-      state.perms[key][mockId]=!!granted[PERM_CODE_BY_MOCK[mockId]];
-    });
-  });
-}
-/* ===== الهوية والنطاق والأرقام: حية فقط ===== */
-identity=function(){
-  var sec=ctx&&ctx.section_id?(DB._secKey||{})[ctx.section_id]:null;
-  var cityText=COMPANY.city||'';
-  var sub=state.viewRole==='manager'?'الشركة كاملة'+(cityText?' — '+cityText:'')
-    :state.viewRole==='supervisor'?'فريقي'+(cityText?' في '+cityText:'')
-    :(sec?secById(sec).name:'نطاقي');
-  return {name:ME||(ctx?ctx.full_name:''),role:state.viewRole,sub:sub};
-};
-function liveNumbers(period){
-  var maxDays=period==='today'?0:period==='week'?6:29;
-  var invs=visibleInvoices().filter(function(i){return i.daysAgo<=maxDays&&i.status!=='cancelled';});
-  var sales=invs.reduce(function(a,i){return a+i.total;},0);
-  var visitsToday=(DB.visits||[]).filter(function(v){return daysAgoOf(v.visited_at)<=maxDays;});
-  var planned=plans.filter(function(p){return state.viewRole==='manager'||scopeRepNames().indexOf(p.rep)>-1;})
-    .reduce(function(a,p){return a+p.customers;},0);
-  var km=(DB.tours||[]).filter(function(t){return daysAgoOf(t.started_at)<=maxDays;})
-    .reduce(function(a,t){return a+Number(t.distance_m||0)/1000;},0);
-  var target=(DB.targets||[]).filter(function(t){return state.viewRole!=='rep'||t.representative_id===(ctx||{}).profile_id;})
-    .reduce(function(a,t){return a+Number(t.target_sales_amount||0);},0);
-  var results=[0,0,0,0];
-  visitsToday.forEach(function(v){
-    var idx={sold:0,no_order:1,postponed:2,closed:3}[v.outcome_code];
-    if(idx!=null)results[idx]++;
-  });
-  return {sales:sales,target:target||sales,visits:visitsToday.length+' / '+planned,
-    km:String(Math.round(km*10)/10),results:results};
-}
-roleNumbers=function(){return liveNumbers('today');};
-/* ROLE_NUMBERS تستعملها التقارير بحسب الفترة: تُحسب حية عند كل تحميل */
-function refreshRoleNumbers(){
-  ROLE_NUMBERS={manager:{today:liveNumbers('today'),week:liveNumbers('week'),month:liveNumbers('month')},
-    supervisor:{today:liveNumbers('today'),week:liveNumbers('week'),month:liveNumbers('month')},
-    rep:{today:liveNumbers('today'),week:liveNumbers('week'),month:liveNumbers('month')}};
-}
-teamRepNames=function(){
-  if(!c
+      by:(profMap[m.created_by]||{}).full_name||'',rep:veh.representative_id?(profMap[veh.representat

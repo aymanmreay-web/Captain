@@ -244,7 +244,7 @@ async function safeRest(t, q=''){ try{ return (await rest(t,q)) || []; }catch{ r
 async function loadAll(){
   let sections = await safeRest('sections_geo', 'select=id,city_id,name_ar,sort_order,boundary_geojson,boundary_source,center_lat,center_lng&company_id=is.null&order=sort_order.asc');
   if(!sections.length) sections = await safeRest('sections', 'select=id,city_id,name_ar,sort_order&company_id=is.null&order=sort_order.asc');
-  const [companies, subscriptions, plans, payments, geoRequests, cities, neighborhoods, tickets, releases, appSettings] = await Promise.all([
+  const [companies, subscriptions, plans, payments, geoRequests, cities, neighborhoods, tickets, releases, appSettings, companySettings] = await Promise.all([
     safeRest('companies', 'select=*&order=created_at.desc'),
     safeRest('company_subscriptions', 'select=*&order=created_at.desc'),
     safeRest('subscription_plans', 'select=*&order=sort_order.asc'),
@@ -254,9 +254,10 @@ async function loadAll(){
     safeRest('neighborhoods_geo', 'select=id,section_id,parent_neighborhood_id,name_ar,center_lat,center_lng,boundary_geojson,boundary_source,sort_order,is_branching&order=sort_order.asc,name_ar.asc&limit=2000'),
     safeRest('platform_support_tickets', 'select=*&order=created_at.desc&limit=200'),
     safeRest('app_releases', 'select=*&order=created_at.desc&limit=50'),
-    safeRest('app_settings', 'select=*&order=key.asc')
+    safeRest('app_settings', 'select=*&order=key.asc'),
+    safeRest('company_settings', 'select=company_id,default_city_name,operating_cities&limit=500')
   ]);
-  state.data = { companies, subscriptions, plans, payments, geoRequests, cities, sections, neighborhoods, tickets, messages:[], releases, appSettings };
+  state.data = { companies, subscriptions, plans, payments, geoRequests, cities, sections, neighborhoods, tickets, messages:[], releases, appSettings, companySettings };
 }
 
 function latestSub(companyId){
@@ -790,6 +791,7 @@ function renderGeo(){
         <button class="btn ghost sm" onclick="clearGeoDraft();drawGeoMapLayers()">مسح</button>
         ${geoEditScope==='neighborhood' ? `<label class="fs12 b700" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="geoClipOverlap" checked> قصّ التداخل تلقائياً</label>` : ''}
         <button class="btn primary sm" onclick="saveGeoBoundary()">${geoEditScope==='section'?'حفظ حدود القسم العامة':'حفظ الحدود فوراً للتطبيق'}</button>
+        ${geoEditScope==='neighborhood' ? `<button class="btn ghost sm" style="border-color:var(--green);color:var(--green)" onclick="runAutoFixBoundaries()">✨ إصلاح تلقائي ومطابقة الحدود</button>` : ''}
       </div>
 
       <div id="geoAdminMap" class="geo-map-box"></div>
@@ -819,6 +821,58 @@ function geoRingFromJSON(g){
   return coords.map(pt => [Number(pt[1]), Number(pt[0])]);
 }
 
+let geoSnapEnabled = true;
+function distMeters(aLat, aLng, bLat, bLng){
+  const R = 6371000;
+  const dLat = (bLat - aLat) * Math.PI / 180;
+  const dLng = (bLng - aLng) * Math.PI / 180;
+  const s = Math.sin(dLat/2)**2 + Math.cos(aLat*Math.PI/180)*Math.cos(bLat*Math.PI/180)*Math.sin(dLng/2)**2;
+  return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+function projectPointToSegment(p, a, b){
+  const dx = b[1] - a[1], dy = b[0] - a[0];
+  const len2 = dx*dx + dy*dy;
+  if(len2 === 0) return a;
+  let t = ((p[1] - a[1])*dx + (p[0] - a[0])*dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return [a[0] + t*dy, a[1] + t*dx];
+}
+function snapToAdjacentBorder(lat, lng, maxSnapM = 25){
+  if(!geoSnapEnabled || geoEditScope === 'section') return [lat, lng];
+  const targetId = activeGeoTargetId();
+  const parentId = geoSelectedSubNbId ? geoSelectedNbId : null;
+  let best = null, bestD = maxSnapM;
+  const siblings = state.data.neighborhoods.filter(n =>
+    n.id !== targetId &&
+    n.section_id === geoSelectedSectionId &&
+    (n.parent_neighborhood_id || null) === parentId &&
+    n.boundary_geojson
+  );
+  const candidateRings = siblings.map(n => geoRingFromJSON(n.boundary_geojson)).filter(Boolean);
+  if(parentId){
+    const pNb = state.data.neighborhoods.find(n => n.id === parentId);
+    const pr = pNb ? geoRingFromJSON(pNb.boundary_geojson) : null;
+    if(pr) candidateRings.push(pr);
+  } else {
+    const curSec = state.data.sections.find(s => s.id === geoSelectedSectionId);
+    const sr = curSec ? geoRingFromJSON(curSec.boundary_geojson) : null;
+    if(sr) candidateRings.push(sr);
+  }
+  candidateRings.forEach(ring => {
+    for(let i = 0; i < ring.length; i++){
+      const v = ring[i];
+      const dv = distMeters(lat, lng, v[0], v[1]);
+      if(dv < bestD){ bestD = dv; best = [v[0], v[1]]; }
+      if(i + 1 < ring.length){
+        const proj = projectPointToSegment([lat, lng], ring[i], ring[i+1]);
+        const dp = distMeters(lat, lng, proj[0], proj[1]);
+        if(dp < bestD){ bestD = dp; best = proj; }
+      }
+    }
+  });
+  return best || [lat, lng];
+}
+
 function initGeoMap(){
   const el = document.getElementById('geoAdminMap');
   if(!el || typeof L === 'undefined') return;
@@ -830,8 +884,12 @@ function initGeoMap(){
   L.tileLayer(tileUrl, { maxZoom: 19 }).addTo(geoMap);
   geoLayerGroup = L.layerGroup().addTo(geoMap);
   geoMap.on('click', e => {
-    if(!geoSelectedNbId){ toast('اختر حيّاً أولاً قبل رسم الحدود'); return; }
-    geoEditPoints.push([e.latlng.lat, e.latlng.lng]);
+    if(!geoSelectedNbId && geoEditScope !== 'section'){ toast('اختر حيّاً أولاً قبل رسم الحدود'); return; }
+    const snapped = snapToAdjacentBorder(e.latlng.lat, e.latlng.lng, 25);
+    if(snapped[0] !== e.latlng.lat || snapped[1] !== e.latlng.lng){
+      toast('تم الالتقاط التلقائي بحد الحي المجاور لمنع الفراغات');
+    }
+    geoEditPoints.push(snapped);
     drawGeoDraft();
   });
   drawGeoMapLayers();
@@ -1069,7 +1127,9 @@ function drawGeoDraft(){
     mk.bindTooltip(`نقطة ${idx+1} (اسحب للتعديل / كليك يمين للحذف)`, { direction:'top', offset:[0,-10] });
     mk.on('drag', e => {
       const ll = e.target.getLatLng();
-      geoEditPoints[idx] = [ll.lat, ll.lng];
+      const snapped = snapToAdjacentBorder(ll.lat, ll.lng, 22);
+      geoEditPoints[idx] = snapped;
+      if(snapped[0] !== ll.lat || snapped[1] !== ll.lng) e.target.setLatLng(snapped);
       if(geoEditLine) geoEditLine.setLatLngs(geoEditPoints);
     });
     mk.on('dragend', () => updateMidMarkers());
@@ -1189,12 +1249,48 @@ async function submitTransferBoundary(fromId){
   }catch(e){ toast('تعذّر النقل: ' + e.message); }
 }
 
+async function runAutoFixBoundaries(){
+  if(!geoSelectedSectionId){ toast('اختر قسماً أولاً'); return; }
+  const parentId = geoSelectedSubNbId ? geoSelectedNbId : null;
+  if(!confirm('سيتم إصلاح ومطابقة جميع الحدود المتجاورة (سدّ الفراغات الضيقة ≤15م، منع التداخل، والقصّ داخل حدود القسم/الحي الأساسي) مع حفظ نسخة احتياطية لكل حي أولاً.\nمتابعة؟')) return;
+  try{
+    toast('جارٍ الإصلاح التلقائي ومطابقة الحدود...');
+    const res = await rpc('platform_auto_fix_boundaries', {
+      p_section_id: geoSelectedSectionId,
+      p_parent_id: parentId,
+      p_gap_snap_m: 15
+    });
+    clearGeoDraft();
+    toast(`تمت مطابقة وإصلاح ${fmt(res && res.fixed_count || 0)} حياً بنجاح (والنسخ السابقة محفوظة في السجل)`);
+    await reloadData();
+  }catch(e){ toast('تعذّر الإصلاح التلقائي: ' + e.message); }
+}
+
+const SYRIA_GOVS_LIST = [
+  'دمشق','ريف دمشق','حلب','حمص','حماة','اللاذقية','طرطوس',
+  'إدلب','دير الزور','الرقة','الحسكة','درعا','السويداء','القنيطرة'
+];
+
 function openGeoAddModal(kind){
   if(kind==='city'){
-    openModal('إضافة مدينة / محافظة جديدة', '', `
+    const existingNames = new Set(state.data.cities.map(c => c.name_ar));
+    const requestedSet = new Set();
+    (state.data.companySettings || []).forEach(cs => {
+      if(cs.default_city_name) requestedSet.add(cs.default_city_name);
+      if(Array.isArray(cs.operating_cities)) cs.operating_cities.forEach(c => requestedSet.add(c));
+    });
+    const available = SYRIA_GOVS_LIST.filter(g => !existingNames.has(g));
+    const sorted = available.slice().sort((a,b) => (requestedSet.has(b)?1:0) - (requestedSet.has(a)?1:0));
+    openModal('إضافة محافظة سورية', 'القائمة تضم المحافظات السورية فقط (وتُبرز المختارة من الشركات أولاً)', `
       <div class="card">
-        <div class="field"><label>اسم المدينة</label><input class="input" id="newGeoName" placeholder="مثال: طرطوس"></div>
-        <button class="btn primary full" onclick="submitGeoAdd('city')">حفظ المدينة</button>
+        ${sorted.length ? `
+        <div class="field"><label>اختر المحافظة</label>
+          <select class="select" id="newGeoName">
+            ${sorted.map(g => `<option value="${esc(g)}">${esc(g)}${requestedSet.has(g)?' ★ (مختارة من شركة)':''}</option>`).join('')}
+          </select>
+        </div>
+        <button class="btn primary full" onclick="submitGeoAdd('city')">إضافة المحافظة</button>`
+        : `<div class="muted" style="text-align:center">تمت إضافة جميع محافظات سوريا الـ 14 مسبقاً.</div>`}
       </div>`);
   }else if(kind==='section'){
     openModal('إضافة قسم مرجعي جديد', '', `

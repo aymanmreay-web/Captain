@@ -1,4 +1,92 @@
-tx)return[];
+ive_id]||{}).full_name||'':''};
+  });
+  loadOrders=[];
+  (DB.loadOrders||[]).forEach(function(o){
+    (DB.loadOrderItems||[]).filter(function(x){return x.loading_order_id===o.id;}).forEach(function(x){
+      var mat=matByUuid[x.item_id];
+      loadOrders.push({id:loadOrders.length+1,_uuid:o.id,_itemUuid:x.id,
+        rep:(profMap[o.representative_id]||{}).full_name||'',mat:mat?mat.id:'m1',
+        qty:Number(x.requested_quantity||0),
+        status:o.status==='requested'?'بانتظار التحميل':o.status==='loaded'||o.status==='approved'?'حُمّلت':o.status==='rejected'?'مرفوضة':o.status==='cancelled'?'ملغاة':o.status,
+        when:timeLabel(o.requested_at),by:(profMap[o.representative_id]||{}).full_name||'',note:o.note||''});
+    });
+  });
+}
+function mapNotifications(){
+  var iconByType={credit:'alert',tour:'route',sync:'sync',plan:'plan',code:'qr',cheque:'money',account:'users'};
+  notifications=(DB.notifications||[]).map(function(n,i){
+    var c=customers.filter(function(x){return x._uuid===n.target_id;})[0];
+    return {id:i+1,_uuid:n.id,critical:!!n.is_critical,icon:iconByType[n.type]||'bell',
+      title:n.title_ar||'',body:n.body_ar||'',when:timeLabel(n.created_at),
+      read:!!n.is_read,target:n.target_type==='customer'?'profile':(n.target_type||'home'),
+      customerId:c?c.id:null,owner:ME};
+  });
+  /* طلبات الحسابات المعلقة تصل المدير كإشعار وإدارة من قسم الإدارة */
+  if(state.viewRole==='manager'){
+    (DB.requests||[]).filter(function(r){return r.status==='pending';}).forEach(function(r){
+      notifications.unshift({id:9000+notifications.length,_requestUuid:r.id,critical:true,icon:'users',
+        title:'طلب حساب جديد',body:r.full_name+' — '+(r.requested_role==='supervisor'?'مشرف':'مندوب')+' بانتظار موافقتك',
+        when:timeLabel(r.created_at),read:false,target:'employees',customerId:null,owner:ME});
+    });
+  }
+}
+var PERM_CODE_BY_MOCK={addCustomer:'customer.create',deleteCustomer:'customer.edit',editCustomer:'customer.edit',
+  editContacts:'customer.edit',addSubAccount:'customer.edit',recordVisit:'invoice.create',editCredit:'credit_ceiling.edit',
+  freeTour:'plan.manage',viewOthersBalances:'reports.view',createAccounts:'staff.manage',managePlans:'plan.manage',
+  manageCategories:'customer_categories.manage',manageMaterials:'items.manage',setPaymentRules:'company_settings.manage',
+  approveNoScan:'day_closure.confirm',rotateCode:'visit_code.rotate'};
+function applyRolePermissions(){
+  var roleByCode={};(DB.roles||[]).forEach(function(r){roleByCode[r.code]=r.id;});
+  var permCodeById={};(DB.permissions||[]).forEach(function(p){permCodeById[p.id]=p.code;});
+  ['supervisor','rep'].forEach(function(key){
+    var roleId=roleByCode[key==='supervisor'?'supervisor':'representative'];
+    var granted={};
+    (DB.rolePerms||[]).forEach(function(rp){
+      if(rp.role_id===roleId&&rp.is_granted)granted[permCodeById[rp.permission_id]]=true;
+    });
+    if(!Object.keys(granted).length)return; /* بلا صفوف: تبقى افتراضات التخيلية المعتمدة */
+    Object.keys(PERM_CODE_BY_MOCK).forEach(function(mockId){
+      state.perms[key][mockId]=!!granted[PERM_CODE_BY_MOCK[mockId]];
+    });
+  });
+}
+/* ===== الهوية والنطاق والأرقام: حية فقط ===== */
+identity=function(){
+  var sec=ctx&&ctx.section_id?(DB._secKey||{})[ctx.section_id]:null;
+  var cityText=COMPANY.city||'';
+  var sub=state.viewRole==='manager'?'الشركة كاملة'+(cityText?' — '+cityText:'')
+    :state.viewRole==='supervisor'?'فريقي'+(cityText?' في '+cityText:'')
+    :(sec?secById(sec).name:'نطاقي');
+  return {name:ME||(ctx?ctx.full_name:''),role:state.viewRole,sub:sub};
+};
+function liveNumbers(period){
+  var maxDays=period==='today'?0:period==='week'?6:29;
+  var invs=visibleInvoices().filter(function(i){return i.daysAgo<=maxDays&&i.status!=='cancelled';});
+  var sales=invs.reduce(function(a,i){return a+i.total;},0);
+  var visitsToday=(DB.visits||[]).filter(function(v){return daysAgoOf(v.visited_at)<=maxDays;});
+  var planned=plans.filter(function(p){return state.viewRole==='manager'||scopeRepNames().indexOf(p.rep)>-1;})
+    .reduce(function(a,p){return a+p.customers;},0);
+  var km=(DB.tours||[]).filter(function(t){return daysAgoOf(t.started_at)<=maxDays;})
+    .reduce(function(a,t){return a+Number(t.distance_m||0)/1000;},0);
+  var target=(DB.targets||[]).filter(function(t){return state.viewRole!=='rep'||t.representative_id===(ctx||{}).profile_id;})
+    .reduce(function(a,t){return a+Number(t.target_sales_amount||0);},0);
+  var results=[0,0,0,0];
+  visitsToday.forEach(function(v){
+    var idx={sold:0,no_order:1,postponed:2,closed:3}[v.outcome_code];
+    if(idx!=null)results[idx]++;
+  });
+  return {sales:sales,target:target||sales,visits:visitsToday.length+' / '+planned,
+    km:String(Math.round(km*10)/10),results:results};
+}
+roleNumbers=function(){return liveNumbers('today');};
+/* ROLE_NUMBERS تستعملها التقارير بحسب الفترة: تُحسب حية عند كل تحميل */
+function refreshRoleNumbers(){
+  ROLE_NUMBERS={manager:{today:liveNumbers('today'),week:liveNumbers('week'),month:liveNumbers('month')},
+    supervisor:{today:liveNumbers('today'),week:liveNumbers('week'),month:liveNumbers('month')},
+    rep:{today:liveNumbers('today'),week:liveNumbers('week'),month:liveNumbers('month')}};
+}
+teamRepNames=function(){
+  if(!ctx)return[];
   return reps.filter(function(r){return r._supervisorUuid===ctx.profile_id&&r.role==='rep';}).map(function(r){return r.name;});
 };
 scopeRepNames=function(){
@@ -601,82 +689,4 @@ saveMaterial=function(){
   var itemId=editing&&editing._uuid?editing._uuid:luuid();
   if(editing&&editing._uuid){
     enqueue('patch',{table:'items',filter:'id=eq.'+itemId,row:{name_ar:data.name,barcode:data.code||null,
-      item_category_id:catRow?catRow.id:null,base_unit_id:subRow.id,
-      wholesale_price:data.wholesale,half_wholesale_price:data.half,consumer_price:data.consumer,
-      updated_by:ctx.profile_id}},'تعديل مادة '+data.name);
-  }else{
-    enqueue('insert',{table:'items',row:{id:itemId,company_id:ctx.company_id,name_ar:data.name,
-      item_category_id:catRow?catRow.id:null,barcode:data.code||null,
-      base_unit_id:subRow.id,wholesale_price:data.wholesale,
-      half_wholesale_price:data.half,consumer_price:data.consumer,created_by:ctx.profile_id}},'مادة '+data.name);
-  }
-  /* كل وحدة بيع تحفظ بمعامل تحويلها وأسعارها، ولا تضيع عند إعادة الفتح */
-  var localUnits=saleUnits.map(function(u){
-    var urow=ensureUnitRow(u.name);
-    var existing=(DB.itemUnits||[]).filter(function(x){return x.item_id===itemId&&x.unit_id===urow.id;})[0];
-    var iuId=existing?existing.id:luuid();
-    enqueue('upsert',{table:'item_units',onConflict:'item_id,unit_id',row:{id:iuId,company_id:ctx.company_id,
-      item_id:itemId,unit_id:urow.id,conversion_factor:u.factor,is_default_sale_unit:u.isDefault,is_active:true,
-      wholesale_price:u.wholesale,half_wholesale_price:u.half,consumer_price:u.consumer}},
-      'وحدة '+u.name+' لمادة '+data.name);
-    var rec={id:iuId,item_id:itemId,unit_id:urow.id,conversion_factor:u.factor,is_default_sale_unit:u.isDefault,
-      wholesale_price:u.wholesale,half_wholesale_price:u.half,consumer_price:u.consumer};
-    DB.itemUnits=(DB.itemUnits||[]).filter(function(x){return !(x.item_id===itemId&&x.unit_id===urow.id);});
-    DB.itemUnits.push(rec);
-    return {name:u.name,factor:u.factor,_itemUnitUuid:iuId,_unitUuid:urow.id,
-      wholesale:u.wholesale,half:u.half,consumer:u.consumer};
-  });
-  if(state.viewRole==='manager'&&data.buy>0){
-    enqueue('upsert',{table:'item_costs',onConflict:'item_id',row:{item_id:itemId,company_id:ctx.company_id,
-      purchase_price:data.buy,updated_by:ctx.profile_id}},'سعر شراء '+data.name);
-  }
-  if(editing&&editing._uuid)Object.assign(editing,data,{units:localUnits,
-    _unitUuid:localUnits[0]._unitUuid,_itemUnitUuid:localUnits[0]._itemUnitUuid});
-  else MATERIALS.push(Object.assign({id:'m'+(MATERIALS.length+1),_uuid:itemId,active:true,van:0,warehouse:0,
-    units:localUnits,_unitUuid:localUnits[0]._unitUuid,_itemUnitUuid:localUnits[0]._itemUnitUuid},data));
-  afterSave('حُفظت المادة — '+unit+' تساوي '+fmt(factor)+' '+subUnit);back();
-};
-/* أسعار الوحدة الفرعية والإضافية تضاف لشاشة المادة المعتمدة */
-(function(){
-  if(typeof renderMaterialForm!=='function')return;
-  var _rmf=renderMaterialForm;
-  renderMaterialForm=function(){
-    _rmf();
-    var body=document.getElementById('materialFormBody');if(!body)return;
-    var btn=body.querySelector('button.btn.primary');if(!btn)return;
-    var m=state.matEditId?matById(state.matEditId):null;
-    var us=m?matUnits(m):[];
-    var sub=us.filter(function(u){return u.factor===1;})[0]||{};
-    var extra=us.filter(function(u){return m&&u.name!==m.unit&&u.name!==m.subUnit;})[0]||{};
-    var div=document.createElement('div');
-    div.innerHTML='<div class="sec-title">أسعار الوحدة الفرعية</div><div class="card">'
-      +field('سعر جملة الفرعية','<input class="input" id="matSubWholesale" inputmode="numeric" value="'+(sub.wholesale||'')+'">')
-      +field('سعر نصف جملة الفرعية','<input class="input" id="matSubHalf" inputmode="numeric" value="'+(sub.half||'')+'">')
-      +field('سعر مستهلك الفرعية','<input class="input" id="matSubConsumer" inputmode="numeric" value="'+(sub.consumer||'')+'">')
-      +'</div><div class="sec-title">وحدة بيع إضافية (طرد/علبة)</div><div class="card">'
-      +field('الوحدة الإضافية',sel('matUnit3',[['','بلا وحدة إضافية']].concat(UNITS),extra.name||''))
-      +field('تساوي كم وحدة فرعية','<input class="input" id="matFactor3" inputmode="numeric" value="'+(extra.factor||'')+'" placeholder="أدخل الرقم بنفسك">')
-      +field('سعر جملة الإضافية','<input class="input" id="mat3Wholesale" inputmode="numeric" value="'+(extra.wholesale||'')+'">')
-      +field('سعر نصف جملة الإضافية','<input class="input" id="mat3Half" inputmode="numeric" value="'+(extra.half||'')+'">')
-      +field('سعر مستهلك الإضافية','<input class="input" id="mat3Consumer" inputmode="numeric" value="'+(extra.consumer||'')+'">')
-      +'</div>';
-    body.insertBefore(div,btn);
-  };
-})();
-toggleMaterialActive=function(id){
-  var m=matById(id);
-  m.active=!m.active;
-  if(m._uuid)enqueue('patch',{table:'items',filter:'id=eq.'+m._uuid,row:{is_active:m.active,updated_by:ctx.profile_id}},(m.active?'تفعيل مادة ':'إيقاف مادة ')+m.name);
-  closeSheet();afterSave(m.active?'فُعّلت المادة':'أُوقفت المادة');renderMaterials();
-};
-savePlan=function(){
-  var name=document.getElementById('planName').value.trim();
-  if(!name){toast('أدخل اسم الخطة');return;}
-  var sec=document.getElementById('planSection').value;
-  var dists=[].slice.call(document.querySelectorAll('.plan-dist-switch.on')).map(function(el){return el.getAttribute('data-district');});
-  if(!dists.length){
-    dists=[].slice.call(document.querySelectorAll('#planDistricts input:checked')).map(function(el){return el.value;});
-  }
-  if(!dists.length){toast('اختر حيًا واحدًا على الأقل للخطة');return;}
-  var dayName=document.getElementById('planDay').value;
-  var r
+      item_categor

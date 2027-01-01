@@ -225,6 +225,51 @@ function onTrackPoint(p){
   var saved=lstore('captain-tour');if(saved){saved.points=trackState.points;saved.lastAt=trackState.lastAt;lstore('captain-tour',saved);}
   flushTrackingPoints();
   refreshTrackingStatus();
+  checkPlanBoundaryAlert(p);
+}
+/* ===== تنبيه عائم صغير عند مغادرة المندوب لحدود أحياء خطته ===== */
+var planExitAlert={outside:false,lastToastAt:0};
+function hidePlanExitBanner(){
+  var el=document.getElementById('capPlanExitBanner');
+  if(el)el.remove();
+}
+function showPlanExitBanner(msg){
+  var el=document.getElementById('capPlanExitBanner');
+  if(!el){
+    el=document.createElement('div');el.id='capPlanExitBanner';
+    el.setAttribute('role','alert');el.dir='rtl';
+    el.style.cssText='position:fixed;top:12px;inset-inline:12px;z-index:2500;padding:10px 14px;border-radius:12px;background:#C0392B;color:#fff;font-weight:700;font-size:13px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;gap:10px';
+    document.body.appendChild(el);
+  }
+  el.innerHTML='<span>'+esc(msg)+'</span><button type="button" onclick="this.parentNode.remove()" style="background:rgba(255,255,255,.22);color:#fff;border:0;border-radius:8px;padding:2px 8px;font-weight:900">✕</button>';
+}
+function checkPlanBoundaryAlert(p){
+  if(!state.tourOn||state.tourPaused){hidePlanExitBanner();planExitAlert.outside=false;return;}
+  var plan=typeof myPlanToday==='function'?myPlanToday():null;
+  var allowed=(plan&&plan.districts&&plan.districts.length)?plan.districts:(state.tourDistrict?[state.tourDistrict]:[]);
+  if(!allowed.length){hidePlanExitBanner();return;}
+  var hasAnyRing=false,inside=false;
+  for(var i=0;i<allowed.length;i++){
+    var g=DISTRICT_GEO[allowed[i]];
+    if(g&&g.r&&g.r.length>2){
+      hasAnyRing=true;
+      if(pointInRing([p.lat,p.lng],g.r)){inside=true;break;}
+    }
+  }
+  if(!hasAnyRing){hidePlanExitBanner();return;}
+  if(inside){
+    if(planExitAlert.outside){toast('عدت إلى داخل حدود أحياء خطتك');}
+    planExitAlert.outside=false;
+    hidePlanExitBanner();
+  }else{
+    var label=allowed.length===1?districtLabel(allowed[0]):'أحياء خطتك';
+    showPlanExitBanner('تنبيه: خرجت من حدود '+label);
+    if(!planExitAlert.outside||Date.now()-planExitAlert.lastToastAt>120000){
+      planExitAlert.outside=true;
+      planExitAlert.lastToastAt=Date.now();
+      toast('تنبيه: أنت خارج حدود '+label);
+    }
+  }
 }
 async function startGPSWatch(onPoint){
   stopGPSWatch();
@@ -330,6 +375,49 @@ locateMe=function(){
     renderMap();
   }).catch(function(e){toast(e.message);});
 };
+function distanceToRingEdgeM(lat,lng,ring){
+  var best=1e18;
+  for(var i=0;i<ring.length-1;i++){
+    var a=ring[i],b=ring[i+1];
+    var dx=b[1]-a[1],dy=b[0]-a[0],l2=dx*dx+dy*dy;
+    var t=l2?Math.max(0,Math.min(1,((lng-a[1])*dx+(lat-a[0])*dy)/l2)):0;
+    var d=haversineM(lat,lng,a[0]+t*dy,a[1]+t*dx);
+    if(d<best)best=d;
+  }
+  return best;
+}
+function nearbyBorderDistrict(lat,lng,insideDist,maxM){
+  maxM=maxM||30;
+  var best=null,bestD=maxM+0.1;
+  Object.keys(DISTRICT_GEO).forEach(function(name){
+    if(name===insideDist)return;
+    var g=DISTRICT_GEO[name];if(!g||!g.r||g.r.length<3)return;
+    var d=distanceToRingEdgeM(lat,lng,g.r);
+    if(d<=maxM&&d<bestD){bestD=d;best={name:name,distance:Math.round(d)};}
+  });
+  return best;
+}
+function applyPickedDistrict(prefix,dist,p,info,adjustBorder){
+  var secEl=document.getElementById(prefix+'Section');
+  var sec=sectionOfDistrict(dist);
+  if(secEl&&sec){secEl.value=sec.id;formSectionChanged(prefix);}
+  var distEl=document.getElementById(prefix+'District');
+  if(distEl)distEl.value=dist;
+  if(info)info.innerHTML='الإحداثيات: <span class="ltr">'+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م — '+districtLabel(dist);
+  if(adjustBorder){
+    var nbUuid=nbUuidByName(dist);
+    if(nbUuid&&navigator.onLine){
+      rpc('adjust_border_for_customer',{p_target_nb:nbUuid,p_lat:p.lat,p_lng:p.lng,p_max_shift_m:20,p_pad_m:10})
+        .then(function(res){
+          if(res&&res.adjusted)toast('ثُبّت الزبون في '+districtLabel(dist)+' وعُدّل الحد ('+fmt(res.distance_m)+' م)');
+          else if(res&&res.queued_request)toast('ثُبّت الزبون في '+districtLabel(dist)+' وأُرسل طلب تعديل الحد للمدير');
+          else toast('ثُبّت الزبون في '+districtLabel(dist));
+        }).catch(function(){toast('ثُبّت الزبون في '+districtLabel(dist));});
+      return;
+    }
+  }
+  toast('التُقط موقعك الحالي بدقة '+fmt(Math.round(p.acc))+' م وصُنّف ضمن '+districtLabel(dist));
+}
 useMyLocation=function(prefix){
   prefix=prefix||'add';
   var info=document.getElementById(prefix+'GpsInfo');
@@ -337,15 +425,27 @@ useMyLocation=function(prefix){
   getGPSOnce().then(function(p){
     state.addPos={lat:p.lat,lon:p.lng,acc:p.acc};
     var dist=districtAtPoint(p.lat,p.lng);
-    if(dist){
-      var secEl=document.getElementById(prefix+'Section');
-      var sec=sectionOfDistrict(dist);
-      if(secEl&&sec){secEl.value=sec.id;formSectionChanged(prefix);}
-      var distEl=document.getElementById(prefix+'District');
-      if(distEl)distEl.value=dist;
+    var near=dist?nearbyBorderDistrict(p.lat,p.lng,dist,30):null;
+    if(dist&&near){
+      var planDist=(state.tourOn&&state.tourDistrict)?state.tourDistrict:null;
+      var suggested=(planDist===near.name)?near.name:dist;
+      window._borderPick={prefix:prefix,p:p,info:info,d1:dist,d2:near.name};
+      openSheet('الموقع على الحد بين حيين','اختر الحي الصحيح لتثبيت الزبون',
+        '<div class="card" dir="rtl"><p class="para">موقعك الحالي داخل <b>'+esc(districtLabel(dist))+'</b> لكنه على مسافة <b>'+fmt(near.distance)+' مترًا</b> فقط من حد <b>'+esc(districtLabel(near.name))+'</b>.'
+        +(planDist?'<br>حي خطتك الحالية: <b>'+esc(districtLabel(planDist))+'</b>':'')
+        +'<br>إلى أي حي تريد تثبيت الزبون؟</p></div>'
+        +'<div class="menu-list">'
+        +'<button class="btn '+(suggested===near.name?'amber':'ghost')+'" onclick="closeSheet();applyPickedDistrict(window._borderPick.prefix,window._borderPick.d2,window._borderPick.p,window._borderPick.info,true)">تثبيت في '+esc(districtLabel(near.name))+' (تعديل الحد تلقائيًا)</button>'
+        +'<button class="btn '+(suggested===dist?'primary':'ghost')+'" onclick="closeSheet();applyPickedDistrict(window._borderPick.prefix,window._borderPick.d1,window._borderPick.p,window._borderPick.info,false)">تثبيت في '+esc(districtLabel(dist))+' (إبقاء الحدود كما هي)</button>'
+        +'</div>');
+      return;
     }
-    if(info)info.innerHTML='الإحداثيات: <span class="ltr">'+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م'+(dist?' — '+districtLabel(dist):'');
-    toast('التُقط موقعك الحالي بدقة '+fmt(Math.round(p.acc))+' م'+(dist?' وصُنّف ضمن '+districtLabel(dist):''));
+    if(dist){
+      applyPickedDistrict(prefix,dist,p,info,false);
+    }else{
+      if(info)info.innerHTML='الإحداثيات: <span class="ltr">'+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م';
+      toast('التُقط موقعك الحالي بدقة '+fmt(Math.round(p.acc))+' م');
+    }
   }).catch(function(e){if(info)info.textContent='لم يُلتقط الموقع بعد';toast(e.message);});
 };
 function districtAtPoint(lat,lng){

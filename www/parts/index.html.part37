@@ -530,6 +530,51 @@ function onTrackPoint(p){
   var saved=lstore('captain-tour');if(saved){saved.points=trackState.points;saved.lastAt=trackState.lastAt;lstore('captain-tour',saved);}
   flushTrackingPoints();
   refreshTrackingStatus();
+  checkPlanBoundaryAlert(p);
+}
+/* ===== تنبيه عائم صغير عند مغادرة المندوب لحدود أحياء خطته ===== */
+var planExitAlert={outside:false,lastToastAt:0};
+function hidePlanExitBanner(){
+  var el=document.getElementById('capPlanExitBanner');
+  if(el)el.remove();
+}
+function showPlanExitBanner(msg){
+  var el=document.getElementById('capPlanExitBanner');
+  if(!el){
+    el=document.createElement('div');el.id='capPlanExitBanner';
+    el.setAttribute('role','alert');el.dir='rtl';
+    el.style.cssText='position:fixed;top:12px;inset-inline:12px;z-index:2500;padding:10px 14px;border-radius:12px;background:#C0392B;color:#fff;font-weight:700;font-size:13px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;gap:10px';
+    document.body.appendChild(el);
+  }
+  el.innerHTML='<span>'+esc(msg)+'</span><button type="button" onclick="this.parentNode.remove()" style="background:rgba(255,255,255,.22);color:#fff;border:0;border-radius:8px;padding:2px 8px;font-weight:900">✕</button>';
+}
+function checkPlanBoundaryAlert(p){
+  if(!state.tourOn||state.tourPaused){hidePlanExitBanner();planExitAlert.outside=false;return;}
+  var plan=typeof myPlanToday==='function'?myPlanToday():null;
+  var allowed=(plan&&plan.districts&&plan.districts.length)?plan.districts:(state.tourDistrict?[state.tourDistrict]:[]);
+  if(!allowed.length){hidePlanExitBanner();return;}
+  var hasAnyRing=false,inside=false;
+  for(var i=0;i<allowed.length;i++){
+    var g=DISTRICT_GEO[allowed[i]];
+    if(g&&g.r&&g.r.length>2){
+      hasAnyRing=true;
+      if(pointInRing([p.lat,p.lng],g.r)){inside=true;break;}
+    }
+  }
+  if(!hasAnyRing){hidePlanExitBanner();return;}
+  if(inside){
+    if(planExitAlert.outside){toast('عدت إلى داخل حدود أحياء خطتك');}
+    planExitAlert.outside=false;
+    hidePlanExitBanner();
+  }else{
+    var label=allowed.length===1?districtLabel(allowed[0]):'أحياء خطتك';
+    showPlanExitBanner('تنبيه: خرجت من حدود '+label);
+    if(!planExitAlert.outside||Date.now()-planExitAlert.lastToastAt>120000){
+      planExitAlert.outside=true;
+      planExitAlert.lastToastAt=Date.now();
+      toast('تنبيه: أنت خارج حدود '+label);
+    }
+  }
 }
 async function startGPSWatch(onPoint){
   stopGPSWatch();
@@ -625,56 +670,4 @@ document.addEventListener('visibilitychange',function(){
   if(state.tourOn&&!state.tourPaused){
     if(trackState.bgId===null&&gpsWatchId===null)startGPSWatch(onTrackPoint);
     getGPSOnce().then(onTrackPoint).catch(function(){});
-    refreshTrackingStatus();
-  }
-});
-locateMe=function(){
-  state.mapTab='map';renderMap();
-  getGPSOnce().then(function(p){
-    toast('موقعك الحالي — دقة GPS: '+fmt(Math.round(p.acc))+' م');
-    renderMap();
-  }).catch(function(e){toast(e.message);});
-};
-useMyLocation=function(prefix){
-  prefix=prefix||'add';
-  var info=document.getElementById(prefix+'GpsInfo');
-  if(info)info.textContent='جارٍ التقاط موقعك الحالي…';
-  getGPSOnce().then(function(p){
-    state.addPos={lat:p.lat,lon:p.lng,acc:p.acc};
-    var dist=districtAtPoint(p.lat,p.lng);
-    if(dist){
-      var secEl=document.getElementById(prefix+'Section');
-      var sec=sectionOfDistrict(dist);
-      if(secEl&&sec){secEl.value=sec.id;formSectionChanged(prefix);}
-      var distEl=document.getElementById(prefix+'District');
-      if(distEl)distEl.value=dist;
-    }
-    if(info)info.innerHTML='الإحداثيات: <span class="ltr">'+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م'+(dist?' — '+districtLabel(dist):'');
-    toast('التُقط موقعك الحالي بدقة '+fmt(Math.round(p.acc))+' م'+(dist?' وصُنّف ضمن '+districtLabel(dist):''));
-  }).catch(function(e){if(info)info.textContent='لم يُلتقط الموقع بعد';toast(e.message);});
-};
-function districtAtPoint(lat,lng){
-  var names=Object.keys(DISTRICT_GEO);
-  for(var i=0;i<names.length;i++){
-    var ring=DISTRICT_GEO[names[i]].r;
-    if(ring&&ring.length>2&&pointInRing([lat,lng],ring))return names[i];
-  }
-  var best=null,bestD=1e18;
-  Object.keys(COORDS).forEach(function(n){
-    var c=COORDS[n];if(!c)return;
-    var d=haversineM(lat,lng,c[0],c[1]);
-    if(d<bestD){bestD=d;best=n;}
-  });
-  return bestD<=3000?best:null;
-}
-/* ===== السياق: الشركة والدور من الحساب، بلا منتقي شركة ===== */
-function normCtx(d){
-  if(Array.isArray(d))d=d[0];
-  if(!d||typeof d!=='object')return null;
-  var pr=d.profile||{},co=d.company||{},ro=d.role||{};
-  return{company_id:d.company_id||co.id||pr.company_id||null,
-    company_name:d.company_name||co.name||'',
-    profile_id:d.profile_id||pr.id||d.id||null,
-    full_name:d.full_name||pr.full_name||d.name||'',
-    phone:d.phone||pr.phone||'',email:d.email||pr.email||'',
-    role_code:d.rol
+   

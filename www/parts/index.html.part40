@@ -1,4 +1,82 @@
-epName=document.getElementById('planRep').value;
+y_id:catRow?catRow.id:null,base_unit_id:subRow.id,
+      wholesale_price:data.wholesale,half_wholesale_price:data.half,consumer_price:data.consumer,
+      updated_by:ctx.profile_id}},'تعديل مادة '+data.name);
+  }else{
+    enqueue('insert',{table:'items',row:{id:itemId,company_id:ctx.company_id,name_ar:data.name,
+      item_category_id:catRow?catRow.id:null,barcode:data.code||null,
+      base_unit_id:subRow.id,wholesale_price:data.wholesale,
+      half_wholesale_price:data.half,consumer_price:data.consumer,created_by:ctx.profile_id}},'مادة '+data.name);
+  }
+  /* كل وحدة بيع تحفظ بمعامل تحويلها وأسعارها، ولا تضيع عند إعادة الفتح */
+  var localUnits=saleUnits.map(function(u){
+    var urow=ensureUnitRow(u.name);
+    var existing=(DB.itemUnits||[]).filter(function(x){return x.item_id===itemId&&x.unit_id===urow.id;})[0];
+    var iuId=existing?existing.id:luuid();
+    enqueue('upsert',{table:'item_units',onConflict:'item_id,unit_id',row:{id:iuId,company_id:ctx.company_id,
+      item_id:itemId,unit_id:urow.id,conversion_factor:u.factor,is_default_sale_unit:u.isDefault,is_active:true,
+      wholesale_price:u.wholesale,half_wholesale_price:u.half,consumer_price:u.consumer}},
+      'وحدة '+u.name+' لمادة '+data.name);
+    var rec={id:iuId,item_id:itemId,unit_id:urow.id,conversion_factor:u.factor,is_default_sale_unit:u.isDefault,
+      wholesale_price:u.wholesale,half_wholesale_price:u.half,consumer_price:u.consumer};
+    DB.itemUnits=(DB.itemUnits||[]).filter(function(x){return !(x.item_id===itemId&&x.unit_id===urow.id);});
+    DB.itemUnits.push(rec);
+    return {name:u.name,factor:u.factor,_itemUnitUuid:iuId,_unitUuid:urow.id,
+      wholesale:u.wholesale,half:u.half,consumer:u.consumer};
+  });
+  if(state.viewRole==='manager'&&data.buy>0){
+    enqueue('upsert',{table:'item_costs',onConflict:'item_id',row:{item_id:itemId,company_id:ctx.company_id,
+      purchase_price:data.buy,updated_by:ctx.profile_id}},'سعر شراء '+data.name);
+  }
+  if(editing&&editing._uuid)Object.assign(editing,data,{units:localUnits,
+    _unitUuid:localUnits[0]._unitUuid,_itemUnitUuid:localUnits[0]._itemUnitUuid});
+  else MATERIALS.push(Object.assign({id:'m'+(MATERIALS.length+1),_uuid:itemId,active:true,van:0,warehouse:0,
+    units:localUnits,_unitUuid:localUnits[0]._unitUuid,_itemUnitUuid:localUnits[0]._itemUnitUuid},data));
+  afterSave('حُفظت المادة — '+unit+' تساوي '+fmt(factor)+' '+subUnit);back();
+};
+/* أسعار الوحدة الفرعية والإضافية تضاف لشاشة المادة المعتمدة */
+(function(){
+  if(typeof renderMaterialForm!=='function')return;
+  var _rmf=renderMaterialForm;
+  renderMaterialForm=function(){
+    _rmf();
+    var body=document.getElementById('materialFormBody');if(!body)return;
+    var btn=body.querySelector('button.btn.primary');if(!btn)return;
+    var m=state.matEditId?matById(state.matEditId):null;
+    var us=m?matUnits(m):[];
+    var sub=us.filter(function(u){return u.factor===1;})[0]||{};
+    var extra=us.filter(function(u){return m&&u.name!==m.unit&&u.name!==m.subUnit;})[0]||{};
+    var div=document.createElement('div');
+    div.innerHTML='<div class="sec-title">أسعار الوحدة الفرعية</div><div class="card">'
+      +field('سعر جملة الفرعية','<input class="input" id="matSubWholesale" inputmode="numeric" value="'+(sub.wholesale||'')+'">')
+      +field('سعر نصف جملة الفرعية','<input class="input" id="matSubHalf" inputmode="numeric" value="'+(sub.half||'')+'">')
+      +field('سعر مستهلك الفرعية','<input class="input" id="matSubConsumer" inputmode="numeric" value="'+(sub.consumer||'')+'">')
+      +'</div><div class="sec-title">وحدة بيع إضافية (طرد/علبة)</div><div class="card">'
+      +field('الوحدة الإضافية',sel('matUnit3',[['','بلا وحدة إضافية']].concat(UNITS),extra.name||''))
+      +field('تساوي كم وحدة فرعية','<input class="input" id="matFactor3" inputmode="numeric" value="'+(extra.factor||'')+'" placeholder="أدخل الرقم بنفسك">')
+      +field('سعر جملة الإضافية','<input class="input" id="mat3Wholesale" inputmode="numeric" value="'+(extra.wholesale||'')+'">')
+      +field('سعر نصف جملة الإضافية','<input class="input" id="mat3Half" inputmode="numeric" value="'+(extra.half||'')+'">')
+      +field('سعر مستهلك الإضافية','<input class="input" id="mat3Consumer" inputmode="numeric" value="'+(extra.consumer||'')+'">')
+      +'</div>';
+    body.insertBefore(div,btn);
+  };
+})();
+toggleMaterialActive=function(id){
+  var m=matById(id);
+  m.active=!m.active;
+  if(m._uuid)enqueue('patch',{table:'items',filter:'id=eq.'+m._uuid,row:{is_active:m.active,updated_by:ctx.profile_id}},(m.active?'تفعيل مادة ':'إيقاف مادة ')+m.name);
+  closeSheet();afterSave(m.active?'فُعّلت المادة':'أُوقفت المادة');renderMaterials();
+};
+savePlan=function(){
+  var name=document.getElementById('planName').value.trim();
+  if(!name){toast('أدخل اسم الخطة');return;}
+  var sec=document.getElementById('planSection').value;
+  var dists=[].slice.call(document.querySelectorAll('.plan-dist-switch.on')).map(function(el){return el.getAttribute('data-district');});
+  if(!dists.length){
+    dists=[].slice.call(document.querySelectorAll('#planDistricts input:checked')).map(function(el){return el.value;});
+  }
+  if(!dists.length){toast('اختر حيًا واحدًا على الأقل للخطة');return;}
+  var dayName=document.getElementById('planDay').value;
+  var repName=document.getElementById('planRep').value;
   var planId=luuid();
   var secRow=SECTIONS.filter(function(s){return s.id===sec;})[0];
   enqueue('insert',{table:'distribution_plans',row:{id:planId,company_id:ctx.company_id,name:name,
@@ -608,110 +686,4 @@ dcNext=function(){
     state.dayClose._saved=true;
     var id=luuid();
     enqueue('insert',{table:'day_closures',row:{id:id,company_id:ctx.company_id,
-      representative_id:ctx.profile_id,closure_date:datePlus(0),tour_id:state.tourUuid||null,
-      status:'submitted',cash_counted_amount:state.dayClose.counted,
-      cash_expected_amount:state.dayClose.expected,
-      cash_difference_amount:state.dayClose.variance,
-      sync_pending_count:syncQueueItems().length,
-      summary_snapshot:{receiver:state.dayClose.receiver,vanVariances:state.dayClose.vanVariances},
-      submitted_at:new Date().toISOString(),client_uuid:id}},'إغلاق يوم '+ME);
-    afterSave(null);
-  }
-};
-
-RENDERERS.login=renderLogin;
-RENDERERS.scan=renderScan;
-bootLive();
-
-/* حالة التتبع ظاهرة بعدد النقاط وآخر نقطة في شاشتي الجولة والخريطة */
-(function(){
-  if(typeof renderTour==='function'){var _rt=renderTour;renderTour=function(){_rt();refreshTrackingStatus();};}
-  if(typeof renderMap==='function'){var _rm=renderMap;renderMap=function(){_rm();refreshTrackingStatus();};}
-})();
-
-/* ===== أداة تصحيح حدود الحي للمدير: نقاط باللمس على الخريطة وحفظ في القاعدة =====
-   حدود OpenStreetMap الحقيقية لعشرة أحياء فقط؛ الباقي تقريبي مصرّح ويصححه المدير هنا */
-var boundaryEdit=null;
-function boundarySourceLabel(){
-  var g=DISTRICT_GEO[state.district];
-  if(!g)return 'لا حدود مرسومة لهذا الحي بعد';
-  return g.s==='osm'?'حدود حقيقية من OpenStreetMap':'حدود تقريبية — صححها بنقاط على الخريطة';
-}
-function injectBoundaryTool(){
-  if(state.viewRole!=='manager')return;
-  var body=document.getElementById('mapBody');if(!body)return;
-  if(body.querySelector('#capBoundaryTool'))return;
-  var div=document.createElement('div');div.id='capBoundaryTool';
-  div.style.cssText='margin:0 0 8px;padding:8px 12px;border-radius:12px;background:var(--cap-surface,#fff);border:1px solid var(--cap-border,#ddd);font-size:13px;font-weight:700;text-align:center';
-  div.innerHTML=esc(districtLabel(state.district))+' — '+boundarySourceLabel()
-    +' <button type="button" class="btn ghost sm" onclick="startBoundaryEdit()">تصحيح الحدود</button>';
-  body.insertBefore(div,body.firstChild);
-}
-function startBoundaryEdit(){
-  var map=maps.mainMap;
-  if(!map){toast('افتح خريطة الحي أولًا');return;}
-  stopBoundaryEdit(false);
-  boundaryEdit={points:[],markers:[],line:null,map:map};
-  map.on('click',onBoundaryClick);
-  var bar=document.getElementById('capBoundaryTool');
-  if(bar)bar.innerHTML='المس الخريطة لوضع نقاط حدود '+esc(districtLabel(state.district))+' بالترتيب حول الحي'
-    +' <span id="capBoundaryCount">0 نقطة</span>'
-    +' <button type="button" class="btn ghost sm" onclick="undoBoundaryPoint()">تراجع</button>'
-    +' <button type="button" class="btn ghost sm" onclick="clearBoundaryPoints()">مسح</button>'
-    +' <button type="button" class="btn primary sm" onclick="saveBoundaryEdit()">حفظ الحدود</button>'
-    +' <button type="button" class="btn ghost sm" onclick="stopBoundaryEdit(true)">إلغاء</button>';
-  toast('المس الخريطة لوضع نقاط الحدود بالترتيب');
-}
-function onBoundaryClick(e){
-  if(!boundaryEdit)return;
-  boundaryEdit.points.push([e.latlng.lat,e.latlng.lng]);
-  var mk=L.circleMarker(e.latlng,{radius:6,color:'#C0392B',weight:2,fillColor:'#fff',fillOpacity:1}).addTo(boundaryEdit.map);
-  boundaryEdit.markers.push(mk);
-  redrawBoundaryLine();
-}
-function redrawBoundaryLine(){
-  if(!boundaryEdit)return;
-  if(boundaryEdit.line)boundaryEdit.map.removeLayer(boundaryEdit.line);
-  if(boundaryEdit.points.length>1){
-    boundaryEdit.line=L.polygon(boundaryEdit.points,{color:'#C0392B',weight:3,dashArray:'6 4',fillOpacity:0.08}).addTo(boundaryEdit.map);
-  }
-  var c=document.getElementById('capBoundaryCount');
-  if(c)c.textContent=fmt(boundaryEdit.points.length)+' نقطة';
-}
-function undoBoundaryPoint(){
-  if(!boundaryEdit||!boundaryEdit.points.length)return;
-  boundaryEdit.points.pop();
-  var mk=boundaryEdit.markers.pop();if(mk)boundaryEdit.map.removeLayer(mk);
-  redrawBoundaryLine();
-}
-function clearBoundaryPoints(){
-  if(!boundaryEdit)return;
-  boundaryEdit.markers.forEach(function(mk){boundaryEdit.map.removeLayer(mk);});
-  boundaryEdit.points=[];boundaryEdit.markers=[];redrawBoundaryLine();
-}
-function stopBoundaryEdit(rerender){
-  if(boundaryEdit){
-    boundaryEdit.map.off('click',onBoundaryClick);
-    boundaryEdit.markers.forEach(function(mk){boundaryEdit.map.removeLayer(mk);});
-    if(boundaryEdit.line)boundaryEdit.map.removeLayer(boundaryEdit.line);
-    boundaryEdit=null;
-  }
-  if(rerender)renderMap();
-}
-async function saveBoundaryEdit(){
-  if(!boundaryEdit||boundaryEdit.points.length<3){toast('ضع ثلاث نقاط على الأقل حول الحي');return;}
-  var nb=(DB.neighborhoods||[]).filter(function(n){return n.name_ar===state.district;})[0];
-  if(!nb){toast('الحي غير موجود في القاعدة');return;}
-  var ring=boundaryEdit.points.map(function(p){return [p[1],p[0]];});
-  ring.push(ring[0].slice());
-  try{
-    var res=await rpc('save_neighborhood_boundary',{p_neighborhood:nb.id,
-      p_geojson:{type:'Polygon',coordinates:[ring]}});
-    DISTRICT_GEO[state.district]={s:'approx',r:boundaryEdit.points.slice()};
-    stopBoundaryEdit(false);
-    toast('حُفظت حدود '+districtLabel(state.district)+' في القاعدة ('+fmt(res&&res.points||ring.length)+' نقطة)');
-    renderMap();
-  }catch(e){toast('تعذّر حفظ الحدود: '+e.message);}
-}
-(function(){
-  if(typeof renderMap==='function'){var _rm2=renderMap;renderMap=function(){_rm2();injectBoundaryTool();};}
+      representative_id:ctx.profile_id,closure_date:datePlus(0),tou
