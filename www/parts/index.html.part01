@@ -1,4 +1,4 @@
- 12px;border:2px solid var(--surface)}
+-muted);flex:0 0 12px;border:2px solid var(--surface)}
 .track-dot.on{background:var(--green);animation:trackpulse 2.4s ease-out infinite}
 @keyframes trackpulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 55%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
 @media (prefers-reduced-motion:reduce){.track-dot.on,.gps-pulse{animation:none}}
@@ -13,7 +13,7 @@
 .mapbox.map-full .map-layers-btn{top:calc(52px + max(env(safe-area-inset-top,0px),0px))}
 .mapbox.map-full .map-close-btn{top:calc(94px + max(env(safe-area-inset-top,0px),0px))}
 .mapbox.map-full .map-zoom{bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))!important}
-.leaflet-container{font-family:'Tajawal',sans-serif;overflow:hidden;position:relative}
+.leaflet-container{font-family:var(--cap-font,'Tajawal'),sans-serif;overflow:hidden;position:relative}
 .leaflet-pane,.leaflet-tile,.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-tile-container,.leaflet-image-layer{position:absolute;left:0;top:0}
 .leaflet-tile{width:256px;height:256px;user-select:none;-webkit-user-drag:none}
 .leaflet-marker-icon,.leaflet-marker-shadow{display:block}
@@ -463,4 +463,4 @@ html[data-cap-glove="on"] .muted,html[data-cap-glove="on"] .note12,html[data-cap
 .tour-stage{flex:1 1 200px;min-height:200px}
 .tour-stage .mapbox.hero{min-height:0}
 .tour-actions{display:flex;gap:6px;flex:0 0 auto}
-.tour-actions .btn{flex:1 1 0;min-width:0;min-height:40px;padding:5px 2px;border-radius:12px;font-size:calc(12px * var(--cap-font-scale));white-space:nowrap;gap:4px;overflow:hidden}
+.tour-actions .btn{flex:1 1 0;min-width:0;min-height:40px;padding:5px 2px;border-radius:12px;font-size:calc(12px * var(--cap-font-scale));white-space:

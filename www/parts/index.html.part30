@@ -1,4 +1,6 @@
-turn null;
+me))return {c:c,d:d};
+  }
+  return null;
 }
 function readCustomerForm(prefix){
   captureContacts(prefix);
@@ -634,5 +636,4 @@ function reportDocData(tab){
   if(tab==='covtrend'){
     var dists=scopedDistricts();
     var weekly=state.covTrendMode==='weekly';
-    var rows=dists.map(function(dist){
-      var now=coveragePct(d
+    var rows=dists.map(function(dis

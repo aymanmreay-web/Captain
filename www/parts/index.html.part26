@@ -1,4 +1,4 @@
-div>';
+ Eng. Ayman Mreay</span></div></div>';
 }
 var CITIES=[
  ['حمص',34.7324,36.7137],['دمشق',33.5138,36.2765],['حلب',36.2021,37.1343],['اللاذقية',35.5317,35.7901],
@@ -182,4 +182,4 @@ function boundary(name,sec){
   /* حي بلا حد مضمن: حد تقريبي واسع حول مركزه حتى يرسم حدّه */
   var c=distCoord(name,sec),h=hash(name),rural=sec.id[0]==='r';
   var rl=rural?0.009:0.005,ro=rural?0.011:0.006,pts=[];
-  for(var i=0;i<14;i++){var a=i/14*Math.PI*2,
+  for(var i=0

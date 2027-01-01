@@ -77,13 +77,13 @@ bdi,.ltr{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
 .shell.sb-collapsed .nav-btn{justify-content:center;padding:10px}
 .sidebar.unpinned:hover{position:sticky;z-index:2200}
 .nav-group{padding:14px 12px 4px}
-.nav-label{font-size:11px;font-weight:700;color:rgba(255,255,255,.45);padding:0 10px 6px;letter-spacing:.2px}
+.nav-label{font-size:11px;font-weight:700;color:rgba(255,255,255,.72);padding:0 10px 6px;letter-spacing:.2px}
 .nav-btn{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;font-size:13.5px;font-weight:600;color:rgba(255,255,255,.78);text-align:right;transition:.15s;margin-bottom:2px;white-space:nowrap}
 .nav-btn:hover{background:rgba(255,255,255,.08);color:#fff}
 .nav-btn.on{background:var(--amber);color:var(--navy-dark);font-weight:800}
 .nav-btn .pill{margin-inline-start:auto;background:rgba(255,255,255,.16);color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700}
 .nav-btn.on .pill{background:var(--navy-dark);color:#fff}
-.side-foot{margin-top:auto;padding:14px 16px;border-top:1px solid rgba(255,255,255,.08);font-size:11px;color:rgba(255,255,255,.55)}
+.side-foot{margin-top:auto;padding:14px 16px;border-top:1px solid rgba(255,255,255,.12);font-size:11px;color:rgba(255,255,255,.80)}
 
 .main-col{display:flex;flex-direction:column;min-width:0}
 .topbar{background:var(--surface);border-bottom:1px solid var(--line);padding:12px 24px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:2000;box-shadow:var(--shadow-sm)}
@@ -333,10 +333,17 @@ async function api(path, opts={}){
 }
 const rest = (t, q='') => api(`/rest/v1/${t}${q?'?'+q:''}`);
 const rpc = (fn, args={}) => api(`/rest/v1/rpc/${fn}`, { method:'POST', body: args });
-async function safeRest(t, q=''){ try{ return (await rest(t,q)) || []; }catch{ return []; } }
-async function safeRpc(fn, args={}){ try{ return (await rpc(fn,args)) || []; }catch{ return []; } }
+async function safeRest(t, q=''){
+  try{ return (await rest(t,q)) || []; }
+  catch(e){ (state._loadErrors = state._loadErrors || []).push(`${t}: ${humanizeError(e)}`); return []; }
+}
+async function safeRpc(fn, args={}){
+  try{ return (await rpc(fn,args)) || []; }
+  catch(e){ (state._loadErrors = state._loadErrors || []).push(`${fn}: ${humanizeError(e)}`); return []; }
+}
 
 async function loadAll(){
+  state._loadErrors = [];
   let sections = await safeRest('sections_geo', 'select=id,city_id,name_ar,sort_order,is_primary,boundary_geojson,boundary_source,center_lat,center_lng&company_id=is.null&order=sort_order.asc');
   if(!sections.length) sections = await safeRest('sections', 'select=id,city_id,name_ar,sort_order&company_id=is.null&order=sort_order.asc');
   let streets = await safeRest('streets_geo', 'select=id,neighborhood_id,name_ar,street_type,smart_code,osm_id,length_m,geometry_geojson,is_active&company_id=is.null&limit=5000');
@@ -1210,7 +1217,37 @@ async function submitGeoAdd(kind){
 }
 function openEditNbModal(id){ const nb=state.data.neighborhoods.find(n=>n.id===id); if(!nb) return; openModal('تعديل اسم الحي','',`<div class="card"><div class="field"><label>الاسم</label><input class="input" id="editNbName" value="${esc(nb.name_ar)}"></div><button class="btn primary full" onclick="submitEditNb('${id}')">حفظ</button></div>`); }
 async function submitEditNb(id){ try{ await rpc('platform_update_neighborhood',{p_neighborhood:id,p_name_ar:document.getElementById('editNbName').value.trim()}); closeModal(); toast('حُدّث الاسم'); await reloadData(); }catch(e){ toast(e.message); } }
-async function deleteSelectedNb(id){ const nb=state.data.neighborhoods.find(n=>n.id===id); if(!nb||!confirm(`حذف الحي «${nb.name_ar}»؟`)) return; try{ await rpc('platform_delete_neighborhood',{p_neighborhood:id}); if(geoSelectedSubNbId===id) geoSelectedSubNbId=''; else if(geoSelectedNbId===id) geoSelectedNbId=''; clearGeoDraft(); toast('حُذف الحي'); await reloadData(); }catch(e){ toast(e.message); } }
+function humanizeError(err){
+  const raw = String((err && err.message) || err || '');
+  const low = raw.toLowerCase();
+  if(low.includes('rate_limit_exceeded') || low.includes('429')) return 'تم تجاوز عدد المحاولات المسموح — انتظر قليلاً ثم أعد المحاولة';
+  if(low.includes('failed to fetch') || low.includes('networkerror')) return 'تعذّر الاتصال بالخادم — تحقق من اتصال الإنترنت';
+  if(low.includes('42501') || low.includes('forbidden') || low.includes('permission')) return 'لا تملك صلاحية تنفيذ هذا الإجراء';
+  if(low.includes('street_outside_neighborhood_boundary')) return 'هذا الشارع يقع خارج حدود الحي ولا يمكن حفظه خارجه';
+  if(low.includes('invalid login')) return 'بيانات الدخول غير صحيحة';
+  return raw || 'حدث خطأ غير متوقع — أعد المحاولة';
+}
+async function deleteSelectedNb(id){
+  const nb=state.data.neighborhoods.find(n=>n.id===id); if(!nb) return;
+  const stCount = state.data.streets.filter(s=>s.neighborhood_id===id).length;
+  const subCount = state.data.neighborhoods.filter(n=>n.parent_neighborhood_id===id).length;
+  openModal('تأكيد حذف الحي',`سيتم حذف «${nb.name_ar}»`, `<div class="card">
+    <p style="margin:0 0 12px">هل أنت متأكد من حذف الحي <b>${esc(nb.name_ar)}</b>؟</p>
+    <div class="muted fs12" style="margin-bottom:14px">الشوارع المرتبطة: <b>${fmt(stCount)}</b> · الأحياء الفرعية: <b>${fmt(subCount)}</b></div>
+    <div class="btn-row">
+      <button class="btn danger grow" onclick="confirmDeleteNb('${id}')">حذف نهائي</button>
+      <button class="btn ghost grow" onclick="closeModal()">إلغاء</button>
+    </div>
+  </div>`);
+}
+async function confirmDeleteNb(id){
+  try{
+    await rpc('platform_delete_neighborhood',{p_neighborhood:id});
+    if(geoSelectedSubNbId===id) geoSelectedSubNbId='';
+    else if(geoSelectedNbId===id) geoSelectedNbId='';
+    clearGeoDraft(); closeModal(); toast('حُذف الحي بنجاح'); await reloadData();
+  }catch(e){ toast(humanizeError(e)); }
+}
 async function reviewGeo(id,st){ try{ await api(`/rest/v1/geography_requests?id=eq.${id}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:{status:st,reviewed_at:new Date().toISOString()}}); toast('حُدّث الطلب'); await reloadData(); }catch(e){ toast(e.message); } }
 
 function csvCell(v){ return `"${String(v==null?'':v).replace(/"/g,'""')}"`; }
@@ -1398,15 +1435,20 @@ async function smartFetchOsmStreetsScope(scope){
       'https://overpass.private.coffee/api/interpreter'
     ];
     let data = null, lastErr = null;
-    for(const url of mirrors){
+    for(let mi=0; mi<mirrors.length; mi++){
       try{
-        const r = await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+        toast(`جارٍ الاتصال بخادم الخرائط (${mi+1}/${mirrors.length})...`);
+        const r = await fetch(mirrors[mi],{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
         if(!r.ok) throw new Error('HTTP '+r.status);
-        data = await r.json();
+        const parsed = await r.json();
+        if(parsed && parsed.remark && (!parsed.elements || !parsed.elements.length)){
+          throw new Error('استجابة مقيّدة من الخادم: '+parsed.remark);
+        }
+        data = parsed;
         break;
       }catch(err){ lastErr = err; }
     }
-    if(!data) throw lastErr || new Error('تعذّر الاتصال بخوادم Overpass');
+    if(!data) throw lastErr || new Error('تعذّر الاتصال بخوادم الخرائط');
     const classify = hw => ['motorway','trunk','primary','secondary'].includes(hw)?'main':['track','dirt','path'].includes(hw)?'dirt':'sub';
     const maxBatch = scope==='neighborhood'?300 : scope==='section'?700 : 1200;
     const batch = (data.elements||[]).filter(e=>e.geometry&&e.geometry.length>=2).slice(0,maxBatch).map(e=>({
@@ -1651,24 +1693,36 @@ async function loadGithubReleases(force){
     box.innerHTML = `<div class="muted fs12" style="padding:8px 0;color:#b45309">تعذّر الجلب المباشر: ${esc(e.message)}</div>`;
   }
 }
+function safeHttpsUrl(u){
+  const s = String(u||'').trim();
+  return /^https:\/\//i.test(s) ? s : '';
+}
 function renderGithubReleasesBox(list){
   const box = document.getElementById('ghReleasesBox');
   if(!box) return;
   if(!list||!list.length){ box.innerHTML = '<div class="muted fs12" style="padding:8px 0">لا توجد إصدارات منشورة على GitHub Releases بعد.</div>'; return; }
   box.innerHTML = `<div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
     <thead><tr><th>الإصدار</th><th>الملف</th><th>الحجم</th><th>رقم البناء</th><th>التاريخ</th><th>إجراء</th></tr></thead>
-    <tbody>${list.map(x=>`<tr>
+    <tbody>${list.map((x,i)=>{
+      const dl = safeHttpsUrl(x.store_url);
+      return `<tr>
       <td class="b700"><bdi class="mono">${esc(x.version_name)}</bdi></td>
       <td><bdi class="mono fs12">${esc(x.apk_name||'—')}</bdi></td>
-      <td><bdi>${x.apk_size_mb?x.apk_size_mb+' MB':'—'}</bdi></td>
+      <td><bdi>${x.apk_size_mb?esc(x.apk_size_mb)+' MB':'—'}</bdi></td>
       <td><bdi class="mono">${fmt(x.version_code)}</bdi></td>
       <td><bdi>${fmtDate(x.released_at)}</bdi></td>
       <td><div class="btn-row">
-        ${x.store_url?`<a class="btn primary sm" href="${esc(x.store_url)}" target="_blank" rel="noopener">تحميل APK</a>`:''}
-        <button class="btn amber sm" onclick='upsertSingleGhRelease(${JSON.stringify({version_name:x.version_name,version_code:x.version_code,store_url:x.store_url,release_notes_ar:x.release_notes_ar}).replace(/'/g,"&#39;")})'>تسجيل</button>
+        ${dl?`<a class="btn primary sm" href="${esc(dl)}" target="_blank" rel="noopener">تحميل APK</a>`:''}
+        <button class="btn amber sm" onclick="upsertSingleGhReleaseByIdx(${i})">تسجيل</button>
       </div></td>
-    </tr>`).join('')}</tbody>
+    </tr>`;
+    }).join('')}</tbody>
   </table></div>`;
+}
+async function upsertSingleGhReleaseByIdx(idx){
+  const r = (state._ghReleases||[])[idx];
+  if(!r){ toast('الإصدار غير متاح — حدّث القائمة أولاً'); return; }
+  await upsertSingleGhRelease(r);
 }
 async function upsertSingleGhRelease(r){
   try{
@@ -1784,7 +1838,16 @@ function renderApp(){
         <button class="btn ghost sm" onclick="reloadData()">تحديث</button>
         <button class="btn danger sm" onclick="doLogout()">خروج</button>
       </header>
-      <main class="content">${main}</main>
+      <main class="content">
+        ${(state._loadErrors&&state._loadErrors.length)?`<div class="card" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div><b>⚠ تعذّر تحميل بعض البيانات من الخادم</b><div class="fs12" style="margin-top:4px">${state._loadErrors.slice(0,3).map(e=>esc(e)).join(' · ')}</div></div>
+          <button class="btn danger sm" onclick="reloadData()">إعادة المحاولة</button>
+        </div>`:''}
+        ${(state.data.streets&&state.data.streets.length>=5000)?`<div class="card" style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;margin-bottom:14px">
+          <b>⚠ تنبيه:</b> تم عرض أول <bdi class="mono">5,000</bdi> شارع فقط لحماية الأداء — استخدم التصفية بالحي أو القسم لرؤية جميع الشوارع.
+        </div>`:''}
+        ${main}
+      </main>
     </div>
   </div>`;
   if(state.tab==='geo') setTimeout(initGeoMap, 50);

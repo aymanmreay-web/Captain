@@ -15,10 +15,23 @@ function saveSession(s){session=s;if(state.remember===false){try{sessionStorage.
 function clearSession(){session=null;ctx=null;liveReady=false;lstore('captain-session',null);try{sessionStorage.removeItem('captain-session');}catch(e){}}
 if(!session){try{session=JSON.parse(sessionStorage.getItem('captain-session')||'null');}catch(e){session=null;}}
 function sessionFromAuth(d){if(!d||!d.access_token)return null;return{access_token:d.access_token,refresh_token:d.refresh_token||null,expires_at:Date.now()+((d.expires_in||3600)*1000),user:d.user||null};}
+function humanizeError(err){
+  var raw=String((err&&err.message)||err||'');
+  var low=raw.toLowerCase();
+  if(low.indexOf('rate_limit_exceeded')>=0||low.indexOf('429')>=0)return'تم تجاوز عدد المحاولات المسموح — انتظر قليلاً ثم أعد المحاولة';
+  if(low.indexOf('invalid login')>=0)return'رقم الجوال أو البريد أو كلمة المرور غير صحيحة';
+  if(low.indexOf('email not confirmed')>=0)return'يرجى تأكيد بريدك الإلكتروني أولاً ثم تسجيل الدخول';
+  if(low.indexOf('already registered')>=0||low.indexOf('user already')>=0)return'هذا البريد مسجّل مسبقاً — جرّب تسجيل الدخول';
+  if(low.indexOf('failed to fetch')>=0||low.indexOf('networkerror')>=0)return'لا يوجد اتصال بالخادم — تحقق من الإنترنت';
+  if(low.indexOf('42501')>=0||low.indexOf('forbidden')>=0||low.indexOf('permission')>=0)return'لا تملك صلاحية تنفيذ هذا الإجراء';
+  if(low.indexOf('invalid_company_code')>=0)return'كود الشركة غير صحيح أو غير نشط أو منتهي الصلاحية';
+  if(low.indexOf('join_code_required')>=0)return'أدخل كود الشركة (6 أحرف على الأقل)';
+  return raw||'حدث خطأ غير متوقع — أعد المحاولة';
+}
 async function authFetch(path,body,method,token){
   var r=await fetch(SB_URL+'/auth/v1/'+path,{method:method||'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json',Authorization:'Bearer '+(token||SB_KEY)},body:body?JSON.stringify(body):undefined});
   var d=await r.json().catch(function(){return{};});
-  if(!r.ok)throw new Error(d.msg||d.message||d.error_description||d.error||('خطأ '+r.status));
+  if(!r.ok)throw new Error(humanizeError(d.msg||d.message||d.error_description||d.error||('خطأ '+r.status)));
   return d;
 }
 async function refreshSession(){
@@ -36,7 +49,7 @@ async function api(path,opts){
   if(r.status===401&&session&&await refreshSession())r=await doFetch();
   if(opts.raw)return r;
   var d=await r.json().catch(function(){return null;});
-  if(!r.ok){var e=new Error((d&&(d.message||d.msg||d.hint))||('خطأ '+r.status));e.status=r.status;e.data=d;throw e;}
+  if(!r.ok){var rawMsg=(d&&(d.message||d.msg||d.hint))||('خطأ '+r.status);var e=new Error(humanizeError(rawMsg));e.status=r.status;e.data=d;e.rawMessage=rawMsg;throw e;}
   return d;
 }
 function rest(table,query){return api('/rest/v1/'+table+(query?'?'+query:''));}
@@ -45,7 +58,54 @@ function rpc(name,args){return api('/rest/v1/rpc/'+name,{method:'POST',body:args
 function syncQueueItems(){return lstore('captain-queue-v3')||[];}
 function syncQueueSave(q){lstore('captain-queue-v3',q);state.syncQueue=q.length+trackQueueItems().length;}
 function syncFailedItems(){return lstore('captain-queue-failed')||[];}
-function syncFailedSave(arr){lstore('captain-queue-failed',arr);}
+function syncFailedSave(arr){lstore('captain-queue-failed',arr);if(typeof updateFailedSyncBanner==='function')updateFailedSyncBanner();}
+function updateFailedSyncBanner(){
+  var dead=syncFailedItems();
+  var el=document.getElementById('capFailedSyncBanner');
+  if(!dead.length){if(el)el.remove();return;}
+  if(!el){
+    el=document.createElement('div');
+    el.id='capFailedSyncBanner';
+    el.setAttribute('dir','rtl');
+    el.style.cssText='position:fixed;top:0;inset-inline:0;z-index:9999;background:#b91c1c;color:#fff;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.22)';
+    document.body.appendChild(el);
+  }
+  el.innerHTML='<span>⚠ يوجد <bdi class="mono">'+fmt(dead.length)+'</bdi> عملية لم تُرسَل للخادم بعد</span>'
+    +'<button type="button" onclick="openFailedSyncSheet()" style="background:#fff;color:#b91c1c;border:0;border-radius:10px;padding:7px 12px;font-weight:800;font-size:12px;min-height:36px;cursor:pointer">عرض وإعادة المحاولة</button>';
+}
+function openFailedSyncSheet(){
+  var dead=syncFailedItems();
+  if(!dead.length){updateFailedSyncBanner();toast('لا توجد عمليات فاشلة');return;}
+  var rows=dead.map(function(it,i){
+    return '<div class="card" style="margin-bottom:8px;padding:10px">'
+      +'<div class="b700">'+esc(it.label||it.kind||'عملية')+'</div>'
+      +'<div class="muted fs12 mt4">'+esc(humanizeError(it.last_error||'فشلت المزامنة'))+'</div>'
+      +'<div class="btn-row mt8">'
+      +'<button class="btn primary sm" onclick="retryFailedSyncItem('+i+')">إعادة المحاولة</button>'
+      +'<button class="btn danger sm" onclick="dropFailedSyncItem('+i+')">حذف</button>'
+      +'</div></div>';
+  }).join('');
+  openSheet('عمليات تحتاج مراجعة','لم تُرسَل هذه العمليات للخادم بعد — يمكنك إعادة المحاولة بضغطة واحدة',rows+'<div class="sp8"></div><button class="btn amber full" onclick="retryAllFailedSyncItems()">إعادة محاولة الكل</button>');
+}
+function retryFailedSyncItem(idx){
+  var dead=syncFailedItems();var it=dead[idx];if(!it)return;
+  dead.splice(idx,1);syncFailedSave(dead);
+  it.attempts=0;it.last_error=null;
+  var q=syncQueueItems();q.push(it);syncQueueSave(q);
+  closeSheet();syncQueueNow(true);
+}
+function retryAllFailedSyncItems(){
+  var dead=syncFailedItems();if(!dead.length)return;
+  var q=syncQueueItems();
+  dead.forEach(function(it){it.attempts=0;it.last_error=null;q.push(it);});
+  syncQueueSave(q);syncFailedSave([]);
+  closeSheet();syncQueueNow(true);
+}
+function dropFailedSyncItem(idx){
+  var dead=syncFailedItems();dead.splice(idx,1);syncFailedSave(dead);
+  if(dead.length)openFailedSyncSheet();else closeSheet();
+}
+setTimeout(function(){try{updateFailedSyncBanner();}catch(e){}},400);
 function trackQueueItems(){return lstore('captain-track-queue')||[];}
 function trackQueueSave(arr){lstore('captain-track-queue',arr);state.syncQueue=syncQueueItems().length+arr.length;}
 function isUserEditingInput(){
@@ -631,15 +691,16 @@ function mapLiveData(){
     n._sectionKey=key;
   });
   DB._nb=nbMap;
-  if(!CITIES.some(function(c){return c[0]===state.city;}))state.city=CITIES[0][0];
+  if(!CITIES.some(function(c){return c[0]===state.city;}))state.city=CITIES.length?CITIES[0][0]:'';
   var citySecs=SECTIONS.filter(function(s){return s.city===state.city;});
   if(!citySecs.some(function(s){return s.id===state.section;})){
-    state.section=citySecs.length?citySecs[0].id:SECTIONS[0].id;
+    state.section=citySecs.length?citySecs[0].id:(SECTIONS.length?SECTIONS[0].id:'');
   }
-  var curSec=secById(state.section);
-  if(allDistricts(curSec).indexOf(state.district)<0){
-    var withBoundary=allDistricts(curSec).filter(function(d){return DISTRICT_GEO[d];});
-    state.district=withBoundary[0]||allDistricts(curSec)[0]||state.district;
+  var curSec=state.section?secById(state.section):null;
+  var curDists=curSec?allDistricts(curSec):[];
+  if(curDists.length&&curDists.indexOf(state.district)<0){
+    var withBoundary=curDists.filter(function(d){return DISTRICT_GEO[d];});
+    state.district=withBoundary[0]||curDists[0]||state.district;
   }
   /* الشركة: بلا مدينة أو عملة مفروضة (تُطلب من المدير عند أول إعداد) */
   var co=(DB.company||[])[0]||{};
@@ -1196,13 +1257,13 @@ async function verifyJoinCode(){
     var res=await rpc('lookup_company_by_code',{p_code:code});
     if(!res||!res.found){
       state.verifiedJoinCo=null;
-      toast('كود الشركة غير صحيح أو الشركة غير نشطة');
+      toast('كود الشركة غير صحيح أو موقوف أو منتهي الصلاحية');
       renderLogin();return;
     }
     state.verifiedJoinCo={id:res.id,name:res.name,code:code};
     toast('تم التحقق: '+res.name);
     renderLogin();
-  }catch(e){toast('تعذّر التحقق من الكود: '+e.message);}
+  }catch(e){toast(humanizeError(e));}
 }
 
 function doGoogleJoinCompany(){
@@ -1352,11 +1413,9 @@ async function completePendingOnboarding(pending){
   if(!p)return false;
   var curUid=session&&session.user&&session.user.id||null;
   var curEmail=((session&&session.user&&session.user.email)||'').toLowerCase();
-  if(p.user_id&&curUid&&p.user_id!==curUid){
-    lstore('captain-pending-onboarding',null);
-    return false;
-  }
-  if(p.email&&curEmail&&p.email.toLowerCase()!==curEmail){
+  var uidMatch=Boolean(p.user_id&&curUid&&p.user_id===curUid);
+  var emailMatch=Boolean(p.email&&curEmail&&p.email.toLowerCase()===curEmail);
+  if((p.user_id&&!uidMatch)||(p.email&&!emailMatch)||(!p.user_id&&!p.email&&!pending)){
     lstore('captain-pending-onboarding',null);
     return false;
   }

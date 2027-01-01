@@ -1,4 +1,4 @@
-:nowrap}
+d .num{flex:0 0 auto;white-space:nowrap}
 .hero-target{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .hero-target .pct{flex:0 0 auto;font-weight:800;color:var(--amber);white-space:nowrap}
 .metric-rows{margin-top:10px;border-top:1px solid var(--on-navy)}
@@ -427,5 +427,4 @@ html[data-cap-theme="dark"] .login-card .tabs{background:var(--cap-surface);bord
 html[data-cap-theme="dark"] .login-card .tabs button{color:var(--cap-text-2)}
 html[data-cap-theme="dark"] .login-card .tabs button.on{background:var(--cap-amber);color:var(--cap-on-amber);border-bottom-color:var(--cap-amber)}
 .fp-btn{background:var(--cap-amber-soft);color:var(--cap-tile-text)}
-html[data-cap-theme="dark"] .fp-btn{color:var(--cap-amber);border:1px solid var(--cap-border-strong)}
-.fp-btn.scanning{col
+html[data-cap-theme="dark"] .fp-btn{color:var(--cap-amber);border:1px solid var(--cap-borde

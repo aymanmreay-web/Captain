@@ -1,4 +1,4 @@
-arkAllNotif()">تعليم الكل كمقروء</button>'+signHtml(false);
+ton class="btn ghost" onclick="markAllNotif()">تعليم الكل كمقروء</button>'+signHtml(false);
 }
 function openNotif(id){
   var n=visibleNotifications().filter(function(x){return x.id===id;})[0];
@@ -631,5 +631,4 @@ function drawOfflineMap(el,district,opts){
   offClose.innerHTML=ic('x',20);
   offClose.addEventListener('click',function(e){
     e.preventDefault();e.stopPropagation();
-    el.classList.remove('map-full');document.body.style.overflow='';
-  });
+    el.classList.remove('map-full');document

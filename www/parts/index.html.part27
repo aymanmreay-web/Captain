@@ -1,4 +1,4 @@
-f=0.9+(((h>>(i%12))%20)/100);
+;i<14;i++){var a=i/14*Math.PI*2,f=0.9+(((h>>(i%12))%20)/100);
     pts.push([c[0]+Math.sin(a)*rl*f,c[1]+Math.cos(a)*ro*f]);}
   return pts;
 }
@@ -618,4 +618,4 @@ function renderNotifications(){
     +(crit.length?'<div class="sec-title">حرجة — دفع فوري</div>'+crit.map(row).join(''):'')
     +(rest.length?'<div class="sec-title">داخل التطبيق</div>'+rest.map(row).join(''):'')
     +(!vis.length?emptyState('bell','لا إشعارات مطابقة لهذا العرض.'):'')
-    +'<button class="btn ghost" onclick="m
+    +'<but

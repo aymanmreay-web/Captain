@@ -1,4 +1,4 @@
-ين</div><div class="plan-grid">'
+e">خطط الاشتراك بحسب عدد المندوبين</div><div class="plan-grid">'
       +PLAN_OPTIONS.map(function(p){
         var cos=PLATFORM_COMPANIES.filter(function(c){return c.plan===p[0];});
         var used=cos.reduce(function(a,c){return a+c.repsUsed;},0);
@@ -515,5 +515,4 @@ function fairReportHtml(){
  var shown=state.fairRep&&state.fairRep!=='all'?rows.filter(function(r){return r.name===state.fairRep;}):rows;
  var h=scopeLine()
   +'<div class="flt-grid">'
-  +field('الفترة',sel('fairPeriod',[['week','الأسبوع'],['month','الشهر']],state.fairPeriod,"state.fairPeriod=this.value;renderReports()"))
-  +(stat
+  +field('الفترة',sel('fairPeriod',[['week','الأسبوع'],['month','الشهر']],state.fairPeriod,"state.fairPeriod=this.va

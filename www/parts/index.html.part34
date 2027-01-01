@@ -1,4 +1,4 @@
-من قسمه'],['plan','خطة مرسومة فقط']],r.tourMode))
+sel('repTourMode',[['free','حر ضمن قسمه'],['plan','خطة مرسومة فقط']],r.tourMode))
        +(state.viewRole==='manager'?field('المشرف الفعّال',sel('repSupervisor',reps.filter(function(x){return x.role==='supervisor'||x.role==='manager';}).map(function(x){return x.name;}),r.supervisor)):'')
        +'<button class="btn primary" onclick="saveRepSettings(\''+esc(r.name)+'\')">حفظ التعيينات</button>'
       :'<button class="btn ghost" onclick="closeSheet()">إغلاق</button>'));
@@ -608,4 +608,4 @@ function renderPlatform(){
       +'</div>'
       +(list.length?list.map(platformCompanyRow).join(''):emptyState('building','لا شركات مطابقة للبحث والفلاتر.'));
   }else if(tab==='plans'){
-    main='<div class="sec-title">خطط الاشتراك بحسب عدد المندوب
+    main='<div class="sec-titl

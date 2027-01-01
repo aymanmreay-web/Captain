@@ -1,4 +1,5 @@
-="flex-c mb8">'+badge('خطوة '+fmt(w.step)+' من 5','amber')+'<span class="b700">'+names[w.step-1]+'</span></div>'
+الاعتماد'];
+  var h='<div class="flex-c mb8">'+badge('خطوة '+fmt(w.step)+' من 5','amber')+'<span class="b700">'+names[w.step-1]+'</span></div>'
     +'<div class="progress mb12"><i style="width:'+(w.step*20)+'%"></i></div>';
   if(w.step===1){
     h+='<div class="card">'+kv('قبض نقدي اليوم',money(d.cash))
@@ -524,4 +525,4 @@ function repSheet(name){
     +kv('وضع الجولة',r.tourMode==='plan'?'خطة مرسومة فقط':'حر ضمن قسمه')+'</div>'
     +(state.repMode==='team'&&state.viewRole!=='rep'&&r.role!=='manager'
       ?(r.role==='rep'?field('القسم المخصص',sel('repSection',allowedSections(state.city).map(function(sec){return [sec.id,sec.name];}),r.section==='all'?'east':r.section)):'')
-       +field('وضع الجولة',sel('repTourMode',[['free','حر ض
+       +field('وضع الجولة',

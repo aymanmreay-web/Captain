@@ -1,4 +1,5 @@
-e.viewRole==='rep'?field('المندوب',sel('fairRep',[ME],ME))
+lue;renderReports()"))
+  +(state.viewRole==='rep'?field('المندوب',sel('fairRep',[ME],ME))
     :field('المندوب',sel('fairRep',[['all','كل مندوبي نطاقي']].concat(rows.map(function(r){return r.name;})),state.fairRep||'all',"state.fairRep=this.value;renderReports()")))
   +'</div>'
   +'<div class="card"><p class="para">المقارنة منسوبة لعملاء خطة كل مندوب وأيام عمله: الأرقام المعروضة لكل 10 عملاء خطة في يوم عمل واحد، فلا يظلم صاحب الحي الصغير.</p></div>';
@@ -686,5 +687,4 @@ function platformReportsHtml(){
     return '<button class="rowitem" onclick="platformCompanySheet(\''+x.co.id+'\')"><span class="tile-icon amber">'+ic('building',22)+'</span>'
      +'<span class="grow"><span class="t sm">'+esc(x.co.name)+'</span><span class="s">آخر نشاط قبل '+fmt(x.lastActiveDays)+' يومًا — '+esc(x.co.status)+'</span></span>'
      +badge('خاملة','red')+'</button>';
-  }).join(''):emptyState('building','لا شركات خاملة منذ 30 يومًا فأكثر.'))
-  
+  }).join(''):emptyState('building','لا شركات 

@@ -1,4 +1,4 @@
-,'كل المندوبين']].concat(repNames),state.invRepF,"state.invRepF=this.value;renderInvoices()")):'')
+('المندوب',sel('invRepF',[['all','كل المندوبين']].concat(repNames),state.invRepF,"state.invRepF=this.value;renderInvoices()")):'')
     +exportBar('sales')
     +(list.length?list.map(invoiceRowHtml).join(''):emptyState('receipt','لا فواتير مطابقة للفلاتر الحالية.'))
     +signHtml(false);
@@ -623,5 +623,4 @@ function renderDayCloseStep(){
   var w=state.dayCloseWizard;
   if(!w)return;
   var d=dayCloseData(ME);
-  var names=['عدّ النقد','تسليم العهدة','جرد سيارة سريع','تأكيد المزامنة','الملخص والاعتماد'];
-  var h='<div class
+  var names=['عدّ النقد','تسليم العهدة','جرد سيارة سريع','تأكيد المزامنة','الملخص و

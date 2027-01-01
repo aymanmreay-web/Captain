@@ -1,4 +1,66 @@
-istance!=null?Math.round(state.proofDistance):null};
+:data.phone,neighborhood_id:nbUuidByName(data.district),
+    street_address:data.street||null,preferred_visit_weekday:WEEK_DAYS.indexOf(data.visitDay),
+    preferred_delivery_type:{any:'any_time',range:'between'}[data.delivery]||data.delivery,notes:data.note||null,updated_by:ctx.profile_id}},'تعديل عميل '+data.name);
+  Object.assign(c,data);
+  afterSave('حُفظت تعديلات '+c.name);
+  back();
+};
+deleteCustomerNow=function(id){
+  var c=custById(id);
+  enqueue('patch',{table:'customers',filter:'id=eq.'+c._uuid,row:{deleted_at:new Date().toISOString(),deleted_by:ctx.profile_id,is_active:false}},'حذف عميل '+c.name);
+  customers=customers.filter(function(x){return x.id!==id;});
+  closeSheet();afterSave('حُذف العميل');
+  goRoot('customers');
+};
+saveSubAccount=function(id){
+  var c=custById(id);
+  var repName=document.getElementById('subRep').value;
+  var credit=parseInt(document.getElementById('subCredit').value,10)||5000;
+  enqueue('insert',{table:'customer_rep_accounts',row:{company_id:ctx.company_id,customer_id:c._uuid,
+    representative_id:repUuidByName(repName),credit_ceiling:credit,created_by:ctx.profile_id}},'حساب فرعي '+c.name);
+  c.repAccounts.push({rep:repName,_repUuid:repUuidByName(repName),balance:0,credit:credit});
+  closeSheet();afterSave('أُنشئ الحساب الفرعي');renderProfile();
+};
+saveCategory=function(){
+  var name=(document.getElementById('catName')||{}).value;
+  if(name)name=name.trim();
+  if(!name){toast('أدخل اسم التصنيف');return;}
+  var color=(document.getElementById('catColor')||{}).value||'#0B3B4D';
+  var id=luuid();
+  enqueue('insert',{table:'customer_categories',row:{id:id,company_id:ctx.company_id,name_ar:name,color:color,
+    sort_order:CATS.length+1,created_by:ctx.profile_id}},'تصنيف '+name);
+  CATS.push({id:'cat-'+String(id).slice(0,8),_uuid:id,n:0,name:name,color:color,icon:'tag',active:true});
+  closeSheet();afterSave('حُفظ التصنيف');renderCategories();
+};
+confirmDeleteCategory=function(id){
+  var cat=catById(id);
+  if(cat._uuid)enqueue('patch',{table:'customer_categories',filter:'id=eq.'+cat._uuid,row:{deleted_at:new Date().toISOString(),is_active:false}},'حذف تصنيف '+cat.name);
+  CATS=CATS.filter(function(x){return x.id!==id;});
+  closeSheet();afterSave('حُذف التصنيف');renderCategories();
+};
+function visitOutcomeCode(r){return {sold:'sold',noorder:'no_order',defer:'postponed',closed:'closed'}[r];}
+saveVisit=function(){
+  var c=custById(state.visitCustomerId);ensureDetails(c);
+  var r=state.visitResult;
+  if(!r){toast('اختر نتيجة الزيارة أولًا');return;}
+  if(r!=='sold'&&state.visitReason<0){toast('اختر السبب أولًا');return;}
+  if(!state.proof&&r!=='closed'){toast('امسح كود العميل أولًا لإثبات الحضور، أو اختر مسار استثناء من شاشة المسح');go('scan');return;}
+  var labels={sold:'تم البيع',noorder:'لم يطلب',defer:'طلب تأجيل',closed:'محل مغلق'};
+  var note=(document.getElementById('visitNote')||{}).value||'';
+  var visitUuid=luuid();
+  var reasonName=r==='noorder'&&NO_ORDER_REASONS[state.visitReason]?NO_ORDER_REASONS[state.visitReason][0]:null;
+  var row={id:visitUuid,company_id:ctx.company_id,customer_id:c._uuid,representative_id:ctx.profile_id,
+    tour_id:state.tourUuid||null,outcome_code:visitOutcomeCode(r),
+    no_order_reason_id:reasonName&&(DB._reasonUuidByName||{})[reasonName]||null,
+    postponed_to:r==='defer'?(document.getElementById('deferDate')||{}).value||null:null,
+    closed_reason:r==='closed'&&CLOSED_REASONS[state.visitReason]?CLOSED_REASONS[state.visitReason][0]:null,
+    note:note||reasonName||null,
+    lat:realGPS?realGPS.lat:null,lng:realGPS?realGPS.lng:null,
+    accuracy_m:realGPS?Math.round(realGPS.acc):null,
+    visited_at:new Date().toISOString(),client_uuid:visitUuid,created_by:ctx.profile_id,
+    proof_method:state.proof&&state.proof.indexOf('مسح الكود')===0?'qr_scan':state.proof&&state.proof.indexOf('رقم مرجعي')===0?'manual_reference':state.proof?'exception_approved':null,
+    match_status:state.proofMatch||null,
+    match_distance_m:state.proofDistance!=null?Math.round(state.proofDistance):null};
   if(r==='sold'){
     var total=roundMoney(visitTotal(c));
     var pay=document.getElementById('visitPay').value;
@@ -601,67 +663,4 @@ renderEmployees=function(){
   var h='<div class="card" dir="rtl" style="margin-bottom:10px">'
     +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
     +'<div><div class="b700">كود انضمام الموظفين لشركتك</div><div class="muted fs12">أعطِ هذا الكود للموظف ليطلب الانضمام إلى شركتك</div></div>'
-    +'<bdi class="ltr" style="font-family:monospace;font-size:18px;font-weight:900;background:#FFF4DB;padding:4px 12px;border-radius:8px;color:#0B3B4D">'+esc(COMPANY.joinCode||'—')+'</bdi>'
-    +'</div>'
-    +'<div style="display:flex;gap:8px;margin-top:8px">'
-    +'<input class="input ltr" id="mgrJoinCodeEdit" value="'+esc(COMPANY.joinCode||'')+'" placeholder="مثال: Homs-01" style="text-transform:uppercase">'
-    +'<button class="btn primary sm" style="width:auto;white-space:nowrap" onclick="saveManagerJoinCode()">تحديث الكود</button></div></div>'
-    +'<div class="sec-title">طلبات الحسابات المعلقة — '+fmt(pending.length)+'</div>';
-  if(!pending.length)h+='<div class="card">'+emptyState('users','لا طلبات حسابات معلقة.')+'</div>';
-  h+=pending.map(function(r){
-    return '<div class="card"><div class="flex-c"><span class="tile-icon amber">'+ic('users',22)+'</span>'
-      +'<div class="f1m"><div class="title16">'+esc(r.full_name)+'</div>'
-      +'<div class="muted fs12 mt4">'+esc(r.email||'')+' — <span class="ltr">'+esc(r.phone||'')+'</span> — طلب '+(r.requested_role==='supervisor'?'مشرفًا':'مندوبًا')+'</div></div></div>'
-      +field('الدور عند الموافقة',sel('apRole-'+r.id,[['representative','مندوب'],['supervisor','مشرف'],['general_manager','مدير عام']],r.requested_role||'representative'))
-      +field('القسم المخصص',sel('apSection-'+r.id,[['','بلا قسم']].concat(SECTIONS.map(function(s){return [s._uuid||'',s.name];})),''))
-      +'<div class="btn-row"><button class="btn amber" onclick="approveRequest(\''+r.id+'\')">موافقة وإنشاء الحساب</button>'
-      +'<button class="btn danger" onclick="rejectRequest(\''+r.id+'\')">رفض</button></div></div>';
-  }).join('');
-  body.innerHTML=h+body.innerHTML;
-};
-RENDERERS.employees=renderEmployees;
-async function saveManagerJoinCode(){
-  var val=(document.getElementById('mgrJoinCodeEdit').value||'').trim().toUpperCase();
-  if(!val||val.length<4){toast('أدخل كوداً من 4 أحرف/أرقام على الأقل');return;}
-  try{
-    var res=await rpc('set_company_join_code',{p_new_code:val});
-    COMPANY.joinCode=res.join_code||val;
-    toast('تم تحديث كود الشركة: '+COMPANY.joinCode);
-    renderEmployees();
-  }catch(e){toast('تعذّر تحديث الكود: '+e.message);}
-}
-approveRequest=async function(id){
-  var role=document.getElementById('apRole-'+id).value;
-  var section=document.getElementById('apSection-'+id).value||null;
-  try{
-    await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section});
-    toast('تمت الموافقة على الحساب');
-    await loadAll(false);refreshRoleNumbers();renderEmployees();
-  }catch(e){toast('تعذّرت الموافقة: '+e.message);}
-};
-rejectRequest=async function(id){
-  try{
-    await rpc('reject_account_request',{p_request:id});
-    toast('رُفض طلب الحساب');
-    await loadAll(false);renderEmployees();
-  }catch(e){toast('تعذّر الرفض: '+e.message);}
-};
-saveAccount=async function(){
-  if(!can('createAccounts')){denyPerm('createAccounts');return;}
-  var name=document.getElementById('acctName').value.trim();
-  if(!name){toast('أدخل الاسم الكامل');return;}
-  if(!checkPhone('acctPhone','رقم الجوال',true))return;
-  var role=document.getElementById('acctRole').value;
-  var secId=document.getElementById('acctSection').value;
-  var pass=document.getElementById('acctPass').value;
-  if(pass.length<6){toast('كلمة المرور المؤقتة 6 أحرف فأكثر');return;}
-  var phone=phoneValue('acctPhone');
-  var joinCode=(ctx&&ctx.company&&ctx.company.join_code)||'';
-  if(!joinCode){toast('فعّل أو أنشئ كود انضمام لشركتك أولاً من إعدادات الشركة');return;}
-  var managerSession=session;
-  try{
-    toast('جارٍ إنشاء حساب الموظف…');
-    var d=await authFetch('signup',{email:phoneToEmail(phone),password:pass,data:{full_name:name,phone:phone}});
-    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في الخادم — فعّل Edge Function أو عطّل التأكيد لإنشاء حساب مباشر، أو اطلب من الموظف التسجيل بكود الشركة');
-    session=sessionFromAuth(d);
-    await rpc('request_account_by_code',
+  
