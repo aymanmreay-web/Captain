@@ -1,4 +1,193 @@
-&&state.dayClose&&!state.dayClose._saved){
+;
+    if(reqs&&reqs[0]){
+      await rpc('approve_account_request',{p_request:reqs[0].id,
+        p_role_code:role==='supervisor'?'supervisor':'representative',
+        p_section_id:secRow?secRow._uuid:null});
+    }
+    toast('أُنشئ حساب '+name+' — يدخل برقم جواله وكلمة المرور المؤقتة');
+    await loadAll(false);refreshRoleNumbers();
+    back();
+  }catch(e){
+    toast('تعذّر إنشاء الحساب: '+e.message);
+  }finally{
+    session=managerSession;saveSession(managerSession);
+  }
+};
+toggleAccountActive=function(name){
+  var r=reps.filter(function(x){return x.name===name;})[0];
+  if(!r)return;
+  r.active=!r.active;
+  if(r._uuid)enqueue('patch',{table:'profiles',filter:'id=eq.'+r._uuid,row:{is_active:r.active}},(r.active?'تفعيل حساب ':'إيقاف حساب ')+name);
+  closeSheet();afterSave(r.active?'فُعّل حساب '+name:'أُوقف حساب '+name);
+  renderScreen(state.screen);
+};
+resetPasswordSheet=function(name){
+  openSheet('إعادة تعيين كلمة المرور',esc(name),
+    '<div class="card"><p class="para">كلمة مرور الموظف بيده وحده: يطلب استعادتها من شاشة الدخول «نسيت كلمة المرور» فتصله على إيميله، أو يغيرها من إعدادات حسابه. لا يطلع المدير على كلمات مرور موظفيه.</p></div>'
+    +'<button class="btn ghost" onclick="closeSheet()">فهمت</button>');
+};
+saveRepSettings=function(name){
+  var r=reps.filter(function(x){return x.name===name;})[0];
+  var secEl=document.getElementById('repSection'),modeEl=document.getElementById('repTourMode'),supEl=document.getElementById('repSupervisor');
+  if(r&&r._uuid){
+    var row={};
+    if(secEl){var secRow=SECTIONS.filter(function(s){return s.id===secEl.value;})[0];row.section_id=secRow?secRow._uuid:null;r.section=secEl.value;}
+    if(modeEl){row.tour_mode=modeEl.value==='plan'?'fixed_plans':'free_in_section';r.tourMode=modeEl.value;}
+    if(Object.keys(row).length)enqueue('patch',{table:'profiles',filter:'id=eq.'+r._uuid,row:row},'إعدادات '+name);
+    if(supEl&&supEl.value){
+      enqueue('insert',{table:'supervisor_representatives',row:{company_id:ctx.company_id,
+        supervisor_id:repUuidByName(supEl.value),representative_id:r._uuid,assigned_by:ctx.profile_id}},'إشراف '+name);
+      r.supervisor=supEl.value;
+    }
+  }
+  closeSheet();afterSave('حُفظت إعدادات '+name);renderScreen(state.screen);
+};
+togglePerm=function(id){
+  state.perms[state.permRole][id]=!state.perms[state.permRole][id];
+  var code=PERM_CODE_BY_MOCK[id];
+  var roleCode=state.permRole==='supervisor'?'supervisor':'representative';
+  var roleRow=(DB.roles||[]).filter(function(r){return r.code===roleCode;})[0];
+  var permRow=(DB.permissions||[]).filter(function(p){return p.code===code;})[0];
+  if(roleRow&&permRow){
+    enqueue('upsert',{table:'role_permissions',onConflict:'company_id,role_id,permission_id',
+      row:{company_id:ctx.company_id,role_id:roleRow.id,permission_id:permRow.id,
+        is_granted:state.perms[state.permRole][id],updated_by:ctx.profile_id}},'صلاحية '+permById(id).name);
+  }
+  afterSave(null);
+  renderScreen(state.screen);
+};
+toggleSection=function(id){
+  state.enabledSections[id]=state.enabledSections[id]===false?true:false;
+  lstore('captain-enabled-sections',state.enabledSections);
+  renderScreen(state.screen);
+};
+saveCompanySettings=function(){
+  var name=document.getElementById('coName').value.trim()||COMPANY.name;
+  var sector=document.getElementById('coSector').value.trim();
+  var address=document.getElementById('coAddress').value.trim();
+  var prefix=document.getElementById('coPrefix').value.trim()||COMPANY.invPrefix;
+  enqueue('patch',{table:'companies',filter:'id=eq.'+ctx.company_id,row:{name:name,address:address||null}},'بيانات الشركة');
+  enqueue('upsert',{table:'company_settings',onConflict:'company_id',
+    row:{company_id:ctx.company_id,invoice_number_prefix:prefix,updated_by:ctx.profile_id}},'إعدادات الشركة');
+  COMPANY.name=name;COMPANY.sector=sector;COMPANY.address=address;COMPANY.invPrefix=prefix;
+  closeSheet();afterSave('حُفظت إعدادات شركتك');renderAdmin();
+};
+sendGeoRequest=function(){
+  var name=(document.getElementById('reqGeoName')||{}).value||'';
+  var note=(document.getElementById('reqGeoNote')||{}).value||'';
+  if(!name.trim()){toast('أدخل اسم الحي أو القسم المطلوب');return;}
+  enqueue('insert',{table:'geography_requests',row:{company_id:ctx.company_id,requested_by:ctx.profile_id,
+    request_type:'add_neighborhood',proposed_name_ar:name.trim(),status:'pending'}},'طلب جغرافيا '+name.trim());
+  geoRequests.unshift({id:geoRequests.length+1,company:COMPANY.name,kind:'إضافة حي',name:name.trim(),
+    where:note,by:ME,status:'بانتظار الاعتماد'});
+  closeSheet();afterSave('أُرسل طلب الجغرافيا إلى مالك المنصة');renderScreen(state.screen);
+};
+/* ===== إشعارات وشوارع ومتابعات وإغلاق يوم ===== */
+markAllNotif=function(){
+  notifications.forEach(function(n){
+    if(!n.read&&n._uuid)enqueue('patch',{table:'notifications',filter:'id=eq.'+n._uuid,
+      row:{is_read:true,read_at:new Date().toISOString()}},'قراءة إشعار');
+    n.read=true;
+  });
+  renderNotifications();updateChrome();afterSave('عُلّمت كل الإشعارات كمقروءة');
+};
+var origOpenNotif=openNotif;
+openNotif=function(id){
+  var n=notifications.filter(function(x){return x.id===id;})[0];
+  if(n&&n._uuid&&!n.read)enqueue('patch',{table:'notifications',filter:'id=eq.'+n._uuid,
+    row:{is_read:true,read_at:new Date().toISOString()}},'قراءة إشعار');
+  origOpenNotif(id);
+};
+toggleStreet=function(key){
+  state.streets[key]=!state.streets[key];
+  lstore('captain-streets',state.streets);
+  var parts=key.split('|');
+  var district=parts[0],idx=parseInt(parts[1],10);
+  var list=streetList(district);
+  var streetName=list[idx]?list[idx].name:'';
+  var nb=nbUuidByName(district);
+  var streetRow=(DB.streets||[]).filter(function(s){return s.neighborhood_id===nb&&streetName.indexOf(s.name_ar)>-1;})[0];
+  if(streetRow){
+    if(state.streets[key]){
+      enqueue('insert',{table:'street_coverage',row:{company_id:ctx.company_id,street_id:streetRow.id,
+        neighborhood_id:nb,tour_id:state.tourUuid||null,representative_id:ctx.profile_id,
+        coverage_percent:100,match_method:'manual_confirmed',coverage_source:'manual_add',created_by:ctx.profile_id}},'تغطية شارع');
+    }else{
+      enqueue('delete',{table:'street_coverage',filter:'street_id=eq.'+streetRow.id+'&representative_id=eq.'+ctx.profile_id},'إزالة تغطية شارع');
+    }
+  }
+  toast(state.streets[key]?'لُوّن الشارع مغطى':'أُزيل تلوين الشارع');
+  afterSave(null);
+  renderScreen(state.screen);
+};
+doneFollowUp=function(id){
+  var f=followUps.filter(function(x){return x.id===id;})[0];
+  if(f&&f._uuid)enqueue('patch',{table:'customer_followups',filter:'id=eq.'+f._uuid,
+    row:{status:'done',completed_at:new Date().toISOString()}},'إنجاز متابعة');
+  followUps=followUps.filter(function(x){return x.id!==id;});
+  afterSave('أُنجزت المتابعة');renderScreen(state.screen);
+};
+approveDayClose=function(){
+  var names=reportRepNames();
+  var rep=names.indexOf(state.reportRep)>-1?state.reportRep:names[0];
+  var row=(DB.dayClosures||[]).filter(function(d){return d.representative_id===repUuidByName(rep)&&daysAgoOf(d.closure_date)===0;})[0];
+  if(row)enqueue('patch',{table:'day_closures',filter:'id=eq.'+row.id,
+    row:{status:'confirmed',confirmed_by:ctx.profile_id,confirmed_at:new Date().toISOString()}},'اعتماد إغلاق يوم '+rep);
+  if(state.dayClose)state.dayClose.approvedBy=ME;
+  afterSave('اعتمدت إغلاق يوم '+rep);renderReports();
+};
+/* ===== إقلاع: جلسة محفوظة أو شاشة دخول التخيلية ===== */
+async function bootLive(){
+  state.offline=!navigator.onLine;
+  state.syncQueue=syncQueueItems().length;
+  state.lastSync=lstore('captain-last-sync')||'—';
+  var savedStreets=lstore('captain-streets');
+  if(savedStreets)state.streets=savedStreets;
+  var savedSections=lstore('captain-enabled-sections');
+  if(savedSections)state.enabledSections=savedSections;
+  if(location.hash&&location.hash.indexOf('access_token')>=0){
+    var p=new URLSearchParams(location.hash.slice(1));
+    var s={access_token:p.get('access_token'),refresh_token:p.get('refresh_token'),
+      expires_at:Date.now()+((Number(p.get('expires_in'))||3600)*1000),user:null};
+    if(s.access_token)saveSession(s);
+    history.replaceState(null,'',location.pathname+location.search);
+  }
+  var q=new URLSearchParams(location.search);
+  if(q.get('error_description')||q.get('error')){
+    toast('تعذّر الدخول عبر Google: '+(q.get('error_description')||q.get('error'))+' — مزوّد Google بانتظار تفعيل المالك في Supabase');
+    history.replaceState(null,'',location.pathname);
+  }
+  if(session&&session.access_token){
+    if(session.expires_at&&session.expires_at<Date.now())await refreshSession();
+    try{await afterLogin();return;}
+    catch(e){clearSession();}
+  }
+  state.stack=['login'];
+  showScreen('login');
+}
+
+dcSyncNow=async function(){
+  var w=state.dayCloseWizard;if(!w)return;
+  if(!navigator.onLine){toast('لا اتصال الآن — العمليات باقية في الطابور');return;}
+  var res=await syncQueueNow(false);
+  if(syncQueueItems().length){toast('بقيت '+fmt(syncQueueItems().length)+' عملية لم تُزامن — راجع طابور المزامنة');return;}
+  w.syncOk=true;
+  renderDayCloseStep();
+  toast(res&&res.done>0?'اكتملت المزامنة: '+fmt(res.done)+' عملية':'كل شيء متزامن');
+};
+retrySync=async function(){
+  if(!navigator.onLine){toast('لا اتصال الآن — بقيت '+fmt(syncQueueItems().length)+' عملية في الطابور وستُزامن عند عودة الشبكة');return;}
+  if(!syncQueueItems().length){toast('كل شيء متزامن');return;}
+  await syncQueueNow(true);
+  syncItems=syncQueueItems().map(function(q,i){return {id:i+1,type:q.label,title:q.label,when:timeLabel(q.created_at),reason:q.last_error||'بانتظار عودة الشبكة',tries:q.attempts||0};});
+  closeSheet();
+  renderScreen(state.screen);
+};
+var origDcNext=dcNext;
+dcNext=function(){
+  var wasStep=state.dayCloseWizard?state.dayCloseWizard.step:0;
+  origDcNext();
+  if(wasStep===5&&state.dayClose&&!state.dayClose._saved){
     state.dayClose._saved=true;
     var id=luuid();
     enqueue('insert',{table:'day_closures',row:{id:id,company_id:ctx.company_id,

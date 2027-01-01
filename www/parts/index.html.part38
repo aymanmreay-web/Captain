@@ -116,6 +116,7 @@ function normCtx(d){
     role_code:d.role_code||ro.code||(typeof d.role==='string'?d.role:'')||'',
     section_id:d.section_id||pr.section_id||null,section_name:d.section_name||'',
     status:d.status||((d.company_id||co.id)?'active':'none'),
+    join_code:co.join_code||'',
     is_platform_admin:!!d.is_platform_admin};
 }
 async function loadContext(){var d=await rpc('my_context',{});ctx=normCtx(d);return ctx;}
@@ -133,8 +134,9 @@ async function loadAll(rerender){
     settings:safeRest('company_settings','select=*&company_id=eq.'+cid),
     profiles:safeRest('profiles','select=id,company_id,role_id,full_name,phone,email,section_id,tour_mode,is_active,last_login_at,created_at&company_id=eq.'+cid+'&deleted_at=is.null&order=full_name.asc'),
     roles:safeRest('roles','select=id,code,name_ar&order=sort_order.asc'),
+    cities:safeRest('cities','select=id,name_ar&order=name_ar.asc'),
     sections:safeRest('sections','select=id,company_id,city_id,name_ar,sort_order&order=sort_order.asc'),
-    neighborhoods:safeRest('neighborhoods_geo','select=id,section_id,name_ar,center_lat,center_lng,boundary_geojson,boundary_source,sort_order&order=sort_order.asc,name_ar.asc&limit=500'),
+    neighborhoods:safeRest('neighborhoods_geo','select=id,section_id,parent_neighborhood_id,name_ar,center_lat,center_lng,boundary_geojson,boundary_source,sort_order,is_branching&order=sort_order.asc,name_ar.asc&limit=3000'),
     categories:safeRest('customer_categories','select=id,name_ar,color,icon,default_price_level,sort_order,is_active&company_id=eq.'+cid+'&deleted_at=is.null&order=sort_order.asc'),
     customers:safeRest('customers','select=id,name,owner_name,category_id,main_phone,neighborhood_id,street_address,nearest_landmark,lat,lng,location_accuracy_m,preferred_visit_weekday,preferred_delivery_type,delivery_from,delivery_to,notes,is_general_account,is_active,created_by,created_at&company_id=eq.'+cid+'&deleted_at=is.null&order=name.asc&limit=2000'),
     contacts:safeRest('customer_contacts','select=id,customer_id,contact_role_id,full_name,personal_phone,same_as_main_phone,is_primary,sort_order&company_id=eq.'+cid+'&deleted_at=is.null&order=sort_order.asc&limit=4000'),
@@ -208,17 +210,13 @@ function mapLiveData(){
   var sub=(DB.subscriptions||[])[0]||{};
   var subPlan=(DB.subPlans||[]).filter(function(p){return p.id===sub.plan_id;})[0]||{};
   var cityName=st.default_city_name||'';
-  var savedOp=lstore('captain-operating-cities');
-  var opCities=(Array.isArray(st.operating_cities)&&st.operating_cities.length)?st.operating_cities:((Array.isArray(savedOp)&&savedOp.length)?savedOp:(cityName?[cityName]:[]));
-  var secRows=(DB.sections||[]).filter(function(s){return !s.company_id||s.company_id===ctx.company_id;});
-  var secKey={}; /* uuid -> east/west/rural */
-  SECTIONS=secRows.map(function(s){
-    var key=SECTION_KEY_BY_NAME[s.name_ar]||('sec-'+String(s.id).slice(0,8));
-    secKey[s.id]=key;
-    return {id:key,_uuid:s.id,city:'حمص',name:s.name_ar,dir:[0,0],districts:[]};
-  });
-  if(!SECTIONS.length)SECTIONS=[{id:'east',city:'حمص',name:'أحياء حمص الشرقية',dir:[0,0],districts:[]}];
-  /* ضمان وجود كل محافظة اختارتها الشركة في قائمة المدن بالخريطة (بما فيها طرطوس وغيرها) */
+  /* الاعتماد الحصري على القاعدة الحية (operating_cities من الإعداد الأولي أو لوحة إدارة الشركات) */
+  var opCities=(Array.isArray(st.operating_cities)&&st.operating_cities.length)
+    ?st.operating_cities.filter(Boolean)
+    :(cityName?[cityName]:[]);
+  if(opCities.length)lstore('captain-operating-cities',opCities);
+  var cityNameById={};
+  (DB.cities||[]).forEach(function(c){cityNameById[c.id]=c.name_ar;});
   var GOV_CENTERS={
     'دمشق':[33.5138,36.2765],'ريف دمشق':[33.4800,36.3200],'حلب':[36.2021,37.1343],
     'حمص':[34.7324,36.7137],'حماة':[35.1318,36.7578],'اللاذقية':[35.5317,35.7901],
@@ -226,29 +224,49 @@ function mapLiveData(){
     'الرقة':[35.9528,39.0088],'الحسكة':[36.5025,40.7477],'درعا':[32.6253,36.1051],
     'السويداء':[32.7089,36.5695],'القنيطرة':[33.1256,35.8241]
   };
-  CITIES=Object.keys(GOV_CENTERS).map(function(g){return [g,GOV_CENTERS[g][0],GOV_CENTERS[g][1]];});
+  var allowedGovs=opCities.length?opCities:Object.keys(GOV_CENTERS);
+  CITIES=allowedGovs.filter(function(g){return GOV_CENTERS[g];}).map(function(g){return [g,GOV_CENTERS[g][0],GOV_CENTERS[g][1]];});
+  if(!CITIES.length)CITIES=Object.keys(GOV_CENTERS).map(function(g){return [g,GOV_CENTERS[g][0],GOV_CENTERS[g][1]];});
+
+  var secRows=(DB.sections||[]).filter(function(s){return !s.company_id||s.company_id===ctx.company_id;});
+  var secKey={}; /* uuid -> east/west/rural/... */
+  SECTIONS=[];
+  secRows.forEach(function(s){
+    var realCity=cityNameById[s.city_id]||'حمص';
+    /* عرض أقسام المحافظات المسموحة للشركة فقط */
+    if(opCities.length&&opCities.indexOf(realCity)<0)return;
+    var key=SECTION_KEY_BY_NAME[s.name_ar]||('sec-'+String(s.id).slice(0,8));
+    secKey[s.id]=key;
+    SECTIONS.push({id:key,_uuid:s.id,city:realCity,name:s.name_ar,dir:[0,0],districts:[]});
+  });
   opCities.forEach(function(gov){
     if(!gov)return;
-    var hasSec=SECTIONS.some(function(s){return (s.city||'حمص')===gov;});
+    var hasSec=SECTIONS.some(function(s){return s.city===gov;});
     if(!hasSec&&GOV_CENTERS[gov]){
       SECTIONS.push({id:'gov-'+gov,city:gov,name:'مناطق '+gov,dir:[0,0],districts:[gov]});
       if(!COORDS[gov])COORDS[gov]=GOV_CENTERS[gov];
     }
   });
+  if(!SECTIONS.length)SECTIONS=[{id:'gov-'+(CITIES[0][0]),city:CITIES[0][0],name:'مناطق '+CITIES[0][0],dir:[0,0],districts:[CITIES[0][0]]}];
   DB._secKey=secKey;
   var nbMap={};
   (DB.neighborhoods||[]).forEach(function(n){
     nbMap[n.id]=n;
     var key=secKey[n.section_id];
+    if(!key)return;
     var sec=SECTIONS.filter(function(s){return s.id===key;})[0];
-    if(sec&&sec.districts.indexOf(n.name_ar)<0)sec.districts.push(n.name_ar);
+    if(sec&&!n.parent_neighborhood_id&&sec.districts.indexOf(n.name_ar)<0)sec.districts.push(n.name_ar);
     if(n.center_lat!=null&&n.center_lng!=null)COORDS[n.name_ar]=[Number(n.center_lat),Number(n.center_lng)];
     var ring=ringFromGeoJSON(n.boundary_geojson);
     if(ring)DISTRICT_GEO[n.name_ar]={s:n.boundary_source==='osm'?'osm':'approx',r:ring};
-    n._sectionKey=key||'east';
+    n._sectionKey=key;
   });
   DB._nb=nbMap;
-  if(!SECTIONS.some(function(s){return s.id===state.section;}))state.section=SECTIONS[0].id;
+  if(!CITIES.some(function(c){return c[0]===state.city;}))state.city=CITIES[0][0];
+  var citySecs=SECTIONS.filter(function(s){return s.city===state.city;});
+  if(!citySecs.some(function(s){return s.id===state.section;})){
+    state.section=citySecs.length?citySecs[0].id:SECTIONS[0].id;
+  }
   var curSec=secById(state.section);
   if(allDistricts(curSec).indexOf(state.district)<0){
     var withBoundary=allDistricts(curSec).filter(function(d){return DISTRICT_GEO[d];});
@@ -258,6 +276,7 @@ function mapLiveData(){
   var co=(DB.company||[])[0]||{};
   COMPANY={id:co.id||ctx.company_id,_uuid:co.id||ctx.company_id,name:co.name||ctx.company_name||'',sector:'',city:cityName,operatingCities:opCities,
     phone:co.phone||'',address:co.address||'',invPrefix:st.invoice_number_prefix||'INV',
+    joinCode:co.join_code||(ctx&&ctx.join_code)||'',
     manager:'',plan:subPlan.name_ar||'',planLimit:subPlan.max_representatives||0,repsUsed:0,
     status:co.status==='active'?'مفعلة':(co.status||''),renewal:sub.ends_at?String(sub.ends_at).slice(0,10):'',since:co.created_at?String(co.created_at).slice(0,4):'',
     currencyCode:co.currency_code||'',setupCompleted:st.setup_completed!==false};
@@ -549,19 +568,4 @@ function mapFinance(){
   if((DB.expenseCats||[]).length)EXPENSE_CATS=DB.expenseCats.map(function(c){return c.name_ar;});
   expensesLog=(DB.expenses||[]).map(function(e,i){
     return {id:i+1,_uuid:e.id,title:e.description||'مصروف',cat:expCatById[e.category_id]||'أخرى',
-      _catUuid:e.category_id,amount:Number(e.amount||0),method:e.payment_method||'cash',
-      when:whenLabel(e.expense_date),by:(profMap[e.created_by]||{}).full_name||'',status:e.status};
-  });
-  var matByUuid={};MATERIALS.forEach(function(m){matByUuid[m._uuid]=m;});
-  returnsLog=[];
-  (DB.returns||[]).forEach(function(r){
-    var c=custByUuid[r.customer_id];
-    (DB.returnItems||[]).filter(function(x){return x.stock_return_document_id===r.id;}).forEach(function(x,i){
-      var m=matByUuid[x.item_id];
-      returnsLog.push({id:returnsLog.length+1,_uuid:r.id,customer:c?c.name:'—',mat:m?m.id:'m1',
-        qty:Number(x.quantity||0),reason:x.note||x.condition||r.note||'مرتجع',
-        when:whenLabel(r.created_at),invoiceNo:r.invoice_id?invNoByUuid[r.invoice_id]||null:null,
-        value:Number(x.quantity||0)*(m?m.half:0),rep:(profMap[r.created_by]||{}).full_name||''});
-    });
-  });
-  vanLoads=(DB.movements||[]).filter(function(m){return m.location_type==='vehicle'&&Number(m.quantity||0)>0;}).map(functi
+      _catUuid:e.category_id,amount:Number(e.amount||0),m

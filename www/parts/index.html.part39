@@ -1,4 +1,19 @@
-on(m,i){
+ethod:e.payment_method||'cash',
+      when:whenLabel(e.expense_date),by:(profMap[e.created_by]||{}).full_name||'',status:e.status};
+  });
+  var matByUuid={};MATERIALS.forEach(function(m){matByUuid[m._uuid]=m;});
+  returnsLog=[];
+  (DB.returns||[]).forEach(function(r){
+    var c=custByUuid[r.customer_id];
+    (DB.returnItems||[]).filter(function(x){return x.stock_return_document_id===r.id;}).forEach(function(x,i){
+      var m=matByUuid[x.item_id];
+      returnsLog.push({id:returnsLog.length+1,_uuid:r.id,customer:c?c.name:'—',mat:m?m.id:'m1',
+        qty:Number(x.quantity||0),reason:x.note||x.condition||r.note||'مرتجع',
+        when:whenLabel(r.created_at),invoiceNo:r.invoice_id?invNoByUuid[r.invoice_id]||null:null,
+        value:Number(x.quantity||0)*(m?m.half:0),rep:(profMap[r.created_by]||{}).full_name||''});
+    });
+  });
+  vanLoads=(DB.movements||[]).filter(function(m){return m.location_type==='vehicle'&&Number(m.quantity||0)>0;}).map(function(m,i){
     var mat=matByUuid[m.item_id];
     var veh=(DB.vehicles||[]).filter(function(v){return v.id===m.vehicle_id;})[0]||{};
     return {id:i+1,_uuid:m.id,mat:mat?mat.id:'m1',qty:Number(m.quantity||0),when:timeLabel(m.created_at),
@@ -147,15 +162,34 @@ catById=function(id){
   for(var i=0;i<CATS.length;i++)if(CATS[i].id===id)return CATS[i];
   return CATS[0]||{id:'mini',name:'بقالية',color:'#0B3B4D',icon:'building',n:0};
 };
-/* ===== الدخول الحقيقي بهوية التخيلية: هاتف/إيميل وكلمة مرور، Google، إنشاء شركة، طلب حساب ===== */
+/* ===== الدخول وإعداد الحساب المُهيكل: خطوة واحدة واضحة بلا خلط خيارات ===== */
+state.authStep=state.authStep||'welcome'; /* welcome | signin | signup_choice | join_company | new_company */
 state.loginBy=state.loginBy||'phone';
-state.signupMode=state.signupMode||'company';
 state.remember=true;
+state.verifiedJoinCo=null; /* {id,name,code} */
+
+function loginStatusFooter(){
+  return '<div class="login-status"><div class="ls"><b>'+(navigator.onLine?'متصل':'لا اتصال')+'</b>حالة الاتصال</div>'
+    +'<div class="ls"><b>'+esc(lstore('captain-last-sync')||'—')+'</b>آخر مزامنة</div>'
+    +'<div class="ls"><b>'+fmt(syncQueueItems().length)+' عملية</b>طابور معلق</div></div>';
+}
+
 renderLogin=function(){
-  var t=state.loginTab;
-  var h=tabsHtml([['data','بياناتك'],['google','Google'],['signup','حساب جديد']],t,'loginTab');
-  if(t==='data'){
-    h+='<div class="tabs compact" role="tablist">'
+  var step=state.authStep||'welcome';
+  var h='';
+  if(step==='welcome'){
+    h+='<div dir="rtl" class="card" style="text-align:center;margin-bottom:12px">'
+      +'<div class="b700" style="font-size:16px;margin-bottom:4px">مرحباً بك في <bdi>Captain</bdi> كابتن</div>'
+      +'<div class="muted fs12">اختر ما يناسبك للمتابعة</div></div>'
+      +'<div class="menu-list">'
+      +'<button class="btn amber" onclick="state.authStep=\'signin\';renderLogin()">لدي حساب — تسجيل الدخول</button>'
+      +'<button class="btn primary" onclick="state.authStep=\'signup_choice\';renderLogin()">حساب جديد (شركة أو موظف)</button>'
+      +'</div>';
+  }else if(step==='signin'){
+    h+='<div dir="rtl" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
+      +'<b style="font-size:15px">تسجيل الدخول</b>'
+      +'<button class="linkbtn" onclick="state.authStep=\'welcome\';renderLogin()">رجوع</button></div>'
+      +'<div class="tabs compact" role="tablist">'
       +'<button role="tab" class="'+(state.loginBy==='phone'?'on':'')+'" onclick="state.loginBy=\'phone\';renderLogin()">رقم الجوال</button>'
       +'<button role="tab" class="'+(state.loginBy==='email'?'on':'')+'" onclick="state.loginBy=\'email\';renderLogin()">الإيميل</button></div>';
     if(state.loginBy==='phone')h+=field('رقم الجوال',phoneInputHtml('loginPhone',''));
@@ -163,41 +197,92 @@ renderLogin=function(){
     h+=field('كلمة المرور','<div class="rel"><input class="input" id="loginPass" type="password" autocomplete="current-password" aria-label="كلمة المرور"><button class="iconbtn light pass-eye" onclick="togglePass(\'loginPass\',this)" aria-label="إظهار كلمة المرور">'+ic('eye',20)+'</button></div>')
       +'<div class="switch-row"><div class="grow b700">تذكرني</div>'+switchHtml(state.remember!==false,'state.remember=!state.remember;this.classList.toggle(\'on\',state.remember)','تذكرني')+'</div>'
       +'<button class="btn amber" onclick="doLogin()">دخول</button>'
+      +'<div class="sp12"></div>'
+      +'<button class="btn ghost" onclick="googleSheet()">'+googleIcon(20)+' متابعة بحساب <bdi>Google</bdi></button>'
       +'<div class="center"><button class="linkbtn" onclick="forgotSheet()">نسيت كلمة المرور</button></div>';
-  }else if(t==='google'){
-    h+='<div class="empty"><div class="tile-icon amber">'+googleIcon(26)+'</div><p>الدخول بحساب Google المرتبط بحسابك في الشركة</p>'
-      +'<button class="btn ghost" onclick="googleSheet()">'+googleIcon(20)+' متابعة بحساب Google</button></div>';
-  }else{
-    h+='<div class="tabs compact" role="tablist">'
-      +'<button role="tab" class="'+(state.signupMode==='company'?'on':'')+'" onclick="state.signupMode=\'company\';renderLogin()">إنشاء شركة</button>'
-      +'<button role="tab" class="'+(state.signupMode==='request'?'on':'')+'" onclick="state.signupMode=\'request\';renderLogin()">طلب حساب</button></div>';
-    if(state.signupMode==='company'){
-      h+=field('اسم الشركة','<input class="input" id="suCompany" placeholder="اسم شركتك">')
-        +field('اسم المدير العام','<input class="input" id="suName" placeholder="الاسم الكامل">')
-        +field('رقم الجوال',phoneInputHtml('suPhone',''))
-        +field('الإيميل','<input class="input ltr" id="suEmail" type="email" autocomplete="email" placeholder="name@example.com">')
-        +field('كلمة المرور','<input class="input" id="suPass" type="password" autocomplete="new-password">')
-        +'<button class="btn amber" onclick="doSignupCompany()">إنشاء الشركة والدخول مديرًا عامًا</button>';
-    }else{
-      h+=field('الاسم الكامل','<input class="input" id="rqName" placeholder="الاسم الكامل">')
+  }else if(step==='signup_choice'){
+    h+='<div dir="rtl" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
+      +'<b style="font-size:15px">إنشاء حساب جديد</b>'
+      +'<button class="linkbtn" onclick="state.authStep=\'welcome\';renderLogin()">رجوع</button></div>'
+      +'<div dir="rtl" class="card" style="margin-bottom:10px">'
+      +'<div class="b700">1) موظف تابع لشركة</div>'
+      +'<div class="muted fs12 mt4">تحتاج كود الشركة من مديرك. بعد التسجيل يبقى حسابك بانتظار موافقة مدير شركتك.</div>'
+      +'<button class="btn primary mt8" onclick="state.authStep=\'join_company\';renderLogin()">الانضمام بكود الشركة</button></div>'
+      +'<div dir="rtl" class="card">'
+      +'<div class="b700">2) صاحب شركة جديدة</div>'
+      +'<div class="muted fs12 mt4">ينشئ شركتك الخاصة ويدخلك كمدير عام بتجربة مجانية.</div>'
+      +'<button class="btn amber mt8" onclick="state.authStep=\'new_company\';renderLogin()">إنشاء شركة جديدة</button></div>';
+  }else if(step==='join_company'){
+    var vco=state.verifiedJoinCo;
+    h+='<div dir="rtl" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
+      +'<b style="font-size:15px">انضمام موظف بكود الشركة</b>'
+      +'<button class="linkbtn" onclick="state.authStep=\'signup_choice\';renderLogin()">رجوع</button></div>'
+      +field('كود الشركة (من مدير شركتك)','<div style="display:flex;gap:8px"><input class="input ltr" id="joinCodeInput" value="'+esc(vco?vco.code:'')+'" placeholder="ABC-123" style="text-transform:uppercase"><button class="btn primary sm" style="width:auto;white-space:nowrap" onclick="verifyJoinCode()">تحقق</button></div>');
+    if(vco){
+      h+='<div dir="rtl" class="card" style="border-color:var(--cap-green,#16794B);margin-bottom:10px">'
+        +'<div class="b700" style="color:var(--cap-green,#16794B)">الشركة: '+esc(vco.name)+'</div>'
+        +'<div class="muted fs12">الكود صحيح — أكمل بيانات حسابك أدناه</div></div>'
+        +field('الاسم الكامل','<input class="input text-right" dir="rtl" id="rqName" placeholder="الاسم الكامل">')
         +field('رقم الجوال',phoneInputHtml('rqPhone',''))
-        +field('الإيميل','<input class="input ltr" id="rqEmail" type="email" autocomplete="email" placeholder="name@example.com">')
         +field('الدور المطلوب',sel('rqRole',[['representative','مندوب'],['supervisor','مشرف']],'representative'))
-        +field('الشركة',sel('rqCompany',state.companiesForRequest||[],''))
+        +field('الإيميل','<input class="input ltr" id="rqEmail" type="email" autocomplete="email" placeholder="name@example.com">')
         +field('كلمة المرور','<input class="input" id="rqPass" type="password" autocomplete="new-password">')
-        +'<button class="btn amber" onclick="doSignupRequest()">إرسال طلب الحساب</button>'
-        +'<div class="note12 mt8">يصل طلبك إلى مدير الشركة، ولا تدخل التطبيق قبل موافقته.</div>';
-      if(!state.companiesForRequest)loadCompaniesForRequest();
+        +'<button class="btn amber" onclick="doSignupRequest()">إنشاء الحساب وإرساله لمدير الشركة</button>'
+        +'<div class="sp12"></div>'
+        +'<button class="btn ghost" onclick="doGoogleJoinCompany()">'+googleIcon(20)+' متابعة بحساب <bdi>Google</bdi> لهذه الشركة</button>'
+        +'<div class="note12 mt8" dir="rtl">يصل طلبك إلى مدير شركة <b>'+esc(vco.name)+'</b> مباشرةً، ولا تدخل قبل موافقته.</div>';
     }
+  }else if(step==='new_company'){
+    h+='<div dir="rtl" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
+      +'<b style="font-size:15px">إنشاء شركة جديدة</b>'
+      +'<button class="linkbtn" onclick="state.authStep=\'signup_choice\';renderLogin()">رجوع</button></div>'
+      +field('اسم الشركة','<input class="input text-right" dir="rtl" id="suCompany" placeholder="اسم شركتك">')
+      +field('اسم المدير العام','<input class="input text-right" dir="rtl" id="suName" placeholder="الاسم الكامل">')
+      +field('رقم الجوال',phoneInputHtml('suPhone',''))
+      +field('الإيميل','<input class="input ltr" id="suEmail" type="email" autocomplete="email" placeholder="name@example.com">')
+      +field('كلمة المرور','<input class="input" id="suPass" type="password" autocomplete="new-password">')
+      +'<button class="btn amber" onclick="doSignupCompany()">إنشاء الشركة والدخول مديرًا عامًا</button>'
+      +'<div class="sp12"></div>'
+      +'<button class="btn ghost" onclick="doGoogleNewCompany()">'+googleIcon(20)+' إنشاء الشركة بحساب <bdi>Google</bdi></button>';
   }
-  h+='<div class="login-status"><div class="ls"><b>'+(navigator.onLine?'متصل':'لا اتصال')+'</b>حالة الاتصال</div>'
-    +'<div class="ls"><b>'+esc(lstore('captain-last-sync')||'—')+'</b>آخر مزامنة</div>'
-    +'<div class="ls"><b>'+fmt(syncQueueItems().length)+' عملية</b>طابور معلق</div></div>';
+  h+=loginStatusFooter();
   document.getElementById('loginCard').innerHTML=h;
 };
-async function loadCompaniesForRequest(){
-  /* قائمة الشركات تتطلب جلسة؛ قبلها تظهر فارغة ويُستكمل الطلب بعد إنشاء الحساب */
-  state.companiesForRequest=[];
+
+async function verifyJoinCode(){
+  var code=(document.getElementById('joinCodeInput').value||'').trim().toUpperCase();
+  if(!code){toast('أدخل كود الشركة أولاً');return;}
+  try{
+    toast('جارٍ التحقق من كود الشركة…');
+    var res=await rpc('lookup_company_by_code',{p_code:code});
+    if(!res||!res.found){
+      state.verifiedJoinCo=null;
+      toast('كود الشركة غير صحيح أو الشركة غير نشطة');
+      renderLogin();return;
+    }
+    state.verifiedJoinCo={id:res.id,name:res.name,code:code};
+    toast('تم التحقق: '+res.name);
+    renderLogin();
+  }catch(e){toast('تعذّر التحقق من الكود: '+e.message);}
+}
+
+function doGoogleJoinCompany(){
+  if(!state.verifiedJoinCo){toast('تحقق من كود الشركة أولاً');return;}
+  var name=(document.getElementById('rqName')&&document.getElementById('rqName').value||'').trim();
+  var phone=document.getElementById('rqPhone')?phoneValue('rqPhone'):'';
+  var role=(document.getElementById('rqRole')&&document.getElementById('rqRole').value)||'representative';
+  lstore('captain-pending-onboarding',{mode:'request_code',join_code:state.verifiedJoinCo.code,company_name:state.verifiedJoinCo.name,full_name:name,phone:phone,role_code:role});
+  googleSheet();
+}
+
+function doGoogleNewCompany(){
+  var company=(document.getElementById('suCompany')&&document.getElementById('suCompany').value||'').trim();
+  var name=(document.getElementById('suName')&&document.getElementById('suName').value||'').trim();
+  var phone=document.getElementById('suPhone')?phoneValue('suPhone'):'';
+  if(!company||!name){toast('أدخل اسم الشركة واسم المدير أولاً');return;}
+  if(!checkPhone('suPhone','رقم الجوال',true))return;
+  lstore('captain-pending-onboarding',{mode:'company',company_name:company,full_name:name,phone:phone});
+  googleSheet();
 }
 function phoneToEmail(phone){return phone.replace(/\D/g,'')+'@phone.captain.local';}
 doLogin=async function(){
@@ -302,6 +387,7 @@ doSignupCompany=async function(){
   }catch(e){toast('تعذّر إنشاء الشركة: '+e.message);}
 };
 doSignupRequest=async function(){
+  if(!state.verifiedJoinCo){toast('تحقق من كود الشركة أولاً');return;}
   var name=document.getElementById('rqName').value.trim();
   var email=document.getElementById('rqEmail').value.trim();
   var pass=document.getElementById('rqPass').value;
@@ -312,12 +398,13 @@ doSignupRequest=async function(){
   var phone=phoneValue('rqPhone');
   try{
     var hasSession=await signupAuth(email,pass,{full_name:name,phone:phone});
+    var payload={mode:'request_code',join_code:state.verifiedJoinCo.code,company_name:state.verifiedJoinCo.name,full_name:name,phone:phone,email:email,role_code:role};
     if(!hasSession){
-      lstore('captain-pending-onboarding',{mode:'request',full_name:name,phone:phone,email:email,role_code:role});
-      toast('أُنشئ حسابك — أكّد إيميلك ثم سجّل الدخول ليُرسل طلبك إلى مدير الشركة');
-      state.loginTab='data';state.loginBy='email';renderLogin();return;
+      lstore('captain-pending-onboarding',payload);
+      toast('أُنشئ حسابك — أكّد إيميلك ثم سجّل الدخول ليُرسل طلبك إلى مدير '+state.verifiedJoinCo.name);
+      state.authStep='signin';state.loginBy='email';renderLogin();return;
     }
-    await completePendingOnboarding({mode:'request',full_name:name,phone:phone,email:email,role_code:role});
+    await completePendingOnboarding(payload);
     await afterLogin();
   }catch(e){toast('تعذّر إرسال الطلب: '+e.message);}
 };
@@ -327,16 +414,64 @@ async function completePendingOnboarding(pending){
   try{
     if(p.mode==='company'){
       await rpc('register_company',{p_company_name:p.company_name,p_manager_name:p.full_name,p_phone:p.phone});
-    }else{
-      var companies=await rpc('list_companies_for_request',{});
-      var companyId=p.company_id||(companies&&companies[0]&&companies[0].id);
-      if(!companyId)throw new Error('لا شركة متاحة لطلب الحساب بعد');
+    }else if(p.mode==='request_code'&&p.join_code){
+      var fallbackName=p.full_name||(session&&session.user&&session.user.user_metadata&&session.user.user_metadata.full_name)||'موظف جديد';
+      await rpc('request_account_by_code',{
+        p_join_code:p.join_code,p_full_name:fallbackName,
+        p_phone:p.phone||'',p_email:p.email||(session&&session.user&&session.user.email)||'',
+        p_requested_role:p.role_code||'representative'
+      });
+    }else if(p.company_id){
       await rpc('request_account',{p_full_name:p.full_name,p_phone:p.phone,p_email:p.email,
-        p_requested_role:p.role_code,p_company_id:companyId});
+        p_requested_role:p.role_code,p_company_id:p.company_id});
+    }else{
+      return false;
     }
     lstore('captain-pending-onboarding',null);
     return true;
-  }catch(e){return false;}
+  }catch(e){toast('تعذّر إكمال الربط: '+e.message);return false;}
+}
+function openPostAuthOnboardingSheet(){
+  openSheet('أكمل إعداد حسابك','اختر نوع حسابك للمتابعة',
+    '<div dir="rtl" class="card" style="margin-bottom:10px">'
+    +'<div class="b700">1) موظف تابع لشركة</div>'
+    +'<div class="muted fs12 mt4">أدخل كود الشركة الذي أعطاك إياه مديرك لإرسال طلب الانضمام إليه.</div>'
+    +field('كود الشركة','<input class="input ltr" id="poJoinCode" placeholder="ABC-123" style="text-transform:uppercase">')
+    +field('الاسم الكامل','<input class="input text-right" dir="rtl" id="poEmpName" placeholder="اسمك الكامل">')
+    +field('رقم الجوال','<input class="input ltr" id="poEmpPhone" placeholder="09XXXXXXXX">')
+    +field('الدور المطلوب',sel('poEmpRole',[['representative','مندوب'],['supervisor','مشرف']],'representative'))
+    +'<button class="btn primary" onclick="submitPostAuthJoin()">إرسال الطلب لمدير الشركة</button></div>'
+    +'<div dir="rtl" class="card">'
+    +'<div class="b700">2) إنشاء شركة جديدة</div>'
+    +'<div class="muted fs12 mt4">تبدأ فوراً كمدير عام لشركتك الجديدة.</div>'
+    +field('اسم الشركة','<input class="input text-right" dir="rtl" id="poCoName" placeholder="اسم شركتك">')
+    +field('اسم المدير العام','<input class="input text-right" dir="rtl" id="poMgrName" placeholder="الاسم الكامل">')
+    +field('رقم الجوال','<input class="input ltr" id="poMgrPhone" placeholder="09XXXXXXXX">')
+    +'<button class="btn amber" onclick="submitPostAuthCompany()">إنشاء الشركة</button></div>'
+    +'<div class="sp12"></div><button class="btn ghost" onclick="closeSheet();logout()">تسجيل الخروج</button>');
+}
+async function submitPostAuthJoin(){
+  var code=(document.getElementById('poJoinCode').value||'').trim().toUpperCase();
+  var name=(document.getElementById('poEmpName').value||'').trim();
+  var phone=(document.getElementById('poEmpPhone').value||'').trim();
+  var role=(document.getElementById('poEmpRole').value)||'representative';
+  if(!code||!name){toast('أدخل كود الشركة واسمك الكامل');return;}
+  try{
+    await rpc('request_account_by_code',{p_join_code:code,p_full_name:name,p_phone:phone,p_requested_role:role});
+    closeSheet();
+    await afterLogin();
+  }catch(e){toast('تعذّر إرسال الطلب: '+e.message);}
+}
+async function submitPostAuthCompany(){
+  var company=(document.getElementById('poCoName').value||'').trim();
+  var name=(document.getElementById('poMgrName').value||'').trim();
+  var phone=(document.getElementById('poMgrPhone').value||'').trim();
+  if(!company||!name||!phone){toast('أدخل اسم الشركة واسم المدير ورقم الجوال');return;}
+  try{
+    await rpc('register_company',{p_company_name:company,p_manager_name:name,p_phone:phone});
+    closeSheet();
+    await afterLogin();
+  }catch(e){toast('تعذّر إنشاء الشركة: '+e.message);}
 }
 async function afterLogin(){
   try{await loadContext();}catch(e){ctx=null;}
@@ -353,21 +488,19 @@ async function afterLogin(){
     state.stack=['home'];showScreen('home');
     toast('أهلًا بك، '+ME);
     syncQueueNow(false);
-    /* إعدادات الشركة العامة لأول مرة فقط للمدير الذي أنشأ الشركة */
     if(state.viewRole==='manager'&&COMPANY.setupCompleted===false){
       setTimeout(openFirstTimeSetup,200);
     }
     if(!resumeTourIfAny())getGPSOnce().then(updateGpsMarkers).catch(function(){});
   }else if(ctx&&ctx.status==='pending'){
-    openSheet('طلبك قيد المراجعة','',
-      '<div class="card"><p class="para">وصل طلب حسابك إلى مدير الشركة. ستدخل التطبيق فور موافقته على دورك وقسمك.</p></div>'
+    openSheet('حسابك بانتظار موافقة مدير شركتك','',
+      '<div dir="rtl" class="card"><p class="para">وصل طلب انضمامك إلى مدير الشركة. حالة حسابك الآن: <b>في الانتظار</b>.<br>ستدخل التطبيق تلقائياً فور موافقة مديرك وتحديد دورك وقسمك.</p></div>'
       +'<button class="btn ghost" onclick="closeSheet();logout()">تسجيل الخروج</button>');
     state.stack=['login'];showScreen('login');
+  }else if(session&&session.access_token){
+    state.stack=['login'];showScreen('login');
+    openPostAuthOnboardingSheet();
   }else{
-    openSheet('أكمل إعداد حسابك','',
-      '<div class="card"><p class="para">حسابك لا ينتمي إلى شركة بعد. أنشئ شركتك أو أرسل طلب حساب إلى مدير شركتك.</p></div>'
-      +'<button class="btn amber" onclick="closeSheet();state.loginTab=\'signup\';renderLogin()">إنشاء شركة أو طلب حساب</button>'
-      +'<button class="btn ghost" onclick="closeSheet();logout()">تسجيل الخروج</button>');
     state.stack=['login'];showScreen('login');
   }
 }
@@ -542,150 +675,4 @@ saveVisit=function(){
     var total=roundMoney(visitTotal(c));
     var pay=document.getElementById('visitPay').value;
     if(pay==='credit'&&totalBalance(c)+total>c.credit){
-      toast('هذه الفاتورة تتجاوز سقف دين العميل — السقف '+moneyText(c.credit)+' والرصيد بعدها '+moneyText(totalBalance(c)+total));
-      return;
-    }
-    var seenMats={};
-    for(var vi=0;vi<visitItems.length;vi++){
-      var vit=visitItems[vi];
-      if(vit.qty<=0){toast('كمية كل مادة أكبر من صفر');return;}
-      var vk=vit.mat+'|'+(vit.unit||'');if(seenMats[vk]){toast('المادة مكررة بنفس الوحدة — اجمع كميتها في بند واحد');return;}
-      seenMats[vk]=1;
-    }
-    enqueue('insert',{table:'visits',row:row},'زيارة '+c.name);
-    var invUuid=luuid();
-    enqueue('rpc',{name:'create_invoice',onResult:'invoiceNumber',args:{p_customer:c._uuid,
-      p_items:visitItems.map(function(it){var m=matById(it.mat);var u=unitOf(m,it.unit);return {item_id:m._uuid,item_unit_id:u._itemUnitUuid||null,quantity:it.qty,price_level:tierForCustomer(c)==='half'?'half_wholesale':tierForCustomer(c)};}),
-      p_client_uuid:invUuid,p_discount:0}},'فاتورة '+c.name);
-    if(pay!=='credit'){
-      enqueue('rpc',{name:'record_payment',onResult:'receiptNumber',args:{p_customer:c._uuid,p_amount:total,
-        p_method:pay==='cheque'?'check':pay,p_client_uuid:luuid()}},'قبض '+c.name);
-    }
-    visitItems.forEach(function(it){var m=matById(it.mat);m.van=Math.max(0,m.van-it.qty*unitFactorFor(m,it.unit));});
-    note=note||'فاتورة بقيمة '+moneyText(total)+' — '+payById(pay).name;
-  }else{
-    enqueue('insert',{table:'visits',row:row},'زيارة '+c.name);
-    if(r==='noorder')note=note||reasonName;
-    else if(r==='defer')note=note||DEFER_REASONS[state.visitReason][0];
-    else note=note||CLOSED_REASONS[state.visitReason][0];
-  }
-  c.visits.unshift({result:labels[r],when:gregDate(0),by:ME,proof:state.proof||'بلا إثبات',note:note});
-  c.status=r==='sold'||r==='noorder'?'done':r==='defer'?'waiting':'closed';
-  c.lastDays=0;
-  visitItems=null;state.proof=null;state.proofMatch=null;state.proofDistance=null;
-  afterSave('سُجلت الزيارة: '+labels[r]+' — '+c.name);
-  back();back();
-};
-openInvoice=function(){
-  if(!state.invCustomerId&&customers.length)state.invCustomerId=customers[0].id;
-  go('invoice');
-};
-saveInvoice=function(){
-  var c=state.invType==='customer'?custById(state.invCustomerId):null;
-  var total=invTotal();
-  if(total<=0){toast('أضف بندًا واحدًا على الأقل بكمية أكبر من صفر');return;}
-  if(state.invType!=='customer'){
-    toast('الفاتورة النقدية بلا عميل والحساب العام يحتاجان عميلًا مسجلًا في القاعدة — اختر عميلًا أو أنشئ حسابًا عامًا من العملاء');
-    return;
-  }
-  var paid=parseFloat((document.getElementById('invPaid')||{}).value)||0;
-  var seenInv={};
-  for(var ii=0;ii<state.invItems.length;ii++){
-    var iit=state.invItems[ii];
-    if(iit.qty<=0){toast('كمية كل بند أكبر من صفر');return;}
-    var ik=iit.mat+'|'+(iit.unit||'');if(seenInv[ik]){toast('المادة مكررة بنفس الوحدة — اجمع كميتها في بند واحد');return;}
-    seenInv[ik]=1;
-  }
-  if(c&&state.invPay==='credit'&&totalBalance(c)+(total-paid)>c.credit){
-    toast('هذه الفاتورة تتجاوز سقف دين العميل — السقف '+moneyText(c.credit)+' والرصيد بعدها '+moneyText(totalBalance(c)+(total-paid)));
-    return;
-  }
-  enqueue('rpc',{name:'create_invoice',onResult:'invoiceNumber',args:{p_customer:c._uuid,
-    p_items:state.invItems.map(function(it){var m=matById(it.mat);var u=unitOf(m,it.unit);return {item_id:m._uuid,item_unit_id:u._itemUnitUuid||null,quantity:it.qty,price_level:tierForCustomer(c)==='half'?'half_wholesale':tierForCustomer(c)};}),
-    p_client_uuid:luuid(),p_discount:0}},'فاتورة '+c.name);
-  if(paid>0&&state.invPay!=='credit'){
-    enqueue('rpc',{name:'record_payment',onResult:'receiptNumber',args:{p_customer:c._uuid,p_amount:paid,
-      p_method:state.invPay==='cheque'?'check':state.invPay,p_client_uuid:luuid()}},'قبض '+c.name);
-  }
-  state.invItems.forEach(function(it){var m=matById(it.mat);m.van=Math.max(0,m.van-it.qty*unitFactorFor(m,it.unit));});
-  var itemsCopy=state.invItems.slice();
-  state.invItems=null;
-  afterSave(null);
-  openSheet('حُفظت الفاتورة',esc(c.name),
-    '<div class="card">'+kv('الإجمالي',money(total))+kv('المدفوع',money(paid))+kv('المتبقي',money(total-paid))
-    +kv('طريقة الدفع',payById(state.invPay).name)
-    +kv('رقم الفاتورة',state.lastInvoiceNumber?'<span class="ltr">'+state.lastInvoiceNumber+'</span>':'يُمنح من الخادم عند المزامنة')+'</div>'
-    +'<div class="menu-list"><button class="btn primary" onclick="closeSheet();go(\'invoices\')">المبيعات والفواتير</button>'
-    +'<button class="btn ghost" onclick="closeSheet();back()">رجوع</button></div>');
-};
-saveCollect=function(no){
-  var inv=invByNo(no);
-  var amount=parseFloat((document.getElementById('collectAmount')||{}).value)||0;
-  var method=(document.getElementById('collectMethod')||{}).value||'cash';
-  if(!inv||amount<=0){toast('أدخل مبلغ القبض');return;}
-  enqueue('rpc',{name:'record_payment',onResult:'receiptNumber',args:{p_customer:inv._customerUuid,
-    p_amount:amount,p_method:method==='cheque'?'check':method,p_client_uuid:luuid(),p_invoice_id:inv._uuid||null}},'قبض '+inv.who);
-  inv.paid=(inv.paid||0)+amount;
-  inv.payments=inv.payments||[];
-  inv.payments.push({amount:amount,method:method,when:'اليوم',by:ME});
-  closeSheet();afterSave('سُجل قبض '+moneyText(amount)+' من '+inv.who+' — رقم السند من الخادم عند المزامنة');
-  renderScreen(state.screen);
-};
-doCancelInvoice=function(no){
-  var inv=invByNo(no);
-  var reason=(document.getElementById('cancelReason')||{}).value||'';
-  if(inv&&inv._uuid)enqueue('rpc',{name:'cancel_invoice',args:{p_invoice:inv._uuid,p_reason:reason||null}},'إلغاء فاتورة '+no);
-  if(inv){inv.status='cancelled';inv.cancelledBy=ME;inv.cancelReason=reason;}
-  closeSheet();afterSave('أُلغيت الفاتورة '+fmt(no)+' وعُكس أثرها المخزني والمالي');
-  renderScreen(state.screen);
-};
-saveReturnFromInvoice=function(no){
-  var inv=invByNo(no);
-  var qty=parseFloat((document.getElementById('retInvQty')||{}).value)||0;
-  if(!inv||qty<=0){toast('أدخل كمية المرتجع');return;}
-  var m=matById((document.getElementById('retInvMat')||{}).value);
-  var docId=luuid();
-  if(m)enqueue('rpc',{name:'create_customer_return',args:{p_customer:inv._customerUuid,p_invoice:inv._uuid,
-    p_items:[{item_id:m._uuid,quantity:qty,unit_price:m.half,condition:'good'}],p_note:'مرتجع من فاتورة',p_client_uuid:docId}},'مرتجع '+inv.who);
-  closeSheet();afterSave('سُجل المرتجع من فاتورة '+inv.who);
-  renderScreen(state.screen);
-};
-function ensureUnitRow(name){
-  var row=(DB.units||[]).filter(function(u){return u.name_ar===name;})[0];
-  if(!row){
-    var id=luuid();
-    enqueue('insert',{table:'units_of_measure',row:{id:id,company_id:ctx.company_id,name_ar:name}},'وحدة '+name);
-    row={id:id,name_ar:name};DB.units=DB.units||[];DB.units.push(row);
-  }
-  return row;
-}
-saveMaterial=function(){
-  var name=document.getElementById('matName').value.trim();
-  if(!name){toast('أدخل اسم المادة');return;}
-  function num(id){var el=document.getElementById(id);return el?parseFloat(el.value)||0:0;}
-  var unit=document.getElementById('matUnit').value;
-  var subUnit=document.getElementById('matSubUnit').value;
-  var factor=parseFloat(document.getElementById('matFactor').value);
-  if(!factor||factor<=0){toast('أدخل معامل التحويل بنفسك: كم '+subUnit+' تساوي '+unit);return;}
-  if(unit===subUnit&&factor!==1){toast('الوحدة الرئيسية والفرعية مختلفتان أو المعامل 1');return;}
-  /* وحدات البيع: الرئيسية بمعاملها، الفرعية أساسية بمعامل 1، وإضافية اختيارية
-     (طرد/علبة) بمعاملها، ولكل وحدة أسعارها المكررة الخاصة بها */
-  var saleUnits=[
-    {name:unit,factor:factor,isDefault:true,
-     wholesale:num('matWholesale'),half:num('matHalf'),consumer:num('matConsumer')}
-  ];
-  if(subUnit!==unit)saleUnits.push({name:subUnit,factor:1,isDefault:false,
-    wholesale:num('matSubWholesale'),half:num('matSubHalf'),consumer:num('matSubConsumer')});
-  var unit3El=document.getElementById('matUnit3');
-  var unit3=unit3El?unit3El.value:'';
-  if(unit3&&unit3!==unit&&unit3!==subUnit){
-    var f3=parseFloat((document.getElementById('matFactor3')||{}).value)||0;
-    if(f3<=0){toast('أدخل معامل تحويل الوحدة الإضافية: كم '+subUnit+' تساوي');return;}
-    saleUnits.push({name:unit3,factor:f3,isDefault:false,
-      wholesale:num('mat3Wholesale'),half:num('mat3Half'),consumer:num('mat3Consumer')});
-  }
-  var data={name:name,code:document.getElementById('matCode').value.trim(),
-    cat:document.getElementById('matCat').value,unit:unit,subUnit:subUnit,factor:factor,
-    buy:num('matBuy'),wholesale:saleUnits[0].wholesale,half:saleUnits[0].half,consumer:saleUnits[0].consumer};
-  var subRow=ensureUnitRow(subUnit);
-  var catRow=(DB.itemCa
+      toast('هذه الفاتورة تتجاوز سقف دين الع
