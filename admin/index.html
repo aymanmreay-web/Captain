@@ -1395,7 +1395,7 @@ async function smartFetchOsmStreetsScope(scope){
     }));
     if(!batch.length){ toast('لم يُعثر على شوارع في هذه المنطقة'); return; }
     const res = await rpc('platform_import_streets_batch',{p_neighborhood:targetNbId,p_streets:batch});
-    toast(`تم جلب ${fmt(res&&res.inserted||0)} شارع جديد${res&&res.unmatched?` (غير مطابقة: ${fmt(res.unmatched)})`:''}`);
+    toast(`تم جلب ${fmt(res&&res.inserted||0)} شارع جديد${res&&res.skipped?` (متخطّى/مكرر: ${fmt(res.skipped)})`:''}`);
     await reloadData();
   }catch(e){ toast('تعذّر الجلب الذكي: '+e.message); }
 }
@@ -1405,26 +1405,28 @@ async function bulkDeleteStreetsScope(scope){
   const label = scope==='neighborhood'?'هذا الحي' : scope==='section'?'هذا القسم' : 'هذه المدينة';
   if(!confirm(`هل أنت متأكد من مسح جميع شوارع ${label}؟`)) return;
   try{
-    const res = await rpc('platform_delete_streets_scope', { p_scope: scope, p_id: id });
+    const res = await rpc('platform_delete_streets_scope', { p_scope: scope, p_target_id: id });
     toast(`تم مسح ${fmt(res&&res.deleted||0)} شارع`);
     await reloadData();
   }catch(e){ toast('تعذّر المسح: '+e.message); }
 }
 async function dedupeStreetsScope(){
-  const nbId = state.streetScopeView==='neighborhood' ? (geoSelectedNbId||null) : null;
-  const secId = state.streetScopeView==='section' ? (geoSelectedSectionId||null) : null;
+  const scope = state.streetScopeView==='section' ? 'section' : 'neighborhood';
+  const targetId = scope==='section' ? (geoSelectedSectionId||null) : (geoSelectedNbId||null);
+  if(!targetId){ toast('اختر الحي أو القسم أولاً'); return; }
   try{
-    const res = await rpc('platform_dedupe_streets', { p_neighborhood: nbId, p_section: secId });
-    toast(`تم حذف ${fmt(res&&res.deleted||0)} شارع مكرر`);
+    const res = await rpc('platform_dedupe_streets', { p_scope: scope, p_target_id: targetId });
+    toast(`تم حذف ${fmt(res&&res.removed_duplicates||0)} شارع مكرر`);
     await reloadData();
   }catch(e){ toast('تعذّر إزالة التكرارات: '+e.message); }
 }
 async function renumberStreetsScope(){
-  const nbId = state.streetScopeView==='neighborhood' ? (geoSelectedNbId||null) : null;
-  const secId = state.streetScopeView==='section' ? (geoSelectedSectionId||null) : null;
+  const scope = state.streetScopeView==='section' ? 'section' : 'neighborhood';
+  const targetId = scope==='section' ? (geoSelectedSectionId||null) : (geoSelectedNbId||null);
+  if(!targetId){ toast('اختر الحي أو القسم أولاً'); return; }
   try{
-    const res = await rpc('platform_renumber_streets', { p_neighborhood: nbId, p_section: secId });
-    toast(`تم إعادة ترقيم ${fmt(res&&res.renumbered||0)} شارع (M/S/D)`);
+    const res = await rpc('platform_renumber_streets', { p_scope: scope, p_target_id: targetId });
+    toast(`تم إعادة ترقيم ${fmt(res&&res.updated||0)} شارع (M/S/D)`);
     await reloadData();
   }catch(e){ toast('تعذّر الترقيم: '+e.message); }
 }
