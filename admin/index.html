@@ -242,14 +242,15 @@ const rpc = (fn, args={}) => api(`/rest/v1/rpc/${fn}`, { method:'POST', body: ar
 async function safeRest(t, q=''){ try{ return (await rest(t,q)) || []; }catch{ return []; } }
 
 async function loadAll(){
-  const [companies, subscriptions, plans, payments, geoRequests, cities, sections, neighborhoods, tickets, releases, appSettings] = await Promise.all([
+  let sections = await safeRest('sections_geo', 'select=id,city_id,name_ar,sort_order,boundary_geojson,boundary_source,center_lat,center_lng&company_id=is.null&order=sort_order.asc');
+  if(!sections.length) sections = await safeRest('sections', 'select=id,city_id,name_ar,sort_order&company_id=is.null&order=sort_order.asc');
+  const [companies, subscriptions, plans, payments, geoRequests, cities, neighborhoods, tickets, releases, appSettings] = await Promise.all([
     safeRest('companies', 'select=*&order=created_at.desc'),
     safeRest('company_subscriptions', 'select=*&order=created_at.desc'),
     safeRest('subscription_plans', 'select=*&order=sort_order.asc'),
     safeRest('subscription_payments', 'select=*&order=created_at.desc&limit=100'),
     safeRest('geography_requests', 'select=*&order=created_at.desc&limit=200'),
     safeRest('cities', 'select=id,name_ar&order=name_ar.asc'),
-    safeRest('sections', 'select=id,city_id,name_ar,sort_order&company_id=is.null&order=sort_order.asc'),
     safeRest('neighborhoods_geo', 'select=id,section_id,parent_neighborhood_id,name_ar,center_lat,center_lng,boundary_geojson,boundary_source,sort_order,is_branching&order=sort_order.asc,name_ar.asc&limit=2000'),
     safeRest('platform_support_tickets', 'select=*&order=created_at.desc&limit=200'),
     safeRest('app_releases', 'select=*&order=created_at.desc&limit=50'),
@@ -628,7 +629,8 @@ let geoSelectedSectionId = '';
 let geoSelectedRuralZone = 'all';
 let geoSelectedNbId = '';
 let geoSelectedSubNbId = '';
-let geoViewMode = 'section'; // 'section' (colorful full section + mask + hatched gaps) | 'single'
+let geoViewMode = 'section'; // 'section' | 'single'
+let geoEditScope = 'neighborhood'; // 'section' | 'neighborhood'
 
 const RURAL_ZONES = {
   west: { label:'الريف الغربي', names:['فيروزة','زيدل','تلكلخ','شين','الحواش','الناصرة','مرمريتا','الحصن','مشتى عازار','رباح','حديدة','خربة تين نور','القبو','الربوة','المزينة','تلدو (الحولة)','كفرلاها (الحولة)','تل ذهب (الحولة)'] },
@@ -707,6 +709,7 @@ function renderGeo(){
       <div class="sec-title" style="margin-top:0">
         <span>خريطة إدارة الحدود — ${esc(curSection?curSection.name_ar:'')}</span>
         <div class="btn-row">
+          <button class="btn ${geoEditScope==='section'?'amber':'ghost'} sm" onclick="toggleSectionBoundaryMode()">${geoEditScope==='section'?'العودة لرسم الأحياء':(curSection&&curSection.boundary_geojson?'تعديل حدود القسم العامة':'+ رسم حدود القسم العامة')}</button>
           <button class="btn ${geoViewMode==='section'?'primary':'ghost'} sm" onclick="geoViewMode='section';drawGeoMapLayers();renderApp()">عرض القسم كاملاً (ألوان + قناع)</button>
           <button class="btn ${geoViewMode==='single'?'primary':'ghost'} sm" onclick="geoViewMode='single';drawGeoMapLayers();renderApp()">تركيز حي محدد</button>
           <button class="btn ghost sm" onclick="toggleGeoTileLayer()">${geoLayerType==='street'?'قمر صناعي':'خريطة شوارع'}</button>
@@ -747,9 +750,21 @@ function renderGeo(){
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;font-size:13px">
           <input type="checkbox" ${branching?'checked':''} onchange="toggleNeighborhoodBranching('${parentNb.id}', this.checked)" style="width:18px;height:18px;accent-color:var(--navy)">
-          <span>حي متفرع يضم أحياء أخرى (مثل ${esc(parentNb.name_ar)})</span>
+          <span>حي متفرع يضم أحياء أخرى</span>
         </label>
-        ${branching ? `<button class="btn amber sm" onclick="openGeoAddModal('sub')">+ حي فرعي داخل ${esc(parentNb.name_ar)}</button>` : ''}
+        <div class="btn-row">
+          ${(() => {
+            const target = neighborhoods.find(x => x.id === activeGeoTargetId());
+            if(!target) return '';
+            const eligibleParents = neighborhoods.filter(x => x.section_id === geoSelectedSectionId && !x.parent_neighborhood_id && isBranchingNb(x) && x.id !== target.id);
+            if(!eligibleParents.length && !target.parent_neighborhood_id) return '';
+            return `<select class="select" style="width:auto;min-height:34px;padding:4px 10px;font-size:12px" onchange="moveNeighborhoodParent('${target.id}', this.value)">
+              <option value="" ${!target.parent_neighborhood_id?'selected':''}>مستقل (حي أساسي)</option>
+              ${eligibleParents.map(ep => `<option value="${ep.id}" ${target.parent_neighborhood_id===ep.id?'selected':''}>نقل داخل «${esc(ep.name_ar)}»</option>`).join('')}
+            </select>`;
+          })()}
+          ${branching ? `<button class="btn amber sm" onclick="openGeoAddModal('sub')">+ حي فرعي داخل ${esc(parentNb.name_ar)}</button>` : ''}
+        </div>
       </div>` : ''}
 
       ${branching ? `
@@ -763,16 +778,16 @@ function renderGeo(){
       </div>` : ''}
 
       <div class="btn-row" style="margin-bottom:10px">
-        <span class="badge ${selTarget && selTarget.boundary_geojson ? 'green' : 'red'}">${selTarget ? (geoSelectedSubNbId ? 'فرعي: ' : 'أساسي: ') + esc(selTarget.name_ar) + ' — ' + (selTarget.boundary_geojson ? '✓ مرسوم' : '✕ بلا حدود') : 'اختر حيّاً'}</span>
-        ${selTarget && selTarget.boundary_geojson ? `<button class="btn amber sm" onclick="loadExistingBoundaryForEdit()">تعديل نقاط الحدود بالسحب</button>` : ''}
-        <span class="muted fs12">انقر لإضافة نقطة • اسحب أي نقطة لتعديل موقعها • كليك يمين لحذف نقطة</span>
+        ${geoEditScope === 'section'
+          ? `<span class="badge amber">وضع رسم حدود القسم: ${esc(curSection?curSection.name_ar:'')} ${curSection&&curSection.boundary_geojson?'(✓ محفوظة — اسحب للتعديل)':'(✕ غير مرسومة)'}</span>`
+          : `<span class="badge ${selTarget && selTarget.boundary_geojson ? 'green' : 'red'}">${selTarget ? (geoSelectedSubNbId ? 'فرعي: ' : 'أساسي: ') + esc(selTarget.name_ar) + ' — ' + (selTarget.boundary_geojson ? '✓ مرسوم' : '✕ بلا حدود') : 'اختر حيّاً'}</span>`}
+        ${(geoEditScope==='section' ? (curSection&&curSection.boundary_geojson) : (selTarget && selTarget.boundary_geojson)) ? `<button class="btn amber sm" onclick="loadExistingBoundaryForEdit()">تعديل نقاط الحدود بالسحب</button>` : ''}
+        <span class="muted fs12">انقر لإضافة نقطة • اسحب أي نقطة • انقر «+» بين نقطتين • كليك يمين للحذف</span>
         <span class="badge navy" id="geoDraftCount">${fmt(geoEditPoints.length)} نقطة</span>
         <button class="btn ghost sm" onclick="undoGeoPoint()">تراجع</button>
         <button class="btn ghost sm" onclick="clearGeoDraft();drawGeoMapLayers()">مسح</button>
-        <label class="fs12 b700" style="display:flex;align-items:center;gap:6px;cursor:pointer">
-          <input type="checkbox" id="geoClipOverlap" checked> قصّ التداخل تلقائياً
-        </label>
-        <button class="btn primary sm" onclick="saveGeoBoundary()">حفظ الحدود فوراً للتطبيق</button>
+        ${geoEditScope==='neighborhood' ? `<label class="fs12 b700" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="geoClipOverlap" checked> قصّ التداخل تلقائياً</label>` : ''}
+        <button class="btn primary sm" onclick="saveGeoBoundary()">${geoEditScope==='section'?'حفظ حدود القسم العامة':'حفظ الحدود فوراً للتطبيق'}</button>
       </div>
 
       <div id="geoAdminMap" class="geo-map-box"></div>
@@ -888,15 +903,23 @@ function drawGeoMapLayers(){
       });
     });
 
-    // Outer dim mask + gray cross-hatched unmapped gaps box for the selected section
-    if(mappedRings.length && geoViewMode === 'section'){
+    // Use REAL section boundary polygon if drawn; otherwise fall back to bounding box around mapped neighborhoods
+    const secRing = curSection ? geoRingFromJSON(curSection.boundary_geojson) : null;
+    if(secRing && geoViewMode === 'section'){
+      const world = [[-85,-180],[-85,180],[85,180],[85,-180]];
+      L.polygon([world, secRing], { color:'transparent', fillColor:'#072633', fillOpacity:0.48, interactive:false }).addTo(geoLayerGroup);
+      L.polygon([secRing, ...mappedRings], { color:'#7F8C8D', weight:2.2, dashArray:'7 5', fillColor:'url(#capHatch)', fillOpacity:0.75, interactive:false }).addTo(geoLayerGroup);
+      focusBounds = L.polygon(secRing).getBounds();
+    } else if(mappedRings.length && geoViewMode === 'section'){
       const padLat = 0.004, padLng = 0.004;
       const box = [[minLat-padLat,minLng-padLng],[minLat-padLat,maxLng+padLng],[maxLat+padLat,maxLng+padLng],[maxLat+padLat,minLng-padLng]];
       const world = [[-85,-180],[-85,180],[85,180],[85,-180]];
       L.polygon([world, box], { color:'transparent', fillColor:'#072633', fillOpacity:0.45, interactive:false }).addTo(geoLayerGroup);
-      // Gray dashed border + gray X cross-hatch for any area NOT covered by a neighborhood
       L.polygon([box, ...mappedRings], { color:'#7F8C8D', weight:2, dashArray:'7 5', fillColor:'url(#capHatch)', fillOpacity:0.75, interactive:false }).addTo(geoLayerGroup);
       focusBounds = L.latLngBounds([minLat-padLat,minLng-padLng],[maxLat+padLat,maxLng+padLng]);
+    } else if(secRing && geoEditScope === 'section'){
+      focusBounds = L.polygon(secRing).getBounds();
+      L.polygon(secRing, { color:'#E5A020', weight:2.5, dashArray:'6 4', fillOpacity:0.06, interactive:false }).addTo(geoLayerGroup);
     }
 
     list.forEach((n, idx) => {
@@ -924,27 +947,74 @@ function drawGeoMapLayers(){
   drawGeoDraft();
 }
 
+function toggleSectionBoundaryMode(){
+  if(geoEditScope === 'section'){
+    geoEditScope = 'neighborhood';
+    clearGeoDraft();
+    renderApp();
+  } else {
+    geoEditScope = 'section';
+    clearGeoDraft();
+    const curSec = state.data.sections.find(s => s.id === geoSelectedSectionId);
+    if(curSec && curSec.boundary_geojson){
+      const ring = geoRingFromJSON(curSec.boundary_geojson);
+      if(ring && ring.length >= 3){
+        const pts = ring.slice();
+        if(pts.length > 3 && pts[0][0]===pts[pts.length-1][0] && pts[0][1]===pts[pts.length-1][1]) pts.pop();
+        geoEditPoints = pts;
+      }
+    }
+    toast('وضع رسم حدود القسم العامة — انقر لوضع نقاط حول القسم ثم اضغط حفظ حدود القسم العامة');
+    renderApp();
+  }
+}
+
+async function moveNeighborhoodParent(nbId, parentId){
+  try{
+    await rpc('platform_move_neighborhood_parent', {
+      p_neighborhood: nbId,
+      p_parent_neighborhood_id: parentId || null
+    });
+    if(parentId){
+      geoSelectedNbId = parentId;
+      geoSelectedSubNbId = nbId;
+      toast('تم نقل الحي ليصبح فرعياً داخل الحي المتفرع');
+    } else {
+      geoSelectedNbId = nbId;
+      geoSelectedSubNbId = '';
+      toast('تم فصل الحي وإرجاعه كحي أساسي مستقل');
+    }
+    clearGeoDraft();
+    await reloadData();
+  }catch(e){ toast('تعذّر نقل الحي: ' + e.message); }
+}
+
 function loadExistingBoundaryForEdit(){
-  const targetId = activeGeoTargetId();
-  const nb = state.data.neighborhoods.find(n => n.id === targetId);
-  if(!nb || !nb.boundary_geojson){
-    toast('لا توجد حدود محفوظة لهذا الحي بعد — انقر على الخريطة للرسم');
+  let geo = null;
+  if(geoEditScope === 'section'){
+    const sec = state.data.sections.find(s => s.id === geoSelectedSectionId);
+    geo = sec ? sec.boundary_geojson : null;
+  } else {
+    const nb = state.data.neighborhoods.find(n => n.id === activeGeoTargetId());
+    geo = nb ? nb.boundary_geojson : null;
+  }
+  if(!geo){
+    toast('لا توجد حدود محفوظة بعد — انقر على الخريطة للرسم');
     return;
   }
-  const ring = geoRingFromJSON(nb.boundary_geojson);
+  const ring = geoRingFromJSON(geo);
   if(!ring || ring.length < 3){
     toast('الحدود المحفوظة غير قابلة للتحرير');
     return;
   }
-  // Drop closing duplicate vertex if same as first
   const pts = ring.slice();
   if(pts.length > 3 && pts[0][0] === pts[pts.length-1][0] && pts[0][1] === pts[pts.length-1][1]){
     pts.pop();
   }
   geoEditPoints = pts;
-  geoViewMode = 'single';
+  if(geoEditScope !== 'section') geoViewMode = 'single';
   drawGeoMapLayers();
-  toast('تم تحميل '+fmt(geoEditPoints.length)+' نقطة — اسحب أي نقطة للتعديل الفوري أو كليك يمين لحذفها');
+  toast('تم تحميل '+fmt(geoEditPoints.length)+' نقطة — اسحب أي نقطة أو انقر + لإضافة زاوية');
 }
 
 function drawGeoDraft(){
@@ -1043,14 +1113,29 @@ async function toggleNeighborhoodBranching(id, isBranching){
 }
 
 async function saveGeoBoundary(){
-  const targetId = activeGeoTargetId();
-  if(!targetId){ toast('اختر حيّاً أولاً'); return; }
-  if(geoEditPoints.length < 3){ toast('انقر 3 نقاط على الأقل حول حدود الحي'); return; }
+  if(geoEditPoints.length < 3){ toast('انقر 3 نقاط على الأقل حول الحدود'); return; }
   const ring = geoEditPoints.map(p => [p[1], p[0]]);
   ring.push(ring[0].slice());
+  if(geoEditScope === 'section'){
+    if(!geoSelectedSectionId){ toast('اختر قسماً أولاً'); return; }
+    try{
+      toast('جارٍ حفظ حدود القسم العامة...');
+      await rpc('platform_save_section_boundary', {
+        p_section: geoSelectedSectionId,
+        p_geojson: { type:'Polygon', coordinates:[ring] }
+      });
+      geoEditScope = 'neighborhood';
+      clearGeoDraft();
+      toast('حُفظت حدود القسم العامة — كل حي يُرسم في هذا القسم سيُقص تلقائياً داخلها!');
+      await reloadData();
+    }catch(e){ toast('تعذّر حفظ حدود القسم: ' + e.message); }
+    return;
+  }
+  const targetId = activeGeoTargetId();
+  if(!targetId){ toast('اختر حيّاً أولاً'); return; }
   const clip = document.getElementById('geoClipOverlap') ? document.getElementById('geoClipOverlap').checked : true;
   try{
-    toast(geoSelectedSubNbId ? 'جارٍ حفظ الحدود داخل الحي الأساسي وقصّ التداخل...' : 'جارٍ حفظ الحدود وقصّ التداخل...');
+    toast(geoSelectedSubNbId ? 'جارٍ حفظ الحدود داخل الحي الأساسي وقصّ التداخل...' : 'جارٍ حفظ الحدود داخل القسم وقصّ التداخل...');
     await rpc('platform_save_neighborhood_boundary', {
       p_neighborhood: targetId,
       p_geojson: { type:'Polygon', coordinates:[ring] },
