@@ -5,3 +5,6 @@ android/build/
 *.jks
 *.p12
 .secrets
+docs/my cli/
+**/__pycache__/
+*.pyc
