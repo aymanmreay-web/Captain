@@ -12687,6 +12687,14 @@ savePlan=async function(){
   else afterSave('حُفظت الخطة في طابور المزامنة: '+fmt(picked.length)+' حي و'+fmt(custCount)+' عميلًا');
   renderPlans();
 };
+visibleCustomers=function(list){
+  if(state.viewRole==='manager')return list.slice();
+  if(state.viewRole==='supervisor'){
+    var secs=reps.filter(function(r){return teamRepNames().indexOf(r.name)>-1;}).map(function(r){return r.section;});
+    return list.filter(function(c){return secs.indexOf(c.section)>-1||myBalance(c)!==null;});
+  }
+  return list.slice();
+};
 
 /* ===== نظام واجهة الشاشات التسع المحسنة (قبل/بعد المعتمدة) ===== */
 (function(){
