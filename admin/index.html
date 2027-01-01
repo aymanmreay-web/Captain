@@ -782,6 +782,8 @@ function renderGeo(){
           ? `<span class="badge amber">وضع رسم حدود القسم: ${esc(curSection?curSection.name_ar:'')} ${curSection&&curSection.boundary_geojson?'(✓ محفوظة — اسحب للتعديل)':'(✕ غير مرسومة)'}</span>`
           : `<span class="badge ${selTarget && selTarget.boundary_geojson ? 'green' : 'red'}">${selTarget ? (geoSelectedSubNbId ? 'فرعي: ' : 'أساسي: ') + esc(selTarget.name_ar) + ' — ' + (selTarget.boundary_geojson ? '✓ مرسوم' : '✕ بلا حدود') : 'اختر حيّاً'}</span>`}
         ${(geoEditScope==='section' ? (curSection&&curSection.boundary_geojson) : (selTarget && selTarget.boundary_geojson)) ? `<button class="btn amber sm" onclick="loadExistingBoundaryForEdit()">تعديل نقاط الحدود بالسحب</button>` : ''}
+        ${geoEditScope==='neighborhood' && selTarget && selTarget.boundary_geojson ? `<button class="btn ghost sm" onclick="undoLastSavedBoundary('${selTarget.id}')">استعادة آخر حدود سابقة</button>` : ''}
+        ${geoEditScope==='neighborhood' && selTarget && selTarget.boundary_geojson ? `<button class="btn ghost sm" onclick="openTransferBoundaryModal('${selTarget.id}')">نقل الحدود لحي آخر</button>` : ''}
         <span class="muted fs12">انقر لإضافة نقطة • اسحب أي نقطة • انقر «+» بين نقطتين • كليك يمين للحذف</span>
         <span class="badge navy" id="geoDraftCount">${fmt(geoEditPoints.length)} نقطة</span>
         <button class="btn ghost sm" onclick="undoGeoPoint()">تراجع</button>
@@ -1133,6 +1135,10 @@ async function saveGeoBoundary(){
   }
   const targetId = activeGeoTargetId();
   if(!targetId){ toast('اختر حيّاً أولاً'); return; }
+  const targetNb = state.data.neighborhoods.find(n => n.id === targetId);
+  if(targetNb && targetNb.boundary_geojson){
+    if(!confirm(`تنبيه: الحي «${targetNb.name_ar}» لديه حدود محفوظة مسبقاً.\nهل أنت متأكد أنك تريد استبدال حدود «${targetNb.name_ar}» بالرسم الحالي؟`)) return;
+  }
   const clip = document.getElementById('geoClipOverlap') ? document.getElementById('geoClipOverlap').checked : true;
   try{
     toast(geoSelectedSubNbId ? 'جارٍ حفظ الحدود داخل الحي الأساسي وقصّ التداخل...' : 'جارٍ حفظ الحدود داخل القسم وقصّ التداخل...');
@@ -1145,6 +1151,42 @@ async function saveGeoBoundary(){
     toast('حُفظت حدود الحي بنجاح — وستنعكس فوراً في تطبيق الأندرويد!');
     await reloadData();
   }catch(e){ toast('تعذّر الحفظ: ' + e.message); }
+}
+
+async function undoLastSavedBoundary(nbId){
+  try{
+    await rpc('platform_undo_neighborhood_boundary', { p_neighborhood: nbId });
+    toast('تمت استعادة آخر حدود محفوظة لهذا الحي');
+    clearGeoDraft();
+    await reloadData();
+  }catch(e){ toast('لا توجد نسخة سابقة محفوظة في السجل: ' + e.message); }
+}
+
+function openTransferBoundaryModal(fromId){
+  const fromNb = state.data.neighborhoods.find(n => n.id === fromId);
+  if(!fromNb) return;
+  const targets = state.data.neighborhoods.filter(n => n.section_id === fromNb.section_id && n.id !== fromId && !n.parent_neighborhood_id);
+  openModal(`نقل حدود «${fromNb.name_ar}» إلى حي آخر`, 'تُستخدم إذا رسمت الحدود على حي بالخطأ', `
+    <div class="card">
+      <div class="field"><label>اختر الحي الصحيح</label>
+        <select class="select" id="trTargetNb">
+          ${targets.map(t => `<option value="${t.id}">${esc(t.name_ar)} ${t.boundary_geojson?'(عليه حدود)':'(بلا حدود)'}</option>`).join('')}
+        </select>
+      </div>
+      <button class="btn primary full" onclick="submitTransferBoundary('${fromId}')">نقل الحدود الآن</button>
+    </div>`);
+}
+
+async function submitTransferBoundary(fromId){
+  const toId = document.getElementById('trTargetNb').value;
+  if(!toId) return;
+  try{
+    await rpc('platform_transfer_neighborhood_boundary', { p_from_neighborhood: fromId, p_to_neighborhood: toId });
+    geoSelectedNbId = toId;
+    closeModal();
+    toast('تم نقل الحدود إلى الحي الصحيح بنجاح');
+    await reloadData();
+  }catch(e){ toast('تعذّر النقل: ' + e.message); }
 }
 
 function openGeoAddModal(kind){
