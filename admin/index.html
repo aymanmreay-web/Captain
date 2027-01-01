@@ -117,6 +117,8 @@ tr:last-child td{border-bottom:0}
 .modal-head h3{margin:0;font-size:18px;font-weight:900;color:var(--navy)}
 .toast{position:fixed;bottom:20px;inset-inline:16px;max-width:520px;margin:0 auto;background:var(--navy-dark);color:#fff;border-radius:12px;padding:12px 16px;font-weight:700;z-index:3500;opacity:0;pointer-events:none;transition:.2s;text-align:center;box-shadow:var(--shadow-float)}
 .geo-map-box{height:500px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:#e8eef1;position:relative;z-index:1;isolation:isolate}
+.geo-map-wrap.is-fs{position:fixed!important;inset:0!important;z-index:2600!important;border-radius:0!important;margin:0!important;display:flex;flex-direction:column;height:100dvh!important;width:100vw!important;overflow-y:auto!important;padding:12px!important}
+.geo-map-wrap.is-fs .geo-map-box{flex:1 1 auto;min-height:420px;height:auto!important}
 .geo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .geo-chip{padding:5px 10px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--text);display:inline-flex;align-items:center;gap:5px;transition:.15s}
 .geo-chip.mapped{border-color:#B7E4CC;background:var(--green-soft);color:var(--green)}
@@ -706,17 +708,20 @@ function renderGeo(){
       <div class="stat"><div class="num">${fmt(sections.length)}</div><div class="lbl">الأقسام المرجعية</div></div>
     </div>
 
-    <div class="card">
+    <div class="card geo-map-wrap ${geoFullscreen?'is-fs':''}">
       <div class="sec-title" style="margin-top:0">
         <span>خريطة إدارة الحدود — ${esc(curSection?curSection.name_ar:'')}</span>
         <div class="btn-row">
+          <button class="btn ${geoFullscreen?'amber':'ghost'} sm" onclick="toggleGeoFullscreen()">${geoFullscreen?'✕ خروج من ملء الشاشة':'⛶ ملء الشاشة'}</button>
           <button class="btn ${geoEditScope==='section'?'amber':'ghost'} sm" onclick="toggleSectionBoundaryMode()">${geoEditScope==='section'?'العودة لرسم الأحياء':(curSection&&curSection.boundary_geojson?'تعديل حدود القسم العامة':'+ رسم حدود القسم العامة')}</button>
           <button class="btn ${geoViewMode==='section'?'primary':'ghost'} sm" onclick="geoViewMode='section';drawGeoMapLayers();renderApp()">عرض القسم كاملاً (ألوان + قناع)</button>
           <button class="btn ${geoViewMode==='single'?'primary':'ghost'} sm" onclick="geoViewMode='single';drawGeoMapLayers();renderApp()">تركيز حي محدد</button>
           <button class="btn ghost sm" onclick="toggleGeoTileLayer()">${geoLayerType==='street'?'قمر صناعي':'خريطة شوارع'}</button>
           <button class="btn ghost sm" onclick="openGeoAddModal('city')">+ مدينة</button>
           <button class="btn ghost sm" onclick="openGeoAddModal('section')">+ قسم</button>
-          <button class="btn amber sm" onclick="openGeoAddModal('neighborhood')">+ حي أساسي</button>
+          <button class="btn amber sm" onclick="openGeoAddModal('neighborhood')">+ حي</button>
+          ${selTarget ? `<button class="btn ghost sm" onclick="openEditNbModal('${selTarget.id}')">تعديل اسم الحي</button>` : ''}
+          ${selTarget ? `<button class="btn danger sm" onclick="deleteSelectedNb('${selTarget.id}')">حذف الحي</button>` : ''}
         </div>
       </div>
 
@@ -789,9 +794,12 @@ function renderGeo(){
         <span class="badge navy" id="geoDraftCount">${fmt(geoEditPoints.length)} نقطة</span>
         <button class="btn ghost sm" onclick="undoGeoPoint()">تراجع</button>
         <button class="btn ghost sm" onclick="clearGeoDraft();drawGeoMapLayers()">مسح</button>
-        ${geoEditScope==='neighborhood' ? `<label class="fs12 b700" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="geoClipOverlap" checked> قصّ التداخل تلقائياً</label>` : ''}
+        ${geoEditScope==='neighborhood' ? `<label class="fs12 b700" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="geoClipOverlap" checked> قصّ التداخل</label>` : ''}
+        ${geoEditScope==='neighborhood' ? `<label class="fs12 b700" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" ${geoSnapEnabled?'checked':''} onchange="geoSnapEnabled=this.checked;toast(this.checked?'فُعّل الالتقاط المغناطيسي بالجار':'أُوقف الالتقاط المغناطيسي — الرسم حر 100%')"> التقاط مغناطيسي</label>` : ''}
         <button class="btn primary sm" onclick="saveGeoBoundary()">${geoEditScope==='section'?'حفظ حدود القسم العامة':'حفظ الحدود فوراً للتطبيق'}</button>
-        ${geoEditScope==='neighborhood' ? `<button class="btn ghost sm" style="border-color:var(--green);color:var(--green)" onclick="runAutoFixBoundaries()">✨ إصلاح تلقائي ومطابقة الحدود</button>` : ''}
+        ${geoEditScope==='neighborhood' ? `<button class="btn ghost sm" style="border-color:var(--green);color:var(--green)" onclick="runAutoFixBoundaries()">✨ إصلاح تلقائي</button>` : ''}
+        <button class="btn ghost sm" onclick="exportSectionBoundariesCsv()">تصدير Excel/CSV</button>
+        <label class="btn ghost sm" style="cursor:pointer;margin:0">استيراد Excel/CSV<input type="file" accept=".csv" style="display:none" onchange="importSectionBoundariesCsv(this)"></label>
       </div>
 
       <div id="geoAdminMap" class="geo-map-box"></div>
@@ -821,7 +829,13 @@ function geoRingFromJSON(g){
   return coords.map(pt => [Number(pt[1]), Number(pt[0])]);
 }
 
-let geoSnapEnabled = true;
+let geoSnapEnabled = false;
+let geoFullscreen = false;
+function toggleGeoFullscreen(){
+  geoFullscreen = !geoFullscreen;
+  renderApp();
+  setTimeout(() => { if(geoMap) geoMap.invalidateSize(); }, 120);
+}
 function distMeters(aLat, aLng, bLat, bLng){
   const R = 6371000;
   const dLat = (bLat - aLat) * Math.PI / 180;
@@ -1095,12 +1109,18 @@ function drawGeoDraft(){
     for(let i = 0; i < edgeCount; i++){
       const a = geoEditPoints[i];
       const b = geoEditPoints[(i + 1) % geoEditPoints.length];
+      // Skip midpoint '+' when two adjacent vertices are closer than 44px on screen so '+' NEVER covers a vertex!
+      const pa = geoMap.latLngToContainerPoint(a);
+      const pb = geoMap.latLngToContainerPoint(b);
+      const pxDist = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+      if(pxDist < 44) continue;
       const mid = [(a[0]+b[0])/2, (a[1]+b[1])/2];
       const mm = L.marker(mid, {
         draggable: false,
+        zIndexOffset: 100,
         icon: L.divIcon({
           className: '',
-          html: `<div style="width:14px;height:14px;border-radius:50%;background:rgba(11,59,77,.82);color:#fff;font-size:11px;font-weight:900;line-height:14px;text-align:center;border:1.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer">+</div>`,
+          html: `<div style="width:14px;height:14px;border-radius:50%;background:rgba(11,59,77,.85);color:#fff;font-size:11px;font-weight:900;line-height:14px;text-align:center;border:1.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer">+</div>`,
           iconSize: [14,14],
           iconAnchor: [7,7]
         })
@@ -1117,6 +1137,7 @@ function drawGeoDraft(){
   geoEditPoints.forEach((pt, idx) => {
     const mk = L.marker(pt, {
       draggable: true,
+      zIndexOffset: 1000,
       icon: L.divIcon({
         className: '',
         html: `<div style="width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #C0392B;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:grab"></div>`,
@@ -1247,6 +1268,112 @@ async function submitTransferBoundary(fromId){
     toast('تم نقل الحدود إلى الحي الصحيح بنجاح');
     await reloadData();
   }catch(e){ toast('تعذّر النقل: ' + e.message); }
+}
+
+function openEditNbModal(nbId){
+  const nb = state.data.neighborhoods.find(n => n.id === nbId);
+  if(!nb) return;
+  openModal('تعديل اسم الحي', '', `
+    <div class="card">
+      <div class="field"><label>اسم الحي الجديد</label><input class="input" id="editNbName" value="${esc(nb.name_ar)}"></div>
+      <button class="btn primary full" onclick="submitEditNb('${nb.id}')">حفظ التعديل</button>
+    </div>`);
+}
+async function submitEditNb(nbId){
+  const name = (document.getElementById('editNbName').value||'').trim();
+  if(!name){ toast('أدخل اسم الحي'); return; }
+  try{
+    await rpc('platform_update_neighborhood', { p_neighborhood: nbId, p_name_ar: name });
+    closeModal();
+    toast('تم تحديث اسم الحي');
+    await reloadData();
+  }catch(e){ toast('تعذّر التعديل: ' + e.message); }
+}
+async function deleteSelectedNb(nbId){
+  const nb = state.data.neighborhoods.find(n => n.id === nbId);
+  if(!nb) return;
+  if(!confirm(`هل أنت متأكد من حذف الحي «${nb.name_ar}»؟`)) return;
+  try{
+    await rpc('platform_delete_neighborhood', { p_neighborhood: nbId });
+    if(geoSelectedSubNbId === nbId) geoSelectedSubNbId = '';
+    else if(geoSelectedNbId === nbId) geoSelectedNbId = '';
+    clearGeoDraft();
+    toast('تم حذف الحي');
+    await reloadData();
+  }catch(e){ toast('تعذّر الحذف: ' + e.message); }
+}
+
+function csvCell(v){
+  const s = String(v == null ? '' : v);
+  return `"${s.replace(/"/g, '""')}"`;
+}
+function exportSectionBoundariesCsv(){
+  const sec = state.data.sections.find(s => s.id === geoSelectedSectionId);
+  if(!sec){ toast('اختر قسماً أولاً'); return; }
+  const rows = state.data.neighborhoods.filter(n => n.section_id === geoSelectedSectionId);
+  const header = ['id','name_ar','parent_neighborhood_id','is_branching','boundary_source','center_lat','center_lng','boundary_geojson'];
+  const lines = [header.join(',')];
+  rows.forEach(n => {
+    lines.push([
+      n.id, n.name_ar, n.parent_neighborhood_id || '', n.is_branching ? 'true' : 'false',
+      n.boundary_source || '', n.center_lat || '', n.center_lng || '',
+      n.boundary_geojson ? JSON.stringify(n.boundary_geojson) : ''
+    ].map(csvCell).join(','));
+  });
+  // Add UTF-8 BOM so Arabic opens cleanly in Microsoft Excel
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type:'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `captain-boundaries-${sec.name_ar.replace(/\s+/g,'_')}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast(`تم تصدير ${fmt(rows.length)} حي إلى ملف Excel/CSV`);
+}
+function parseCsvLine(line){
+  const out = []; let cur = ''; let inQ = false;
+  for(let i = 0; i < line.length; i++){
+    const ch = line[i];
+    if(inQ){
+      if(ch === '"' && line[i+1] === '"'){ cur += '"'; i++; }
+      else if(ch === '"') inQ = false;
+      else cur += ch;
+    }else{
+      if(ch === '"') inQ = true;
+      else if(ch === ','){ out.push(cur); cur = ''; }
+      else cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+async function importSectionBoundariesCsv(input){
+  const file = input.files && input.files[0];
+  input.value = '';
+  if(!file) return;
+  const text = (await file.text()).replace(/^\uFEFF/, '');
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if(lines.length < 2){ toast('الملف فارغ أو غير صالح'); return; }
+  const headers = parseCsvLine(lines[0]).map(h => h.trim());
+  const iId = headers.indexOf('id');
+  const iGeo = headers.indexOf('boundary_geojson');
+  if(iId < 0 || iGeo < 0){ toast('تنسيق الملف غير مطابق لتصدير التطبيق'); return; }
+  let ok = 0, skip = 0;
+  toast('جارٍ استيراد الحدود من الملف...');
+  for(let i = 1; i < lines.length; i++){
+    const cols = parseCsvLine(lines[i]);
+    const id = (cols[iId] || '').trim();
+    const rawGeo = (cols[iGeo] || '').trim();
+    if(!id || !rawGeo){ skip++; continue; }
+    try{
+      const g = JSON.parse(rawGeo);
+      const poly = g.type === 'MultiPolygon' ? { type:'Polygon', coordinates: g.coordinates[0] } : g;
+      await rpc('platform_save_neighborhood_boundary', { p_neighborhood: id, p_geojson: poly, p_clip_overlaps: false });
+      ok++;
+    }catch{ skip++; }
+  }
+  toast(`تم استيراد ${fmt(ok)} حدود أحياء (تُخطّي ${fmt(skip)})`);
+  await reloadData();
 }
 
 async function runAutoFixBoundaries(){
