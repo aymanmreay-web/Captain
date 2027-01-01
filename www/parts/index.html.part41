@@ -1,4 +1,44 @@
-مت كل الإشعارات كمقروءة');
+d,permission_id',
+      row:{company_id:ctx.company_id,role_id:roleRow.id,permission_id:permRow.id,
+        is_granted:state.perms[state.permRole][id],updated_by:ctx.profile_id}},'صلاحية '+permById(id).name);
+  }
+  afterSave(null);
+  renderScreen(state.screen);
+};
+toggleSection=function(id){
+  state.enabledSections[id]=state.enabledSections[id]===false?true:false;
+  lstore('captain-enabled-sections',state.enabledSections);
+  renderScreen(state.screen);
+};
+saveCompanySettings=function(){
+  var name=document.getElementById('coName').value.trim()||COMPANY.name;
+  var sector=document.getElementById('coSector').value.trim();
+  var address=document.getElementById('coAddress').value.trim();
+  var prefix=document.getElementById('coPrefix').value.trim()||COMPANY.invPrefix;
+  enqueue('patch',{table:'companies',filter:'id=eq.'+ctx.company_id,row:{name:name,address:address||null}},'بيانات الشركة');
+  enqueue('upsert',{table:'company_settings',onConflict:'company_id',
+    row:{company_id:ctx.company_id,invoice_number_prefix:prefix,updated_by:ctx.profile_id}},'إعدادات الشركة');
+  COMPANY.name=name;COMPANY.sector=sector;COMPANY.address=address;COMPANY.invPrefix=prefix;
+  closeSheet();afterSave('حُفظت إعدادات شركتك');renderAdmin();
+};
+sendGeoRequest=function(){
+  var name=(document.getElementById('reqGeoName')||{}).value||'';
+  var note=(document.getElementById('reqGeoNote')||{}).value||'';
+  if(!name.trim()){toast('أدخل اسم الحي أو القسم المطلوب');return;}
+  enqueue('insert',{table:'geography_requests',row:{company_id:ctx.company_id,requested_by:ctx.profile_id,
+    request_type:'add_neighborhood',proposed_name_ar:name.trim(),status:'pending'}},'طلب جغرافيا '+name.trim());
+  geoRequests.unshift({id:geoRequests.length+1,company:COMPANY.name,kind:'إضافة حي',name:name.trim(),
+    where:note,by:ME,status:'بانتظار الاعتماد'});
+  closeSheet();afterSave('أُرسل طلب الجغرافيا إلى مالك المنصة');renderScreen(state.screen);
+};
+/* ===== إشعارات وشوارع ومتابعات وإغلاق يوم ===== */
+markAllNotif=function(){
+  notifications.forEach(function(n){
+    if(!n.read&&n._uuid)enqueue('patch',{table:'notifications',filter:'id=eq.'+n._uuid,
+      row:{is_read:true,read_at:new Date().toISOString()}},'قراءة إشعار');
+    n.read=true;
+  });
+  renderNotifications();updateChrome();afterSave('عُلّمت كل الإشعارات كمقروءة');
 };
 var origOpenNotif=openNotif;
 openNotif=function(id){
@@ -96,9 +136,9 @@ dcSyncNow=async function(){
 };
 retrySync=async function(){
   if(!navigator.onLine){toast('لا اتصال الآن — بقيت '+fmt(syncQueueItems().length)+' عملية في الطابور وستُزامن عند عودة الشبكة');return;}
-  if(!syncQueueItems().length){toast('كل شيء متزامن');return;}
+  if(!syncQueueItems().length&&!trackQueueItems().length){toast('كل شيء متزامن');return;}
   await syncQueueNow(true);
-  syncItems=syncQueueItems().map(function(q,i){return {id:i+1,type:q.label,title:q.label,when:timeLabel(q.created_at),reason:q.last_error||'بانتظار عودة الشبكة',tries:q.attempts||0};});
+  syncItems=buildSyncItems();
   closeSheet();
   renderScreen(state.screen);
 };
@@ -221,7 +261,7 @@ async function saveBoundaryEdit(){
 
 /* ===== إعدادات الشركة العامة لأول مرة: قائمة متعددة لمحافظات سوريا فقط ===== */
 var SYRIA_GOVERNORATES=[
-  'دمشق','ريف دمشق','حلب','حمص','حماة','اللاذقية','طرطوس',
+  'حمص','دمشق','ريف دمشق','حلب','حماة','اللاذقية','طرطوس',
   'إدلب','دير الزور','الرقة','الحسكة','درعا','السويداء','القنيطرة'
 ];
 function openFirstTimeSetup(){
@@ -238,6 +278,7 @@ function openFirstTimeSetup(){
   var html='<div class="card" dir="rtl"><p class="para">هذه هي المرة الأولى لدخول مدير الشركة. حدّد محافظات سوريا التي توزّع فيها شركتك منتجاتها، وأدخل إعداداتك العامة — وستُطبَّق تلقائيًا ودائمًا لكل المرات والمستخدمين ولن يُطلب إدخالها مجددًا.</p></div>'
     +field('اسم الشركة','<input class="input text-right" dir="rtl" id="ftsName" value="'+esc(COMPANY.name||'')+'" placeholder="اسم الشركة">')
     +field('محافظات التوزيع في سوريا (اختر محافظة أو أكثر)',citiesHtml)
+    +field('المدينة الرئيسية للشركة',sel('ftsMainCity',SYRIA_GOVERNORATES.map(function(g){return [g,g];}),COMPANY.city||'حمص'))
     +field('عنوان الشركة (اختياري)','<input class="input text-right" dir="rtl" id="ftsAddress" value="'+esc(COMPANY.address||'')+'" placeholder="الشارع / المنطقة">')
     +field('رمز العملة','<input class="input ltr" id="ftsCurCode" value="'+esc(COMPANY.currencyCode||'SYP')+'" placeholder="SYP / USD">')
     +field('اسم / رمز العملة المعروض','<input class="input text-right" dir="rtl" id="ftsCurSym" value="'+esc(state.currencyUnit||'ل.س')+'" placeholder="ل.س">')
@@ -260,7 +301,8 @@ async function saveFirstTimeSetup(){
   var repPaper=document.getElementById('ftsRepPaper').value||'a4';
   if(!name){toast('أدخل اسم الشركة أولًا');return;}
   if(!checkedCities.length){toast('اختر محافظة سورية واحدة على الأقل من قائمة التوزيع');return;}
-  var mainCity=checkedCities[0];
+  var mainCity=(document.getElementById('ftsMainCity')||{}).value||checkedCities[0];
+  if(checkedCities.indexOf(mainCity)<0)checkedCities.unshift(mainCity);
   try{
     toast('جارٍ حفظ إعدادات الشركة…');
     try{
@@ -290,6 +332,90 @@ async function saveFirstTimeSetup(){
   }catch(e){toast('تعذّر حفظ الإعدادات: '+e.message);}
 }
 
+/* ===== تعدد مدن الشركة وبناء خطة حي بعدد زبائنها الحقيقي =====
+   مصدر واحد: company_settings.operating_cities + default_city_name رئيسية.
+   كل الشاشات ترى مدن التشغيل كلها، والخطة تختار مدينة فقسمًا فأحياء
+   بمعرفاتها الحقيقية وعدد زبائن كل حي من القاعدة، ولا قسم اصطناعي
+   ولا مندوب فارغ ينهار به الحفظ. */
+companyCities=function(){
+  var cities=(COMPANY.operatingCities&&COMPANY.operatingCities.length)?COMPANY.operatingCities.slice():(COMPANY.city?[COMPANY.city]:[]);
+  return cities;
+};
+function planCitySections(city){
+  return SECTIONS.filter(function(s){return s.city===city&&s._uuid;});
+}
+function planDistrictRows(secUuid){
+  var counts={};
+  (DB.customers||[]).forEach(function(c){if(c.neighborhood_id)counts[c.neighborhood_id]=(counts[c.neighborhood_id]||0)+1;});
+  return (DB.neighborhoods||[]).filter(function(n){return n.section_id===secUuid&&!n.parent_neighborhood_id;})
+    .map(function(n){return {id:n.id,name:n.name_ar,count:counts[n.id]||0};});
+}
+function planDistrictsLiveHtml(secUuid){
+  var rows=planDistrictRows(secUuid);
+  if(!rows.length)return '<div class="card">لا أحياء مسجلة في هذا القسم بعد — أضف الأحياء أولًا من إدارة الجغرافيا.</div>';
+  return '<div class="b700 mb4">أحياء الخطة</div>'+rows.map(function(r){
+    return '<div class="switch-row"><div class="grow"><div class="b700">'+esc(r.name)+'</div>'
+      +'<div class="muted note12 mt4">'+fmt(r.count)+' عميلًا مسجلًا في هذا الحي</div></div>'
+      +'<button class="switch plan-dist-switch" data-nb="'+r.id+'" data-district="'+esc(r.name)+'" role="switch" aria-checked="false" onclick="this.classList.toggle(\'on\');this.setAttribute(\'aria-checked\',this.classList.contains(\'on\'))"></button></div>';
+  }).join('');
+}
+planCityChanged=function(){
+  var city=document.getElementById('planCity').value;
+  var secs=planCitySections(city);
+  document.getElementById('planSection').innerHTML=secs.map(function(s){return '<option value="'+s._uuid+'">'+esc(s.name)+'</option>';}).join('');
+  document.getElementById('planDistricts').innerHTML=secs.length?planDistrictsLiveHtml(secs[0]._uuid):'<div class="card">لا أقسام حقيقية في '+esc(city)+' بعد.</div>';
+};
+planSectionChanged=function(){
+  document.getElementById('planDistricts').innerHTML=planDistrictsLiveHtml(document.getElementById('planSection').value);
+};
+createPlanSheet=function(){
+  var cities=companyCities();
+  var city=cities.indexOf(state.city)>-1?state.city:(COMPANY.city||cities[0]||'حمص');
+  var secs=planCitySections(city);
+  var repOpts=reps.filter(function(r){return r._uuid;}).map(function(r){return [r._uuid,r.name];});
+  if(!repOpts.length&&ctx)repOpts=[[ctx.profile_id,ME+' (أنا)']];
+  openSheet('بناء خطة أسبوعية','مدينة فقسم فأحياء بعدد زبائن كل حي',
+    field('اسم الخطة','<input class="input" id="planName" placeholder="مثال: خطة الاثنين">')
+    +field('اليوم',sel('planDay',WEEK_DAYS,todayName()))
+    +field('المندوب',sel('planRep',repOpts,ctx?ctx.profile_id:''))
+    +field('المدينة',sel('planCity',cities.map(function(c){return [c,c];}),city,'planCityChanged()'))
+    +field('القسم',sel('planSection',secs.map(function(s){return [s._uuid,s.name];}),secs.length?secs[0]._uuid:'','planSectionChanged()'))
+    +'<div id="planDistricts">'+(secs.length?planDistrictsLiveHtml(secs[0]._uuid):'<div class="card">لا أقسام حقيقية في هذه المدينة بعد.</div>')+'</div>'
+    +'<button class="btn primary" onclick="savePlan()">حفظ الخطة</button>');
+};
+savePlan=function(){
+  var name=document.getElementById('planName').value.trim();
+  if(!name){toast('أدخل اسم الخطة');return;}
+  var secUuid=document.getElementById('planSection').value;
+  if(!secUuid){toast('لا قسم حقيقي في هذه المدينة — أضف قسمًا أولًا');return;}
+  var repUuid=document.getElementById('planRep').value||(ctx&&ctx.profile_id);
+  if(!repUuid){toast('اختر مندوب الخطة');return;}
+  var picked=[].slice.call(document.querySelectorAll('.plan-dist-switch.on'))
+    .map(function(el){return {id:el.getAttribute('data-nb'),name:el.getAttribute('data-district')};});
+  if(!picked.length){toast('اختر حيًا واحدًا على الأقل للخطة');return;}
+  var dayName=document.getElementById('planDay').value;
+  var planId=luuid();
+  enqueue('insert',{table:'distribution_plans',row:{id:planId,company_id:ctx.company_id,name:name,
+    representative_id:repUuid,section_id:secUuid,
+    weekday:WEEK_DAYS.indexOf(dayName),status:'approved',created_by:ctx.profile_id}},'خطة '+name);
+  var custCount=0;
+  picked.forEach(function(p,i){
+    enqueue('insert',{table:'plan_neighborhoods',row:{company_id:ctx.company_id,plan_id:planId,
+      neighborhood_id:p.id,sort_order:i+1}},'حي خطة '+p.name);
+    (DB.customers||[]).filter(function(c){return c.neighborhood_id===p.id;}).forEach(function(c,j){
+      custCount++;
+      enqueue('insert',{table:'plan_customers',row:{company_id:ctx.company_id,plan_id:planId,
+        customer_id:c.id,sort_order:(j+1)*10,added_by:ctx.profile_id}},'عميل خطة '+c.name);
+    });
+  });
+  var secRow=SECTIONS.filter(function(s){return s._uuid===secUuid;})[0]||{};
+  var repRow=reps.filter(function(r){return r._uuid===repUuid;})[0]||{};
+  plans.unshift({id:plans.length+1,_uuid:planId,name:name,day:dayName,rep:repRow.name||ME,
+    section:secRow.id||'',districts:picked.map(function(p){return p.name;}),customers:custCount,done:0,status:'مجدولة'});
+  closeSheet();
+  afterSave('حُفظت الخطة: '+fmt(picked.length)+' حي و'+fmt(custCount)+' عميلًا');
+  renderPlans();
+};
 </script>
 </body>
 </html>

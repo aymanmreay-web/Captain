@@ -1,4 +1,33 @@
-nvByNo(no);
+length;ii++){
+    var iit=state.invItems[ii];
+    if(iit.qty<=0){toast('كمية كل بند أكبر من صفر');return;}
+    var ik=iit.mat+'|'+(iit.unit||'');if(seenInv[ik]){toast('المادة مكررة بنفس الوحدة — اجمع كميتها في بند واحد');return;}
+    seenInv[ik]=1;
+  }
+  if(c&&state.invPay==='credit'&&totalBalance(c)+(total-paid)>c.credit){
+    toast('هذه الفاتورة تتجاوز سقف دين العميل — السقف '+moneyText(c.credit)+' والرصيد بعدها '+moneyText(totalBalance(c)+(total-paid)));
+    return;
+  }
+  enqueue('rpc',{name:'create_invoice',onResult:'invoiceNumber',args:{p_customer:c._uuid,
+    p_items:state.invItems.map(function(it){var m=matById(it.mat);var u=unitOf(m,it.unit);return {item_id:m._uuid,item_unit_id:u._itemUnitUuid||null,quantity:it.qty,price_level:tierForCustomer(c)==='half'?'half_wholesale':tierForCustomer(c)};}),
+    p_client_uuid:luuid(),p_discount:0}},'فاتورة '+c.name);
+  if(paid>0&&state.invPay!=='credit'){
+    enqueue('rpc',{name:'record_payment',onResult:'receiptNumber',args:{p_customer:c._uuid,p_amount:paid,
+      p_method:state.invPay==='cheque'?'check':state.invPay,p_client_uuid:luuid()}},'قبض '+c.name);
+  }
+  state.invItems.forEach(function(it){var m=matById(it.mat);m.van=Math.max(0,m.van-it.qty*unitFactorFor(m,it.unit));});
+  var itemsCopy=state.invItems.slice();
+  state.invItems=null;
+  afterSave(null);
+  openSheet('حُفظت الفاتورة',esc(c.name),
+    '<div class="card">'+kv('الإجمالي',money(total))+kv('المدفوع',money(paid))+kv('المتبقي',money(total-paid))
+    +kv('طريقة الدفع',payById(state.invPay).name)
+    +kv('رقم الفاتورة',state.lastInvoiceNumber?'<span class="ltr">'+state.lastInvoiceNumber+'</span>':'يُمنح من الخادم عند المزامنة')+'</div>'
+    +'<div class="menu-list"><button class="btn primary" onclick="closeSheet();go(\'invoices\')">المبيعات والفواتير</button>'
+    +'<button class="btn ghost" onclick="closeSheet();back()">رجوع</button></div>');
+};
+saveCollect=function(no){
+  var inv=invByNo(no);
   var amount=parseFloat((document.getElementById('collectAmount')||{}).value)||0;
   var method=(document.getElementById('collectMethod')||{}).value||'cash';
   if(!inv||amount<=0){toast('أدخل مبلغ القبض');return;}
@@ -532,6 +561,7 @@ renderEmployees=function(){
       +'<div class="muted fs12 mt4">'+esc(r.email||'')+' — <span class="ltr">'+esc(r.phone||'')+'</span> — طلب '+(r.requested_role==='supervisor'?'مشرفًا':'مندوبًا')+'</div></div></div>'
       +field('الدور عند الموافقة',sel('apRole-'+r.id,[['representative','مندوب'],['supervisor','مشرف'],['general_manager','مدير عام']],r.requested_role||'representative'))
       +field('القسم المخصص',sel('apSection-'+r.id,[['','بلا قسم']].concat(SECTIONS.map(function(s){return [s._uuid||'',s.name];})),''))
+      +field('رقم جوال الموظف','<input class="input ltr" id="apPhone-'+r.id+'" value="'+esc(r.phone||'')+'" placeholder="09XXXXXXXX" inputmode="tel">')
       +'<div class="btn-row"><button class="btn amber" onclick="approveRequest(\''+r.id+'\')">موافقة وإنشاء الحساب</button>'
       +'<button class="btn danger" onclick="rejectRequest(\''+r.id+'\')">رفض</button></div></div>';
   }).join('');
@@ -551,8 +581,10 @@ async function saveManagerJoinCode(){
 approveRequest=async function(id){
   var role=document.getElementById('apRole-'+id).value;
   var section=document.getElementById('apSection-'+id).value||null;
+  var phone=normalizeSyPhone((document.getElementById('apPhone-'+id)||{}).value);
+  if(!validSyPhone(phone)){toast('أدخل رقم جوال الموظف الصحيح قبل الموافقة — يبدأ بـ 09 ويتكون من 10 أرقام');return;}
   try{
-    await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section});
+    await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section,p_phone:phone});
     toast('تمت الموافقة على الحساب');
     await loadAll(false);refreshRoleNumbers();renderEmployees();
   }catch(e){toast('تعذّرت الموافقة: '+e.message);}
@@ -637,44 +669,4 @@ togglePerm=function(id){
   var roleRow=(DB.roles||[]).filter(function(r){return r.code===roleCode;})[0];
   var permRow=(DB.permissions||[]).filter(function(p){return p.code===code;})[0];
   if(roleRow&&permRow){
-    enqueue('upsert',{table:'role_permissions',onConflict:'company_id,role_id,permission_id',
-      row:{company_id:ctx.company_id,role_id:roleRow.id,permission_id:permRow.id,
-        is_granted:state.perms[state.permRole][id],updated_by:ctx.profile_id}},'صلاحية '+permById(id).name);
-  }
-  afterSave(null);
-  renderScreen(state.screen);
-};
-toggleSection=function(id){
-  state.enabledSections[id]=state.enabledSections[id]===false?true:false;
-  lstore('captain-enabled-sections',state.enabledSections);
-  renderScreen(state.screen);
-};
-saveCompanySettings=function(){
-  var name=document.getElementById('coName').value.trim()||COMPANY.name;
-  var sector=document.getElementById('coSector').value.trim();
-  var address=document.getElementById('coAddress').value.trim();
-  var prefix=document.getElementById('coPrefix').value.trim()||COMPANY.invPrefix;
-  enqueue('patch',{table:'companies',filter:'id=eq.'+ctx.company_id,row:{name:name,address:address||null}},'بيانات الشركة');
-  enqueue('upsert',{table:'company_settings',onConflict:'company_id',
-    row:{company_id:ctx.company_id,invoice_number_prefix:prefix,updated_by:ctx.profile_id}},'إعدادات الشركة');
-  COMPANY.name=name;COMPANY.sector=sector;COMPANY.address=address;COMPANY.invPrefix=prefix;
-  closeSheet();afterSave('حُفظت إعدادات شركتك');renderAdmin();
-};
-sendGeoRequest=function(){
-  var name=(document.getElementById('reqGeoName')||{}).value||'';
-  var note=(document.getElementById('reqGeoNote')||{}).value||'';
-  if(!name.trim()){toast('أدخل اسم الحي أو القسم المطلوب');return;}
-  enqueue('insert',{table:'geography_requests',row:{company_id:ctx.company_id,requested_by:ctx.profile_id,
-    request_type:'add_neighborhood',proposed_name_ar:name.trim(),status:'pending'}},'طلب جغرافيا '+name.trim());
-  geoRequests.unshift({id:geoRequests.length+1,company:COMPANY.name,kind:'إضافة حي',name:name.trim(),
-    where:note,by:ME,status:'بانتظار الاعتماد'});
-  closeSheet();afterSave('أُرسل طلب الجغرافيا إلى مالك المنصة');renderScreen(state.screen);
-};
-/* ===== إشعارات وشوارع ومتابعات وإغلاق يوم ===== */
-markAllNotif=function(){
-  notifications.forEach(function(n){
-    if(!n.read&&n._uuid)enqueue('patch',{table:'notifications',filter:'id=eq.'+n._uuid,
-      row:{is_read:true,read_at:new Date().toISOString()}},'قراءة إشعار');
-    n.read=true;
-  });
-  renderNotifications();updateChrome();afterSave('عُلّ
+    enqueue('upsert',{table:'role_permissions',onConflict:'company_id,role_i

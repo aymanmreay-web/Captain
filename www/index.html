@@ -9757,6 +9757,12 @@ function humanizeError(err){
   if(low.indexOf('company_and_manager_name_required')>=0)return'أدخل اسم الشركة واسم المدير العام';
   if(low.indexOf('full_name_required')>=0)return'أدخل الاسم الكامل';
   if(low.indexOf('already_active')>=0)return'حسابك مفعّل مسبقاً في شركة';
+  if(low.indexOf('phone_required')>=0)return'رقم جوال الموظف مفقود — أدخله في بطاقة الطلب ثم وافق';
+  if(low.indexOf('phone_already_used')>=0)return'رقم الجوال مستخدم لحساب آخر في الشركة';
+  if(low.indexOf('contact_role')>=0)return'تعذّر حفظ مسؤول المحل — اختر صفته ثم أعد المحاولة';
+  if(low.indexOf('null value in column')>=0||low.indexOf('violates not-null')>=0)return'بيانات ناقصة — أكمل الحقول المطلوبة ثم أعد المحاولة';
+  if(low.indexOf('duplicate key')>=0)return'هذا السجل موجود مسبقاً';
+  if(low.indexOf('foreign key')>=0)return'مرجع مرتبط غير موجود — حدّث البيانات ثم أعد المحاولة';
   return raw||'حدث خطأ غير متوقع — أعد المحاولة';
 }
 async function authFetch(path,body,method,token){
@@ -9865,6 +9871,16 @@ function dropFailedSyncItem(key){
 }
 setTimeout(function(){try{updateFailedSyncBanner();}catch(e){}},400);
 function trackQueueItems(){return lstore('captain-track-queue')||[];}
+function buildSyncItems(){
+  var items=syncQueueItems().map(function(q,i){
+    return {id:i+1,type:q.label||q.kind,title:q.label||q.kind,when:timeLabel(q.created_at),
+      reason:q.last_error?humanizeError(q.last_error):(navigator.onLine?'جارٍ الإرسال الآن':'بانتظار عودة الشبكة'),tries:q.attempts||0};
+  });
+  var tq=trackQueueItems();
+  if(tq.length)items.push({id:items.length+1,type:'نقاط تتبع',title:fmt(tq.length)+' نقطة تتبع',when:timeLabel(tq[0].recorded_at),
+    reason:trackState.lastError?humanizeError(trackState.lastError):(navigator.onLine?'جارٍ إرسالها الآن':'بانتظار عودة الشبكة'),tries:trackFailCount||0});
+  return items;
+}
 function trackQueueSave(arr){lstore('captain-track-queue',arr);state.syncQueue=syncQueueItems().length+arr.length;}
 function isUserEditingInput(){
   var ae=document.activeElement;
@@ -9963,6 +9979,7 @@ async function syncQueueNow(manual){
   return {done:done,failed:failed,dead:movedDead};
 }
 window.addEventListener('online',function(){state.offline=false;toast('عاد الاتصال — جارٍ مزامنة الطابور');syncQueueNow(false);});
+setInterval(function(){if(session&&navigator.onLine&&(trackQueueItems().length||syncQueueItems().length))syncQueueNow(false);},30000);
 window.addEventListener('offline',function(){state.offline=true;toast('انقطع الاتصال — الحفظ محلي في طابور المزامنة');});
 /* queueSync في التخيلية كانت عدّادًا تجريبيًا؛ الآن الطابور الحقيقي وحده */
 queueSync=function(){state.syncQueue=syncQueueItems().length;};
@@ -10587,10 +10604,7 @@ function mapLiveData(){
     return {id:i+1,_uuid:f.id,customerId:c?c.id:null,rep:(profMap[f.representative_id]||{}).full_name||ME,
       date:f.due_date||datePlus(0),reason:f.reason_type||'',note:f.note||'',done:false};
   }).filter(function(f){return f.customerId;});
-  syncItems=syncQueueItems().map(function(q,i){
-    return {id:i+1,type:q.label||q.kind,title:q.label||q.kind,when:timeLabel(q.created_at),
-      reason:q.last_error||'بانتظار عودة الشبكة',tries:q.attempts||0};
-  });
+  syncItems=buildSyncItems();
   auditLog=[];
   proofLog={noProof:[],far:[]};
   (DB.visits||[]).forEach(function(v){
@@ -11043,6 +11057,13 @@ function doGoogleNewCompany(){
   googleSheet();
 }
 function phoneToEmail(phone){return phone.replace(/\D/g,'')+'@phone.captain.local';}
+function normalizeSyPhone(v){
+  var d=String(v||'').replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c);}).replace(/\D/g,'');
+  if(d.indexOf('00963')===0)d='0'+d.slice(5);
+  else if(d.indexOf('963')===0&&d.length===12)d='0'+d.slice(3);
+  return d;
+}
+function validSyPhone(v){return /^09\d{8}$/.test(normalizeSyPhone(v));}
 doLogin=async function(){
   var pass=document.getElementById('loginPass').value;
   if(!pass){toast('أدخل كلمة المرور');return;}
@@ -11237,9 +11258,10 @@ function openPostAuthOnboardingSheet(){
 async function submitPostAuthJoin(){
   var code=(document.getElementById('poJoinCode').value||'').trim().toUpperCase();
   var name=(document.getElementById('poEmpName').value||'').trim();
-  var phone=(document.getElementById('poEmpPhone').value||'').trim();
+  var phone=normalizeSyPhone(document.getElementById('poEmpPhone').value);
   var role=(document.getElementById('poEmpRole').value)||'representative';
   if(!code||!name){toast('أدخل كود الشركة واسمك الكامل');return;}
+  if(!validSyPhone(phone)){toast('رقم الجوال غير صحيح — يجب أن يبدأ بـ 09 ويتكون من 10 أرقام');return;}
   try{
     await rpc('request_account_by_code',{p_join_code:code,p_full_name:name,p_phone:phone,p_requested_role:role});
     closeSheet();
@@ -11249,8 +11271,9 @@ async function submitPostAuthJoin(){
 async function submitPostAuthCompany(){
   var company=(document.getElementById('poCoName').value||'').trim();
   var name=(document.getElementById('poMgrName').value||'').trim();
-  var phone=(document.getElementById('poMgrPhone').value||'').trim();
-  if(!company||!name||!phone){toast('أدخل اسم الشركة واسم المدير ورقم الجوال');return;}
+  var phone=normalizeSyPhone(document.getElementById('poMgrPhone').value);
+  if(!company||!name){toast('أدخل اسم الشركة واسم المدير');return;}
+  if(!validSyPhone(phone)){toast('رقم الجوال غير صحيح — يجب أن يبدأ بـ 09 ويتكون من 10 أرقام');return;}
   try{
     await rpc('register_company',{p_company_name:company,p_manager_name:name,p_phone:phone});
     closeSheet();
@@ -11351,7 +11374,9 @@ saveCustomer=function(force){
   enqueue('insert',{table:'customer_rep_accounts',row:{company_id:ctx.company_id,customer_id:cid,
     representative_id:ctx.profile_id,credit_ceiling:data.credit,created_by:ctx.profile_id}},'حساب فرعي '+data.name);
   (data.contacts||[]).forEach(function(p,i){
-    var roleRow=(DB.contactRoles||[]).filter(function(r){return r.name_ar===p.role;})[0];
+    var roleAlias={'صاحب المحل':'مالك المحل','مدير':'مدير المحل'};
+    var roleRow=(DB.contactRoles||[]).filter(function(r){return r.name_ar===p.role||r.name_ar===roleAlias[p.role];})[0]
+      ||(DB.contactRoles||[]).filter(function(r){return r.name_ar==='مالك المحل';})[0]||(DB.contactRoles||[])[0];
     enqueue('insert',{table:'customer_contacts',row:{company_id:ctx.company_id,customer_id:cid,
       contact_role_id:roleRow?roleRow.id:null,sort_order:i+1,full_name:p.name||data.owner||null,
       personal_phone:p.same?data.phone:(p.phone||null),same_as_main_phone:!!p.same,is_primary:i===0,created_by:ctx.profile_id}},'مسؤول محل '+data.name);
@@ -12070,6 +12095,7 @@ renderEmployees=function(){
       +'<div class="muted fs12 mt4">'+esc(r.email||'')+' — <span class="ltr">'+esc(r.phone||'')+'</span> — طلب '+(r.requested_role==='supervisor'?'مشرفًا':'مندوبًا')+'</div></div></div>'
       +field('الدور عند الموافقة',sel('apRole-'+r.id,[['representative','مندوب'],['supervisor','مشرف'],['general_manager','مدير عام']],r.requested_role||'representative'))
       +field('القسم المخصص',sel('apSection-'+r.id,[['','بلا قسم']].concat(SECTIONS.map(function(s){return [s._uuid||'',s.name];})),''))
+      +field('رقم جوال الموظف','<input class="input ltr" id="apPhone-'+r.id+'" value="'+esc(r.phone||'')+'" placeholder="09XXXXXXXX" inputmode="tel">')
       +'<div class="btn-row"><button class="btn amber" onclick="approveRequest(\''+r.id+'\')">موافقة وإنشاء الحساب</button>'
       +'<button class="btn danger" onclick="rejectRequest(\''+r.id+'\')">رفض</button></div></div>';
   }).join('');
@@ -12089,8 +12115,10 @@ async function saveManagerJoinCode(){
 approveRequest=async function(id){
   var role=document.getElementById('apRole-'+id).value;
   var section=document.getElementById('apSection-'+id).value||null;
+  var phone=normalizeSyPhone((document.getElementById('apPhone-'+id)||{}).value);
+  if(!validSyPhone(phone)){toast('أدخل رقم جوال الموظف الصحيح قبل الموافقة — يبدأ بـ 09 ويتكون من 10 أرقام');return;}
   try{
-    await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section});
+    await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section,p_phone:phone});
     toast('تمت الموافقة على الحساب');
     await loadAll(false);refreshRoleNumbers();renderEmployees();
   }catch(e){toast('تعذّرت الموافقة: '+e.message);}
@@ -12313,9 +12341,9 @@ dcSyncNow=async function(){
 };
 retrySync=async function(){
   if(!navigator.onLine){toast('لا اتصال الآن — بقيت '+fmt(syncQueueItems().length)+' عملية في الطابور وستُزامن عند عودة الشبكة');return;}
-  if(!syncQueueItems().length){toast('كل شيء متزامن');return;}
+  if(!syncQueueItems().length&&!trackQueueItems().length){toast('كل شيء متزامن');return;}
   await syncQueueNow(true);
-  syncItems=syncQueueItems().map(function(q,i){return {id:i+1,type:q.label,title:q.label,when:timeLabel(q.created_at),reason:q.last_error||'بانتظار عودة الشبكة',tries:q.attempts||0};});
+  syncItems=buildSyncItems();
   closeSheet();
   renderScreen(state.screen);
 };
@@ -12438,7 +12466,7 @@ async function saveBoundaryEdit(){
 
 /* ===== إعدادات الشركة العامة لأول مرة: قائمة متعددة لمحافظات سوريا فقط ===== */
 var SYRIA_GOVERNORATES=[
-  'دمشق','ريف دمشق','حلب','حمص','حماة','اللاذقية','طرطوس',
+  'حمص','دمشق','ريف دمشق','حلب','حماة','اللاذقية','طرطوس',
   'إدلب','دير الزور','الرقة','الحسكة','درعا','السويداء','القنيطرة'
 ];
 function openFirstTimeSetup(){
@@ -12455,6 +12483,7 @@ function openFirstTimeSetup(){
   var html='<div class="card" dir="rtl"><p class="para">هذه هي المرة الأولى لدخول مدير الشركة. حدّد محافظات سوريا التي توزّع فيها شركتك منتجاتها، وأدخل إعداداتك العامة — وستُطبَّق تلقائيًا ودائمًا لكل المرات والمستخدمين ولن يُطلب إدخالها مجددًا.</p></div>'
     +field('اسم الشركة','<input class="input text-right" dir="rtl" id="ftsName" value="'+esc(COMPANY.name||'')+'" placeholder="اسم الشركة">')
     +field('محافظات التوزيع في سوريا (اختر محافظة أو أكثر)',citiesHtml)
+    +field('المدينة الرئيسية للشركة',sel('ftsMainCity',SYRIA_GOVERNORATES.map(function(g){return [g,g];}),COMPANY.city||'حمص'))
     +field('عنوان الشركة (اختياري)','<input class="input text-right" dir="rtl" id="ftsAddress" value="'+esc(COMPANY.address||'')+'" placeholder="الشارع / المنطقة">')
     +field('رمز العملة','<input class="input ltr" id="ftsCurCode" value="'+esc(COMPANY.currencyCode||'SYP')+'" placeholder="SYP / USD">')
     +field('اسم / رمز العملة المعروض','<input class="input text-right" dir="rtl" id="ftsCurSym" value="'+esc(state.currencyUnit||'ل.س')+'" placeholder="ل.س">')
@@ -12477,7 +12506,8 @@ async function saveFirstTimeSetup(){
   var repPaper=document.getElementById('ftsRepPaper').value||'a4';
   if(!name){toast('أدخل اسم الشركة أولًا');return;}
   if(!checkedCities.length){toast('اختر محافظة سورية واحدة على الأقل من قائمة التوزيع');return;}
-  var mainCity=checkedCities[0];
+  var mainCity=(document.getElementById('ftsMainCity')||{}).value||checkedCities[0];
+  if(checkedCities.indexOf(mainCity)<0)checkedCities.unshift(mainCity);
   try{
     toast('جارٍ حفظ إعدادات الشركة…');
     try{
@@ -12507,6 +12537,90 @@ async function saveFirstTimeSetup(){
   }catch(e){toast('تعذّر حفظ الإعدادات: '+e.message);}
 }
 
+/* ===== تعدد مدن الشركة وبناء خطة حي بعدد زبائنها الحقيقي =====
+   مصدر واحد: company_settings.operating_cities + default_city_name رئيسية.
+   كل الشاشات ترى مدن التشغيل كلها، والخطة تختار مدينة فقسمًا فأحياء
+   بمعرفاتها الحقيقية وعدد زبائن كل حي من القاعدة، ولا قسم اصطناعي
+   ولا مندوب فارغ ينهار به الحفظ. */
+companyCities=function(){
+  var cities=(COMPANY.operatingCities&&COMPANY.operatingCities.length)?COMPANY.operatingCities.slice():(COMPANY.city?[COMPANY.city]:[]);
+  return cities;
+};
+function planCitySections(city){
+  return SECTIONS.filter(function(s){return s.city===city&&s._uuid;});
+}
+function planDistrictRows(secUuid){
+  var counts={};
+  (DB.customers||[]).forEach(function(c){if(c.neighborhood_id)counts[c.neighborhood_id]=(counts[c.neighborhood_id]||0)+1;});
+  return (DB.neighborhoods||[]).filter(function(n){return n.section_id===secUuid&&!n.parent_neighborhood_id;})
+    .map(function(n){return {id:n.id,name:n.name_ar,count:counts[n.id]||0};});
+}
+function planDistrictsLiveHtml(secUuid){
+  var rows=planDistrictRows(secUuid);
+  if(!rows.length)return '<div class="card">لا أحياء مسجلة في هذا القسم بعد — أضف الأحياء أولًا من إدارة الجغرافيا.</div>';
+  return '<div class="b700 mb4">أحياء الخطة</div>'+rows.map(function(r){
+    return '<div class="switch-row"><div class="grow"><div class="b700">'+esc(r.name)+'</div>'
+      +'<div class="muted note12 mt4">'+fmt(r.count)+' عميلًا مسجلًا في هذا الحي</div></div>'
+      +'<button class="switch plan-dist-switch" data-nb="'+r.id+'" data-district="'+esc(r.name)+'" role="switch" aria-checked="false" onclick="this.classList.toggle(\'on\');this.setAttribute(\'aria-checked\',this.classList.contains(\'on\'))"></button></div>';
+  }).join('');
+}
+planCityChanged=function(){
+  var city=document.getElementById('planCity').value;
+  var secs=planCitySections(city);
+  document.getElementById('planSection').innerHTML=secs.map(function(s){return '<option value="'+s._uuid+'">'+esc(s.name)+'</option>';}).join('');
+  document.getElementById('planDistricts').innerHTML=secs.length?planDistrictsLiveHtml(secs[0]._uuid):'<div class="card">لا أقسام حقيقية في '+esc(city)+' بعد.</div>';
+};
+planSectionChanged=function(){
+  document.getElementById('planDistricts').innerHTML=planDistrictsLiveHtml(document.getElementById('planSection').value);
+};
+createPlanSheet=function(){
+  var cities=companyCities();
+  var city=cities.indexOf(state.city)>-1?state.city:(COMPANY.city||cities[0]||'حمص');
+  var secs=planCitySections(city);
+  var repOpts=reps.filter(function(r){return r._uuid;}).map(function(r){return [r._uuid,r.name];});
+  if(!repOpts.length&&ctx)repOpts=[[ctx.profile_id,ME+' (أنا)']];
+  openSheet('بناء خطة أسبوعية','مدينة فقسم فأحياء بعدد زبائن كل حي',
+    field('اسم الخطة','<input class="input" id="planName" placeholder="مثال: خطة الاثنين">')
+    +field('اليوم',sel('planDay',WEEK_DAYS,todayName()))
+    +field('المندوب',sel('planRep',repOpts,ctx?ctx.profile_id:''))
+    +field('المدينة',sel('planCity',cities.map(function(c){return [c,c];}),city,'planCityChanged()'))
+    +field('القسم',sel('planSection',secs.map(function(s){return [s._uuid,s.name];}),secs.length?secs[0]._uuid:'','planSectionChanged()'))
+    +'<div id="planDistricts">'+(secs.length?planDistrictsLiveHtml(secs[0]._uuid):'<div class="card">لا أقسام حقيقية في هذه المدينة بعد.</div>')+'</div>'
+    +'<button class="btn primary" onclick="savePlan()">حفظ الخطة</button>');
+};
+savePlan=function(){
+  var name=document.getElementById('planName').value.trim();
+  if(!name){toast('أدخل اسم الخطة');return;}
+  var secUuid=document.getElementById('planSection').value;
+  if(!secUuid){toast('لا قسم حقيقي في هذه المدينة — أضف قسمًا أولًا');return;}
+  var repUuid=document.getElementById('planRep').value||(ctx&&ctx.profile_id);
+  if(!repUuid){toast('اختر مندوب الخطة');return;}
+  var picked=[].slice.call(document.querySelectorAll('.plan-dist-switch.on'))
+    .map(function(el){return {id:el.getAttribute('data-nb'),name:el.getAttribute('data-district')};});
+  if(!picked.length){toast('اختر حيًا واحدًا على الأقل للخطة');return;}
+  var dayName=document.getElementById('planDay').value;
+  var planId=luuid();
+  enqueue('insert',{table:'distribution_plans',row:{id:planId,company_id:ctx.company_id,name:name,
+    representative_id:repUuid,section_id:secUuid,
+    weekday:WEEK_DAYS.indexOf(dayName),status:'approved',created_by:ctx.profile_id}},'خطة '+name);
+  var custCount=0;
+  picked.forEach(function(p,i){
+    enqueue('insert',{table:'plan_neighborhoods',row:{company_id:ctx.company_id,plan_id:planId,
+      neighborhood_id:p.id,sort_order:i+1}},'حي خطة '+p.name);
+    (DB.customers||[]).filter(function(c){return c.neighborhood_id===p.id;}).forEach(function(c,j){
+      custCount++;
+      enqueue('insert',{table:'plan_customers',row:{company_id:ctx.company_id,plan_id:planId,
+        customer_id:c.id,sort_order:(j+1)*10,added_by:ctx.profile_id}},'عميل خطة '+c.name);
+    });
+  });
+  var secRow=SECTIONS.filter(function(s){return s._uuid===secUuid;})[0]||{};
+  var repRow=reps.filter(function(r){return r._uuid===repUuid;})[0]||{};
+  plans.unshift({id:plans.length+1,_uuid:planId,name:name,day:dayName,rep:repRow.name||ME,
+    section:secRow.id||'',districts:picked.map(function(p){return p.name;}),customers:custCount,done:0,status:'مجدولة'});
+  closeSheet();
+  afterSave('حُفظت الخطة: '+fmt(picked.length)+' حي و'+fmt(custCount)+' عميلًا');
+  renderPlans();
+};
 </script>
 </body>
 </html>

@@ -1,4 +1,20 @@
- }).catch(function(e){if(info)info.textContent='لم يُلتقط الموقع بعد';toast(e.message);});
+Sheet('الموقع على الحد بين حيين','اختر الحي الصحيح لتثبيت الزبون',
+        '<div class="card" dir="rtl"><p class="para">موقعك الحالي داخل <b>'+esc(districtLabel(dist))+'</b> لكنه على مسافة <b>'+fmt(near.distance)+' مترًا</b> فقط من حد <b>'+esc(districtLabel(near.name))+'</b>.'
+        +(planDist?'<br>حي خطتك الحالية: <b>'+esc(districtLabel(planDist))+'</b>':'')
+        +'<br>إلى أي حي تريد تثبيت الزبون؟</p></div>'
+        +'<div class="menu-list">'
+        +'<button class="btn '+(suggested===near.name?'amber':'ghost')+'" onclick="closeSheet();applyPickedDistrict(window._borderPick.prefix,window._borderPick.d2,window._borderPick.p,window._borderPick.info,true)">تثبيت في '+esc(districtLabel(near.name))+' (تعديل الحد تلقائيًا)</button>'
+        +'<button class="btn '+(suggested===dist?'primary':'ghost')+'" onclick="closeSheet();applyPickedDistrict(window._borderPick.prefix,window._borderPick.d1,window._borderPick.p,window._borderPick.info,false)">تثبيت في '+esc(districtLabel(dist))+' (إبقاء الحدود كما هي)</button>'
+        +'</div>');
+      return;
+    }
+    if(dist){
+      applyPickedDistrict(prefix,dist,p,info,false);
+    }else{
+      if(info)info.innerHTML='الإحداثيات: <span class="ltr">'+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م';
+      toast('التُقط موقعك الحالي بدقة '+fmt(Math.round(p.acc))+' م');
+    }
+  }).catch(function(e){if(info)info.textContent='لم يُلتقط الموقع بعد';toast(e.message);});
 };
 function districtAtPoint(lat,lng){
   var names=Object.keys(DISTRICT_GEO);
@@ -311,10 +327,7 @@ function mapLiveData(){
     return {id:i+1,_uuid:f.id,customerId:c?c.id:null,rep:(profMap[f.representative_id]||{}).full_name||ME,
       date:f.due_date||datePlus(0),reason:f.reason_type||'',note:f.note||'',done:false};
   }).filter(function(f){return f.customerId;});
-  syncItems=syncQueueItems().map(function(q,i){
-    return {id:i+1,type:q.label||q.kind,title:q.label||q.kind,when:timeLabel(q.created_at),
-      reason:q.last_error||'بانتظار عودة الشبكة',tries:q.attempts||0};
-  });
+  syncItems=buildSyncItems();
   auditLog=[];
   proofLog={noProof:[],far:[]};
   (DB.visits||[]).forEach(function(v){
@@ -537,29 +550,4 @@ var PERM_CODE_BY_MOCK={addCustomer:'customer.create',deleteCustomer:'customer.ed
   manageCategories:'customer_categories.manage',manageMaterials:'items.manage',setPaymentRules:'company_settings.manage',
   approveNoScan:'day_closure.confirm',rotateCode:'visit_code.rotate'};
 function applyRolePermissions(){
-  var roleByCode={};(DB.roles||[]).forEach(function(r){roleByCode[r.code]=r.id;});
-  var permCodeById={};(DB.permissions||[]).forEach(function(p){permCodeById[p.id]=p.code;});
-  ['supervisor','rep'].forEach(function(key){
-    var roleId=roleByCode[key==='supervisor'?'supervisor':'representative'];
-    var granted={};
-    (DB.rolePerms||[]).forEach(function(rp){
-      if(rp.role_id===roleId&&rp.is_granted)granted[permCodeById[rp.permission_id]]=true;
-    });
-    if(!Object.keys(granted).length)return; /* بلا صفوف: تبقى افتراضات التخيلية المعتمدة */
-    Object.keys(PERM_CODE_BY_MOCK).forEach(function(mockId){
-      state.perms[key][mockId]=!!granted[PERM_CODE_BY_MOCK[mockId]];
-    });
-  });
-}
-/* ===== الهوية والنطاق والأرقام: حية فقط ===== */
-identity=function(){
-  var sec=ctx&&ctx.section_id?(DB._secKey||{})[ctx.section_id]:null;
-  var cityText=COMPANY.city||'';
-  var sub=state.viewRole==='manager'?'الشركة كاملة'+(cityText?' — '+cityText:'')
-    :state.viewRole==='supervisor'?'فريقي'+(cityText?' في '+cityText:'')
-    :(sec?secById(sec).name:'نطاقي');
-  return {name:ME||(ctx?ctx.full_name:''),role:state.viewRole,sub:sub};
-};
-function liveNumbers(period){
-  var maxDays=period==='today'?0:period==='week'?6:29;
-  var invs=visible
+  var roleByCode={};(DB.roles||[]).forEach(function(r){roleBy
