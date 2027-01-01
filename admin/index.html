@@ -7,6 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{
   --navy:#0B3B4D;
@@ -240,7 +242,7 @@ async function loadAll(){
     safeRest('geography_requests', 'select=*&order=created_at.desc&limit=200'),
     safeRest('cities', 'select=id,name_ar&order=name_ar.asc'),
     safeRest('sections', 'select=id,city_id,name_ar,sort_order&company_id=is.null&order=sort_order.asc'),
-    safeRest('neighborhoods', 'select=id,section_id,name_ar&company_id=is.null&deleted_at=is.null&limit=2000'),
+    safeRest('neighborhoods_geo', 'select=id,section_id,name_ar,center_lat,center_lng,boundary_geojson,boundary_source,sort_order&order=sort_order.asc,name_ar.asc&limit=2000'),
     safeRest('platform_support_tickets', 'select=*&order=created_at.desc&limit=200'),
     safeRest('app_releases', 'select=*&order=created_at.desc&limit=50'),
     safeRest('app_settings', 'select=*&order=key.asc')
@@ -606,10 +608,80 @@ async function savePlan(id){
   }catch(e){ toast('تعذّر الحفظ: ' + e.message); }
 }
 
+let geoMap = null;
+let geoLayerGroup = null;
+let geoEditPoints = [];
+let geoEditMarkers = [];
+let geoEditLine = null;
+let geoLayerType = 'street';
+let geoSelectedCityId = '';
+let geoSelectedSectionId = '';
+let geoSelectedNbId = '';
+
 function renderGeo(){
-  const { geoRequests, sections, neighborhoods, companies } = state.data;
+  const { geoRequests, cities, sections, neighborhoods, companies } = state.data;
+  if(!geoSelectedCityId && cities.length){
+    const homs = cities.find(c => c.name_ar === 'حمص');
+    geoSelectedCityId = (homs || cities[0]).id;
+  }
+  const citySections = sections.filter(s => s.city_id === geoSelectedCityId);
+  if(!geoSelectedSectionId || !citySections.some(s => s.id === geoSelectedSectionId)){
+    geoSelectedSectionId = citySections[0] ? citySections[0].id : '';
+  }
+  const secNbs = neighborhoods.filter(n => n.section_id === geoSelectedSectionId);
+  if(!geoSelectedNbId || !secNbs.some(n => n.id === geoSelectedNbId)){
+    geoSelectedNbId = secNbs[0] ? secNbs[0].id : '';
+  }
+  const selNb = neighborhoods.find(n => n.id === geoSelectedNbId) || null;
+  const withBounds = neighborhoods.filter(n => n.boundary_geojson).length;
+
   return `
-    <div class="sec-title">طلبات الجغرافيا من الشركات (${fmt(geoRequests.length)})</div>
+    <div class="platform-stats">
+      <div class="stat"><div class="num">${fmt(cities.length)}</div><div class="lbl">المدن المرجعية</div></div>
+      <div class="stat"><div class="num">${fmt(sections.length)}</div><div class="lbl">الأقسام المرجعية</div></div>
+      <div class="stat"><div class="num">${fmt(neighborhoods.length)}</div><div class="lbl">إجمالي الأحياء</div></div>
+      <div class="stat"><div class="num">${fmt(withBounds)}</div><div class="lbl">أحياء مرسومة بحدود</div></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title" style="margin-top:0">
+        <span>خريطة إدارة الحدود (الأحياء المتجاورة بالرمادي والمحدد بالأحمر لمنع التداخل)</span>
+        <div class="btn-row">
+          <button class="btn ghost sm" onclick="toggleGeoTileLayer()">${geoLayerType==='street'?'قمر صناعي':'خريطة شوارع'}</button>
+          <button class="btn ghost sm" onclick="openGeoAddModal('city')">+ مدينة</button>
+          <button class="btn ghost sm" onclick="openGeoAddModal('section')">+ قسم</button>
+          <button class="btn amber sm" onclick="openGeoAddModal('neighborhood')">+ حي جديد</button>
+        </div>
+      </div>
+
+      <div class="filters">
+        <select class="select" onchange="geoSelectedCityId=this.value;geoSelectedSectionId='';geoSelectedNbId='';renderApp()">
+          ${cities.map(c => `<option value="${c.id}" ${c.id===geoSelectedCityId?'selected':''}>${esc(c.name_ar)}</option>`).join('')}
+        </select>
+        <select class="select" onchange="geoSelectedSectionId=this.value;geoSelectedNbId='';renderApp()">
+          ${citySections.length ? citySections.map(s => `<option value="${s.id}" ${s.id===geoSelectedSectionId?'selected':''}>${esc(s.name_ar)}</option>`).join('') : '<option value="">لا أقسام بعد</option>'}
+        </select>
+        <select class="select" onchange="geoSelectedNbId=this.value;clearGeoDraft();renderApp()">
+          ${secNbs.length ? secNbs.map(n => `<option value="${n.id}" ${n.id===geoSelectedNbId?'selected':''}>${esc(n.name_ar)} ${n.boundary_geojson?'✓':'(بلا حدود)'}</option>`).join('') : '<option value="">لا أحياء بعد</option>'}
+        </select>
+      </div>
+
+      <div class="btn-row" style="margin-bottom:10px">
+        <span class="badge ${selNb && selNb.boundary_geojson ? 'green' : 'amber'}">${selNb ? esc(selNb.name_ar) + ' — ' + (selNb.boundary_geojson ? ('مصدر: ' + esc(selNb.boundary_source||'محفوظ')) : 'بلا حدود بعد') : 'اختر حيّاً'}</span>
+        <span class="muted fs12">انقر على الخريطة لوضع نقاط حدود الحي بالترتيب</span>
+        <span class="badge navy" id="geoDraftCount">${fmt(geoEditPoints.length)} نقطة جديدة</span>
+        <button class="btn ghost sm" onclick="undoGeoPoint()">تراجع</button>
+        <button class="btn ghost sm" onclick="clearGeoDraft();drawGeoMapLayers()">مسح</button>
+        <label class="fs12 b700" style="display:flex;align-items:center;gap:6px;cursor:pointer">
+          <input type="checkbox" id="geoClipOverlap" checked> قصّ التداخل تلقائياً
+        </label>
+        <button class="btn primary sm" onclick="saveGeoBoundary()">حفظ الحدود فوراً للتطبيق</button>
+      </div>
+
+      <div id="geoAdminMap" style="height:460px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:#e8eef1"></div>
+    </div>
+
+    <div class="sec-title"><span>طلبات الجغرافيا الواردة من الشركات (${fmt(geoRequests.length)})</span></div>
     ${geoRequests.length ? geoRequests.map(r => {
       const co = companies.find(c => c.id === r.company_id);
       return `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -620,18 +692,160 @@ function renderGeo(){
         </div>
         ${r.status==='pending' ? `<div class="btn-row"><button class="btn primary sm" onclick="reviewGeo('${r.id}','approved')">اعتماد</button><button class="btn danger sm" onclick="reviewGeo('${r.id}','rejected')">رفض</button></div>` : statusBadge(r.status)}
       </div>`;
-    }).join('') : `<div class="empty">لا طلبات جغرافيا حالياً.</div>`}
-    <div class="sec-title">الأقسام المرجعية في القاعدة (${fmt(sections.length)})</div>
-    <div class="tbl"><table>
-      <thead><tr><th>القسم</th><th>المدينة</th><th>عدد الأحياء</th></tr></thead>
-      <tbody>
-        ${sections.map(s => {
-          const city = cityById(s.city_id);
-          const count = neighborhoods.filter(n => n.section_id === s.id).length;
-          return `<tr><td class="b700">${esc(s.name_ar)}</td><td>${esc(city?city.name_ar:'—')}</td><td><bdi>${fmt(count)}</bdi></td></tr>`;
-        }).join('')}
-      </tbody>
-    </table></div>`;
+    }).join('') : `<div class="empty">لا طلبات جغرافيا حالياً.</div>`}`;
+}
+
+function geoRingFromJSON(g){
+  if(!g) return null;
+  let coords = null;
+  if(g.type==='Polygon') coords = g.coordinates && g.coordinates[0];
+  else if(g.type==='MultiPolygon') coords = g.coordinates && g.coordinates[0] && g.coordinates[0][0];
+  if(!coords || coords.length < 3) return null;
+  return coords.map(pt => [Number(pt[1]), Number(pt[0])]);
+}
+
+function initGeoMap(){
+  const el = document.getElementById('geoAdminMap');
+  if(!el || typeof L === 'undefined') return;
+  if(geoMap){ geoMap.remove(); geoMap = null; }
+  geoMap = L.map('geoAdminMap', { zoomControl: true }).setView([34.7324, 36.7137], 13);
+  const tileUrl = geoLayerType === 'sat'
+    ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+    : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+  L.tileLayer(tileUrl, { maxZoom: 19 }).addTo(geoMap);
+  geoLayerGroup = L.layerGroup().addTo(geoMap);
+  geoMap.on('click', e => {
+    if(!geoSelectedNbId){ toast('اختر حيّاً أولاً قبل رسم الحدود'); return; }
+    geoEditPoints.push([e.latlng.lat, e.latlng.lng]);
+    drawGeoDraft();
+  });
+  drawGeoMapLayers();
+}
+
+function toggleGeoTileLayer(){
+  geoLayerType = geoLayerType === 'street' ? 'sat' : 'street';
+  renderApp();
+}
+
+function drawGeoMapLayers(){
+  if(!geoMap || !geoLayerGroup) return;
+  geoLayerGroup.clearLayers();
+  let focusBounds = null;
+  let selCenter = null;
+  state.data.neighborhoods.forEach(n => {
+    const isSelected = n.id === geoSelectedNbId;
+    if(isSelected && n.center_lat != null && n.center_lng != null){
+      selCenter = [Number(n.center_lat), Number(n.center_lng)];
+    }
+    const ring = geoRingFromJSON(n.boundary_geojson);
+    if(!ring) return;
+    const poly = L.polygon(ring, isSelected
+      ? { color:'#C0392B', weight:3, fillColor:'#C0392B', fillOpacity:0.16 }
+      : { color:'#0B3B4D', weight:1.5, dashArray:'4 4', fillColor:'#0B3B4D', fillOpacity:0.06 }
+    ).addTo(geoLayerGroup);
+    poly.bindTooltip(n.name_ar, { sticky:true });
+    if(isSelected) focusBounds = poly.getBounds();
+  });
+  if(focusBounds) geoMap.fitBounds(focusBounds, { padding:[40,40] });
+  else if(selCenter) geoMap.setView(selCenter, 14);
+  drawGeoDraft();
+}
+
+function drawGeoDraft(){
+  if(!geoMap) return;
+  geoEditMarkers.forEach(m => geoMap.removeLayer(m));
+  geoEditMarkers = [];
+  if(geoEditLine){ geoMap.removeLayer(geoEditLine); geoEditLine = null; }
+  geoEditPoints.forEach((pt, idx) => {
+    const mk = L.circleMarker(pt, { radius:6, color:'#C0392B', weight:2, fillColor:'#fff', fillOpacity:1 }).addTo(geoMap);
+    mk.bindTooltip(String(idx+1), { permanent:false });
+    geoEditMarkers.push(mk);
+  });
+  if(geoEditPoints.length > 1){
+    geoEditLine = L.polygon(geoEditPoints, { color:'#E5A020', weight:3, dashArray:'6 4', fillColor:'#E5A020', fillOpacity:0.12 }).addTo(geoMap);
+  }
+  const cnt = document.getElementById('geoDraftCount');
+  if(cnt) cnt.textContent = `${fmt(geoEditPoints.length)} نقطة جديدة`;
+}
+
+function undoGeoPoint(){
+  if(!geoEditPoints.length) return;
+  geoEditPoints.pop();
+  drawGeoDraft();
+}
+function clearGeoDraft(){
+  geoEditPoints = [];
+  if(geoMap){
+    geoEditMarkers.forEach(m => geoMap.removeLayer(m));
+    geoEditMarkers = [];
+    if(geoEditLine){ geoMap.removeLayer(geoEditLine); geoEditLine = null; }
+  }
+  const cnt = document.getElementById('geoDraftCount');
+  if(cnt) cnt.textContent = '0 نقطة جديدة';
+}
+
+async function saveGeoBoundary(){
+  if(!geoSelectedNbId){ toast('اختر حيّاً أولاً'); return; }
+  if(geoEditPoints.length < 3){ toast('انقر 3 نقاط على الأقل حول حدود الحي'); return; }
+  const ring = geoEditPoints.map(p => [p[1], p[0]]);
+  ring.push(ring[0].slice());
+  const clip = document.getElementById('geoClipOverlap') ? document.getElementById('geoClipOverlap').checked : true;
+  try{
+    toast('جارٍ حفظ الحدود وقصّ التداخل...');
+    await rpc('platform_save_neighborhood_boundary', {
+      p_neighborhood: geoSelectedNbId,
+      p_geojson: { type:'Polygon', coordinates:[ring] },
+      p_clip_overlaps: clip
+    });
+    clearGeoDraft();
+    toast('حُفظت حدود الحي بنجاح — وستنعكس فوراً في تطبيق الأندرويد!');
+    await reloadData();
+  }catch(e){ toast('تعذّر الحفظ: ' + e.message); }
+}
+
+function openGeoAddModal(kind){
+  if(kind==='city'){
+    openModal('إضافة مدينة / محافظة جديدة', '', `
+      <div class="card">
+        <div class="field"><label>اسم المدينة</label><input class="input" id="newGeoName" placeholder="مثال: طرطوس"></div>
+        <button class="btn primary full" onclick="submitGeoAdd('city')">حفظ المدينة</button>
+      </div>`);
+  }else if(kind==='section'){
+    openModal('إضافة قسم مرجعي جديد', '', `
+      <div class="card">
+        <div class="field"><label>المدينة</label>
+          <select class="select" id="newGeoParent">${state.data.cities.map(c => `<option value="${c.id}" ${c.id===geoSelectedCityId?'selected':''}>${esc(c.name_ar)}</option>`).join('')}</select>
+        </div>
+        <div class="field"><label>اسم القسم</label><input class="input" id="newGeoName" placeholder="مثال: أحياء طرطوس الوسطى"></div>
+        <button class="btn primary full" onclick="submitGeoAdd('section')">حفظ القسم</button>
+      </div>`);
+  }else{
+    openModal('إضافة حي جديد', '', `
+      <div class="card">
+        <div class="field"><label>القسم</label>
+          <select class="select" id="newGeoParent">${state.data.sections.map(s => `<option value="${s.id}" ${s.id===geoSelectedSectionId?'selected':''}>${esc(s.name_ar)}</option>`).join('')}</select>
+        </div>
+        <div class="field"><label>اسم الحي</label><input class="input" id="newGeoName" placeholder="مثال: الرمل"></div>
+        <button class="btn primary full" onclick="submitGeoAdd('neighborhood')">حفظ الحي</button>
+      </div>`);
+  }
+}
+
+async function submitGeoAdd(kind){
+  const name = (document.getElementById('newGeoName').value||'').trim();
+  const parent = document.getElementById('newGeoParent') ? document.getElementById('newGeoParent').value : '';
+  if(!name){ toast('أدخل الاسم أولاً'); return; }
+  try{
+    if(kind==='city') await rpc('platform_create_city', { p_name_ar: name });
+    else if(kind==='section') await rpc('platform_create_section', { p_city_id: parent, p_name_ar: name });
+    else{
+      const c = geoMap ? geoMap.getCenter() : { lat:34.7324, lng:36.7137 };
+      await rpc('platform_create_neighborhood', { p_section_id: parent, p_name_ar: name, p_center_lat: c.lat, p_center_lng: c.lng });
+    }
+    toast('تمت الإضافة بنجاح');
+    closeModal();
+    await reloadData();
+  }catch(e){ toast('تعذّرت الإضافة: ' + e.message); }
 }
 
 async function reviewGeo(id, status){
@@ -761,6 +975,7 @@ function renderApp(){
       </nav>
       <main class="platform-main">${main}</main>
     </div>`;
+  if(state.tab==='geo') setTimeout(initGeoMap, 50);
 }
 
 // Boot
