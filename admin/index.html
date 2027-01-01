@@ -1298,17 +1298,33 @@ function renderStreets(){
   if(!geoSelectedSectionId || !cSecs.some(s=>s.id===geoSelectedSectionId)) geoSelectedSectionId=cSecs[0]?cSecs[0].id:'';
   const curCity = cities.find(c=>c.id===geoSelectedCityId) || null;
   const curSec = cSecs.find(s=>s.id===geoSelectedSectionId) || null;
-  const sNbs=neighborhoods.filter(n=>n.section_id===geoSelectedSectionId);
-  if(!geoSelectedNbId || !sNbs.some(n=>n.id===geoSelectedNbId)) geoSelectedNbId=sNbs[0]?sNbs[0].id:'';
-  const nb = neighborhoods.find(n=>n.id===geoSelectedNbId) || null;
-  const secNbIds = new Set(sNbs.map(n=>n.id));
+
+  // الأحياء الأساسية فقط (بدون خلط الأحياء الفرعية بداخلها)
+  const parentNbs = neighborhoods.filter(n=>n.section_id===geoSelectedSectionId && !n.parent_neighborhood_id);
+  const allSecNbs = neighborhoods.filter(n=>n.section_id===geoSelectedSectionId);
+
+  if(geoSelectedNbId !== '__all__' && (!geoSelectedNbId || !parentNbs.some(n=>n.id===geoSelectedNbId))){
+    geoSelectedNbId = '__all__';
+  }
+  const isAllNbs = geoSelectedNbId === '__all__';
+  const nb = isAllNbs ? null : (parentNbs.find(n=>n.id===geoSelectedNbId) || null);
+  const subNbs = nb ? neighborhoods.filter(n=>n.parent_neighborhood_id===nb.id) : [];
+  if(!subNbs.some(s=>s.id===geoSelectedSubNbId)) geoSelectedSubNbId='';
+  const subNb = subNbs.find(s=>s.id===geoSelectedSubNbId) || null;
+
+  const targetNb = subNb || nb;
+  const effectiveNbIds = new Set(
+    isAllNbs
+      ? allSecNbs.map(n=>n.id)
+      : (subNb ? [subNb.id] : [nb.id, ...subNbs.map(s=>s.id)])
+  );
+  const showNbCol = isAllNbs || (!subNb && subNbs.length > 0) || state.streetScopeView==='all_cities';
+
   const q = state.streetQ.trim().toLowerCase();
   const typeRank = t => t==='main'?0 : t==='sub'?1 : 2;
   const list = streets.filter(st => {
-    if(state.streetScopeView==='section'){
-      if(!secNbIds.has(st.neighborhood_id)) return false;
-    } else {
-      if(geoSelectedNbId && st.neighborhood_id !== geoSelectedNbId) return false;
+    if(state.streetScopeView!=='all_cities'){
+      if(!effectiveNbIds.has(st.neighborhood_id)) return false;
     }
     if(state.streetTypeF !== 'all' && (st.street_type||'sub') !== state.streetTypeF) return false;
     if(q && !String(st.name_ar||'').toLowerCase().includes(q) && !String(st.smart_code||'').toLowerCase().includes(q)) return false;
@@ -1324,22 +1340,29 @@ function renderStreets(){
   const countMain = list.filter(s=>s.street_type==='main').length;
   const countSub = list.filter(s=>(s.street_type||'sub')==='sub').length;
   const countDirt = list.filter(s=>s.street_type==='dirt').length;
+  const shownList = list.slice(0, 250);
+  const scopeTitle = state.streetScopeView==='all_cities'
+    ? 'كل المدن والأحياء'
+    : (subNb ? `${nb.name_ar} / ${subNb.name_ar}` : (nb ? nb.name_ar : `كل أحياء ${curSec?curSec.name_ar:''}`));
 
   return `
     <div class="kpi-grid">
-      <div class="kpi"><div class="kpi-ico">🛣</div><div><div class="num">${fmt(list.length)}</div><div class="lbl">${state.streetScopeView==='section'?'شوارع القسم المعروض':'شوارع الحي المعروض'}</div></div></div>
+      <div class="kpi"><div class="kpi-ico">🛣</div><div><div class="num">${fmt(list.length)}</div><div class="lbl">${isAllNbs?'شوارع القسم المعروض':'شوارع النطاق المعروض'}</div></div></div>
       <div class="kpi"><div class="kpi-ico red">●</div><div><div class="num">${fmt(countMain)}</div><div class="lbl">شوارع رئيسية</div></div></div>
       <div class="kpi"><div class="kpi-ico blue">●</div><div><div class="num">${fmt(countSub)}</div><div class="lbl">شوارع فرعية</div></div></div>
       <div class="kpi"><div class="kpi-ico amber">●</div><div><div class="num">${fmt(countDirt)}</div><div class="lbl">شوارع ترابية</div></div></div>
     </div>
     <div class="card">
       <div class="card-head">
-        <h3 class="card-title">إدارة الشوارع والجلب الذكي — ${esc(state.streetScopeView==='section'?(curSec?curSec.name_ar:''):(nb?nb.name_ar:''))}</h3>
+        <div>
+          <h3 class="card-title">إدارة الشوارع والجلب الذكي — ${esc(scopeTitle)}</h3>
+          <div class="muted fs12" style="margin-top:2px">عرض <bdi>${fmt(shownList.length)}</bdi> من أصل <bdi>${fmt(list.length)}</bdi> شارع ${list.length>250?'(استخدم البحث أو التصفية لتضييق النتائج)':''}</div>
+        </div>
         <div class="btn-row">
-          <button class="btn amber sm" ${nb?'':'disabled'} onclick="smartFetchOsmStreetsScope('neighborhood')">⚡ جلب شوارع الحي</button>
+          <button class="btn amber sm" ${targetNb?'':'disabled'} onclick="smartFetchOsmStreetsScope('neighborhood')">⚡ جلب شوارع الحي</button>
           <button class="btn amber sm" ${curSec?'':'disabled'} onclick="smartFetchOsmStreetsScope('section')">⚡ جلب شوارع القسم</button>
           <button class="btn ghost sm" ${curCity?'':'disabled'} onclick="smartFetchOsmStreetsScope('city')">⚡ جلب شوارع المدينة</button>
-          <button class="btn ghost sm" onclick="exportStreetsCsv()">تصدير CSV</button>
+          <button class="btn ghost sm" onclick="exportStreetsCsv()">تصدير <bdi>CSV</bdi></button>
         </div>
       </div>
 
@@ -1349,16 +1372,23 @@ function renderStreets(){
           <button class="btn primary sm" onclick="renumberStreetsScope()">#️⃣ إعادة الترقيم الذكي</button>
         </div>
         <div class="btn-row">
-          <button class="btn danger sm" ${nb?'':'disabled'} onclick="bulkDeleteStreetsScope('neighborhood')">مسح شوارع الحي</button>
+          <button class="btn danger sm" ${targetNb?'':'disabled'} onclick="bulkDeleteStreetsScope('neighborhood')">مسح شوارع الحي</button>
           <button class="btn danger sm" ${curSec?'':'disabled'} onclick="bulkDeleteStreetsScope('section')">مسح شوارع القسم</button>
           <button class="btn danger sm" ${curCity?'':'disabled'} onclick="bulkDeleteStreetsScope('city')">مسح شوارع المدينة</button>
         </div>
       </div>
 
-      <div class="grid-3" style="margin-bottom:10px">
-        <select class="select" onchange="geoSelectedCityId=this.value;geoSelectedSectionId='';geoSelectedNbId='';renderApp()">${cities.map(c=>`<option value="${c.id}" ${c.id===geoSelectedCityId?'selected':''}>${esc(c.name_ar)}</option>`).join('')}</select>
-        <select class="select" onchange="geoSelectedSectionId=this.value;geoSelectedNbId='';renderApp()">${cSecs.map(s=>`<option value="${s.id}" ${s.id===geoSelectedSectionId?'selected':''}>${esc(s.name_ar)}</option>`).join('')}</select>
-        <select class="select" onchange="geoSelectedNbId=this.value;state.streetScopeView='neighborhood';renderApp()">${sNbs.map(n=>`<option value="${n.id}" ${n.id===geoSelectedNbId?'selected':''}>${esc(n.name_ar)} ${n.boundary_geojson?'✓':'✕'}</option>`).join('')}</select>
+      <div class="${subNbs.length?'grid-2':'grid-3'}" style="margin-bottom:10px">
+        <select class="select" onchange="geoSelectedCityId=this.value;geoSelectedSectionId='';geoSelectedNbId='__all__';geoSelectedSubNbId='';state.streetScopeView='section';renderApp()">${cities.map(c=>`<option value="${c.id}" ${c.id===geoSelectedCityId?'selected':''}>${esc(c.name_ar)}</option>`).join('')}</select>
+        <select class="select" onchange="geoSelectedSectionId=this.value;geoSelectedNbId='__all__';geoSelectedSubNbId='';state.streetScopeView='section';renderApp()">${cSecs.map(s=>`<option value="${s.id}" ${s.id===geoSelectedSectionId?'selected':''}>${esc(s.name_ar)}</option>`).join('')}</select>
+        <select class="select" onchange="geoSelectedNbId=this.value;geoSelectedSubNbId='';state.streetScopeView=(this.value==='__all__'?'section':'neighborhood');renderApp()">
+          <option value="__all__" ${isAllNbs?'selected':''}>كل الأحياء (${fmt(allSecNbs.length)})</option>
+          ${parentNbs.map(n=>`<option value="${n.id}" ${n.id===geoSelectedNbId?'selected':''}>${esc(n.name_ar)} ${n.boundary_geojson?'✓':'✕'}</option>`).join('')}
+        </select>
+        ${subNbs.length?`<select class="select" onchange="geoSelectedSubNbId=this.value;renderApp()">
+          <option value="" ${!geoSelectedSubNbId?'selected':''}>كل الأحياء الفرعية لـ «${esc(nb.name_ar)}» (${fmt(subNbs.length)})</option>
+          ${subNbs.map(sn=>`<option value="${sn.id}" ${sn.id===geoSelectedSubNbId?'selected':''}>↳ ${esc(sn.name_ar)} ${sn.boundary_geojson?'✓':'✕'}</option>`).join('')}
+        </select>`:''}
       </div>
       <div class="grid-3" style="margin-bottom:12px">
         <input class="input" id="streetSearchInput" placeholder="بحث باسم الشارع أو الكود (M-01)..." value="${esc(state.streetQ)}" oninput="onStreetSearchInput(this)">
@@ -1370,8 +1400,9 @@ function renderStreets(){
             <option value="dirt" ${state.streetTypeF==='dirt'?'selected':''}>ترابي</option>
           </select>
           <select class="select grow" onchange="state.streetScopeView=this.value;renderApp()">
-            <option value="neighborhood" ${state.streetScopeView==='neighborhood'?'selected':''}>عرض: الحي</option>
+            <option value="neighborhood" ${state.streetScopeView==='neighborhood'?'selected':''} ${isAllNbs?'disabled':''}>عرض: الحي المحدد</option>
             <option value="section" ${state.streetScopeView==='section'?'selected':''}>عرض: القسم كله</option>
+            <option value="all_cities" ${state.streetScopeView==='all_cities'?'selected':''}>عرض: كل المدن</option>
           </select>
         </div>
         <select class="select" onchange="state.streetSort=this.value;renderApp()">
@@ -1382,27 +1413,27 @@ function renderStreets(){
         </select>
       </div>
       <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
-        <thead><tr><th>الرقم الذكي</th><th>اسم الشارع</th>${state.streetScopeView==='section'?'<th>الحي</th>':''}<th>التصنيف</th><th>الطول (م)</th><th>OSM ID</th><th>إجراء</th></tr></thead>
-        <tbody>${list.length ? list.slice(0,250).map(st => {
+        <thead><tr><th>الرقم الذكي</th><th>اسم الشارع</th>${showNbCol?'<th>الحي</th>':''}<th>التصنيف</th><th>الطول (م)</th><th><bdi>OSM ID</bdi></th><th>إجراء</th></tr></thead>
+        <tbody>${shownList.length ? shownList.map(st => {
           const stType = st.street_type || 'sub';
           const badgeCls = stType==='main'?'red':stType==='dirt'?'amber':'blue';
           const nbObj = neighborhoods.find(n=>n.id===st.neighborhood_id);
           return `<tr>
           <td>${st.smart_code ? `<bdi class="badge ${badgeCls} mono">${esc(st.smart_code)}</bdi>` : '<span class="muted fs12">—</span>'}</td>
-          <td><input class="input" style="min-height:32px;padding:4px 8px;font-size:13px" value="${esc(st.name_ar||'')}" placeholder="شارع بدون اسم" onchange="updateStreetRow('${st.id}',this.value,null)"></td>
-          ${state.streetScopeView==='section'?`<td class="fs12">${esc(nbObj?nbObj.name_ar:'—')}</td>`:''}
-          <td><select class="select" style="min-height:32px;padding:3px 8px;font-size:12px" onchange="updateStreetRow('${st.id}',null,this.value)">
+          <td><input class="input" style="min-height:34px;padding:4px 8px;font-size:13px" value="${esc(st.name_ar||'')}" placeholder="شارع بدون اسم" onchange="updateStreetRow('${st.id}',this.value,null)"></td>
+          ${showNbCol?`<td class="fs12" style="white-space:nowrap">${esc(nbObj?nbObj.name_ar:'—')}</td>`:''}
+          <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px" onchange="updateStreetRow('${st.id}',null,this.value)">
             <option value="main" ${stType==='main'?'selected':''}>رئيسي</option>
             <option value="sub" ${stType==='sub'?'selected':''}>فرعي</option>
             <option value="dirt" ${stType==='dirt'?'selected':''}>ترابي</option>
           </select></td>
           <td><bdi>${fmt(Math.round(st.length_m||0))}</bdi></td>
           <td><bdi class="mono fs12">${esc(st.osm_id||'—')}</bdi></td>
-          <td><div class="btn-row" style="gap:4px">
+          <td style="white-space:nowrap"><div class="btn-row" style="gap:4px;flex-wrap:nowrap">
             <button class="btn ghost sm" onclick="focusStreetOnMap('${st.id}')">عرض على الخريطة</button>
             <button class="btn danger sm" onclick="deleteStreetRow('${st.id}')">حذف</button>
           </div></td>
-        </tr>`; }).join('') : `<tr><td colspan="${state.streetScopeView==='section'?7:6}" class="muted" style="text-align:center">لا شوارع مستوردة هنا بعد — استخدم أزرار «جلب الشوارع» بالأعلى.</td></tr>`}</tbody>
+        </tr>`; }).join('') : `<tr><td colspan="${showNbCol?7:6}" class="muted" style="text-align:center;padding:28px">لا توجد شوارع في هذا النطاق بعد — استخدم أزرار «جلب الشوارع» بالأعلى أو اختر «كل الأحياء».</td></tr>`}</tbody>
       </table></div>
     </div>`;
 }
@@ -1428,7 +1459,8 @@ function onStreetSearchInput(el){
 async function smartFetchOsmStreetsScope(scope){
   let box = null, targetNbId = null, label = '';
   if(scope==='neighborhood'){
-    const nb = state.data.neighborhoods.find(n=>n.id===geoSelectedNbId); if(!nb) return;
+    const activeNb = geoSelectedSubNbId || (geoSelectedNbId!=='__all__'?geoSelectedNbId:'');
+    const nb = state.data.neighborhoods.find(n=>n.id===activeNb); if(!nb){ toast('اختر الحي أولاً'); return; }
     targetNbId = nb.id; label = nb.name_ar;
     box = bboxFromPolys([nb.boundary_geojson]);
     if(!box && nb.center_lat!=null){ const d=0.004; box={minLat:Number(nb.center_lat)-d,maxLat:Number(nb.center_lat)+d,minLng:Number(nb.center_lng)-d,maxLng:Number(nb.center_lng)+d}; }
@@ -1489,7 +1521,8 @@ async function smartFetchOsmStreetsScope(scope){
   }catch(e){ toast('تعذّر الجلب الذكي: '+e.message); }
 }
 function bulkDeleteStreetsScope(scope){
-  const id = scope==='neighborhood'?geoSelectedNbId : scope==='section'?geoSelectedSectionId : geoSelectedCityId;
+  const activeNb = geoSelectedSubNbId || (geoSelectedNbId!=='__all__'?geoSelectedNbId:'');
+  const id = scope==='neighborhood'?activeNb : scope==='section'?geoSelectedSectionId : geoSelectedCityId;
   if(!id){ toast('اختر النطاق أولاً'); return; }
   const label = scope==='neighborhood'?'هذا الحي' : scope==='section'?'هذا القسم' : 'هذه المدينة';
   openModal('تأكيد مسح الشوارع',`سيتم مسح جميع شوارع ${label}`,
@@ -1505,9 +1538,10 @@ async function _doBulkDeleteStreetsScope(scope,id){
   }catch(e){ toast('تعذّر المسح: '+e.message); }
 }
 async function dedupeStreetsScope(){
-  const scope = state.streetScopeView==='section' ? 'section' : 'neighborhood';
-  const targetId = scope==='section' ? (geoSelectedSectionId||null) : (geoSelectedNbId||null);
-  if(!targetId){ toast('اختر الحي أو القسم أولاً'); return; }
+  const activeNb = geoSelectedSubNbId || (geoSelectedNbId!=='__all__'?geoSelectedNbId:'');
+  const scope = state.streetScopeView==='all_cities' ? 'all' : (state.streetScopeView==='section' || !activeNb ? 'section' : 'neighborhood');
+  const targetId = scope==='all' ? null : (scope==='section' ? (geoSelectedSectionId||null) : activeNb);
+  if(scope!=='all' && !targetId){ toast('اختر الحي أو القسم أولاً'); return; }
   try{
     const res = await rpc('platform_dedupe_streets', { p_scope: scope, p_target_id: targetId });
     toast(`تم حذف ${fmt(res&&res.removed_duplicates||0)} شارع مكرر`);
@@ -1515,9 +1549,10 @@ async function dedupeStreetsScope(){
   }catch(e){ toast('تعذّر إزالة التكرارات: '+e.message); }
 }
 async function renumberStreetsScope(){
-  const scope = state.streetScopeView==='section' ? 'section' : 'neighborhood';
-  const targetId = scope==='section' ? (geoSelectedSectionId||null) : (geoSelectedNbId||null);
-  if(!targetId){ toast('اختر الحي أو القسم أولاً'); return; }
+  const activeNb = geoSelectedSubNbId || (geoSelectedNbId!=='__all__'?geoSelectedNbId:'');
+  const scope = state.streetScopeView==='all_cities' ? 'all' : (state.streetScopeView==='section' || !activeNb ? 'section' : 'neighborhood');
+  const targetId = scope==='all' ? null : (scope==='section' ? (geoSelectedSectionId||null) : activeNb);
+  if(scope!=='all' && !targetId){ toast('اختر الحي أو القسم أولاً'); return; }
   try{
     const res = await rpc('platform_renumber_streets', { p_scope: scope, p_target_id: targetId });
     toast(`تم إعادة ترقيم ${fmt(res&&res.updated||0)} شارع (M/S/D)`);
@@ -1609,43 +1644,41 @@ function renderSettings(){
 
     <div class="card">
       <div class="card-head">
-        <h3 class="card-title">إصدارات التطبيق</h3>
+        <div>
+          <h3 class="card-title">إصدارات التطبيق</h3>
+          <div class="muted fs12" style="margin-top:2px">عرض <bdi>${fmt(releases.length)}</bdi> إصداراً منشوراً على المتجر الداخلي</div>
+        </div>
         <div class="btn-row" style="gap:6px">
-          <button class="btn primary sm" onclick="syncReleasesFromGithub()">↻ مزامنة من <bdi>GitHub Releases</bdi></button>
+          <button class="btn primary sm" onclick="syncReleasesFromGithub()">↻ مزامنة الإصدارات</button>
           <button class="btn amber sm" onclick="openReleaseModal()">+ نشر إصدار جديد</button>
         </div>
       </div>
       <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
-        <thead><tr><th>الإصدار</th><th>رقم البناء</th><th>أدنى بناء مدعوم</th><th>إلزامي؟</th><th>الملاحظات</th><th>التاريخ</th><th>إجراء</th></tr></thead>
+        <thead><tr><th>الإصدار</th><th>رقم البناء</th><th>أدنى بناء مدعوم</th><th>إلزامي؟</th><th>الملاحظات</th><th style="white-space:nowrap">التاريخ</th><th>إجراء</th></tr></thead>
         <tbody>${releases.length?releases.map(r=>`<tr>
-          <td class="b700"><bdi class="mono">${esc(r.version_name)}</bdi></td>
+          <td class="b700" style="white-space:nowrap"><bdi class="mono">${esc(r.version_name)}</bdi></td>
           <td><bdi class="mono">${fmt(r.version_code)}</bdi></td>
           <td><bdi class="mono">${fmt(r.min_supported_code)}</bdi></td>
-          <td>${r.force_update?'<span class="badge red">إلزامي</span>':'<span class="badge green">اختياري</span>'}</td>
+          <td style="white-space:nowrap">${r.force_update?'<span class="badge red">إلزامي</span>':'<span class="badge green">اختياري</span>'}</td>
           <td>${esc(r.release_notes_ar||'—')}</td>
-          <td><bdi>${fmtDate(r.released_at)}</bdi></td>
-          <td><div class="btn-row">${r.store_url?`<a class="btn primary sm" href="${esc(r.store_url)}" target="_blank" rel="noopener">تحميل APK</a>`:''}<button class="btn ghost sm" onclick="openReleaseModal('${r.id}')">تعديل</button><button class="btn danger sm" onclick="deleteRelease('${r.id}')">حذف</button></div></td>
-        </tr>`).join(''):'<tr><td colspan="7" class="muted" style="text-align:center">لا إصدارات مسجّلة بعد — اضغط «مزامنة من GitHub Releases» لجلب ملفات APK تلقائياً.</td></tr>'}</tbody>
+          <td style="white-space:nowrap"><bdi>${fmtDate(r.released_at)}</bdi></td>
+          <td style="white-space:nowrap"><div class="btn-row" style="gap:6px;flex-wrap:nowrap">${r.store_url?`<a class="btn primary sm" href="${esc(r.store_url)}" target="_blank" rel="noopener">تحميل التطبيق</a>`:''}<button class="btn ghost sm" onclick="openReleaseModal('${r.id}')">تعديل</button><button class="btn danger sm" onclick="deleteRelease('${r.id}')">حذف</button></div></td>
+        </tr>`).join(''):'<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">لا إصدارات مسجّلة بعد — اضغط «مزامنة الإصدارات» لجلب أحدث ملفات التثبيت تلقائياً.</td></tr>'}</tbody>
       </table></div>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <h3 class="card-title">ملفات التحديث من <bdi>GitHub Releases</bdi></h3>
+        <div>
+          <h3 class="card-title">حزم التثبيت المباشرة</h3>
+          <div class="muted fs12" style="margin-top:2px">استعراض أحدث الحزم المبنية تلقائياً وربطها بإصدارات التطبيق</div>
+        </div>
         <div class="btn-row" style="gap:6px">
           <button class="btn ghost sm" onclick="loadGithubReleases(true)">تحديث القائمة</button>
-          <a class="btn ghost sm" href="https://github.com/aymanmreay-web/Captain/releases" target="_blank" rel="noopener">فتح في <bdi>GitHub</bdi> ↗</a>
+          <a class="btn ghost sm" href="https://github.com/aymanmreay-web/Captain/releases" target="_blank" rel="noopener">فتح المستودع ↗</a>
         </div>
       </div>
-      <div id="ghReleasesBox" class="muted fs12" style="padding:8px 0">اضغط «تحديث القائمة» أو «مزامنة من GitHub Releases» لعرض أحدث ملفات <bdi>APK</bdi> بروابط التحميل المباشرة.</div>
-    </div>
-
-    <div class="card">
-      <div class="card-head"><h3 class="card-title">إعدادات النظام</h3></div>
-      <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
-        <thead><tr><th>المفتاح</th><th>القيمة</th><th>عام؟</th><th>آخر تحديث</th></tr></thead>
-        <tbody>${appSettings.map(s=>`<tr><td><bdi class="mono">${esc(s.key)}</bdi></td><td><bdi class="mono fs12">${esc(JSON.stringify(s.value))}</bdi></td><td>${s.is_public?'نعم':'لا'}</td><td><bdi>${fmtDate(s.updated_at)}</bdi></td></tr>`).join('')}</tbody>
-      </table></div>
+      <div id="ghReleasesBox" class="muted fs12" style="padding:8px 0">اضغط «تحديث القائمة» لعرض الحزم الجاهزة للربط والتحميل المباشر.</div>
     </div>`;
 }
 async function saveMaintenanceSetting(){
