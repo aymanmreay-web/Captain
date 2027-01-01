@@ -1330,6 +1330,15 @@ function renderStreets(){
     if(q && !String(st.name_ar||'').toLowerCase().includes(q) && !String(st.smart_code||'').toLowerCase().includes(q)) return false;
     return true;
   }).sort((a,b) => {
+    if(state.streetSort==='neighborhood_asc'){
+      const naObj = neighborhoods.find(n=>n.id===a.neighborhood_id);
+      const nbObj = neighborhoods.find(n=>n.id===b.neighborhood_id);
+      const nCmp = String(naObj?naObj.name_ar:'').localeCompare(String(nbObj?nbObj.name_ar:''), 'ar');
+      if(nCmp!==0) return nCmp;
+      const ra = typeRank(a.street_type||'sub'), rb = typeRank(b.street_type||'sub');
+      if(ra !== rb) return ra - rb;
+      return String(a.smart_code||'zzz').localeCompare(String(b.smart_code||'zzz'), undefined, {numeric:true});
+    }
     if(state.streetSort==='length_desc') return (Number(b.length_m)||0) - (Number(a.length_m)||0);
     if(state.streetSort==='name_asc'){
       const cmp = String(a.name_ar||'').localeCompare(String(b.name_ar||''), 'ar');
@@ -1422,6 +1431,7 @@ function renderStreets(){
         </div>
         <select class="select" onchange="state.streetSort=this.value;renderApp()">
           <option value="main_first" ${state.streetSort==='main_first'?'selected':''}>ترتيب: الرئيسي أولاً (افتراضي)</option>
+          <option value="neighborhood_asc" ${state.streetSort==='neighborhood_asc'?'selected':''}>ترتيب: حسب الحي</option>
           <option value="length_desc" ${state.streetSort==='length_desc'?'selected':''}>ترتيب: الأطول أولاً</option>
           <option value="code_asc" ${state.streetSort==='code_asc'?'selected':''}>ترتيب: الرقم الذكي</option>
           <option value="name_asc" ${state.streetSort==='name_asc'?'selected':''}>ترتيب: أبجدي</option>
