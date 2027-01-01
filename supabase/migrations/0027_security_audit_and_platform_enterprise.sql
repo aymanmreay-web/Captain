@@ -193,12 +193,12 @@ select
   s.city_id,
   s.name_ar,
   s.sort_order,
-  s.is_primary,
   s.boundary_source,
   s.center_lat,
   s.center_lng,
   case when s.boundary is null then null
-       else ST_AsGeoJSON(s.boundary::geometry)::jsonb end as boundary_geojson
+       else ST_AsGeoJSON(s.boundary::geometry)::jsonb end as boundary_geojson,
+  s.is_primary
 from public.sections s;
 
 grant select on public.sections_geo to authenticated;
@@ -369,11 +369,12 @@ select
   s.company_id,
   s.neighborhood_id,
   s.name_ar,
-  s.street_type,
   s.osm_id,
   s.length_m,
+  case when s.geometry is null then null
+       else ST_AsGeoJSON(s.geometry::geometry)::jsonb end as geometry_geojson,
   s.is_active,
-  ST_AsGeoJSON(s.geometry::geometry)::jsonb as geojson
+  s.street_type
 from public.streets s
 where s.deleted_at is null;
 
