@@ -243,6 +243,8 @@ const state = {
   planF: 'all',
   companyModalTab: 'profile',
   streetTypeF: 'all',
+  streetImportanceF: 'all',
+  streetBlockF: 'all',
   streetSort: 'main_first',
   streetScopeView: 'neighborhood',
   streetQ: '',
@@ -251,7 +253,7 @@ const state = {
   data: {
     companies: [], companySettings: [], subscriptions: [], plans: [], payments: [],
     users: [], geoRequests: [], cities: [], sections: [], neighborhoods: [],
-    streets: [], tickets: [], releases: [], appSettings: []
+    streets: [], blocks: [], tickets: [], releases: [], appSettings: []
   }
 };
 
@@ -351,11 +353,11 @@ async function loadAll(){
   state._loadErrors = [];
   let sections = await safeRest('sections_geo', 'select=id,city_id,name_ar,sort_order,is_primary,boundary_geojson,boundary_source,center_lat,center_lng&company_id=is.null&order=sort_order.asc');
   if(!sections.length) sections = await safeRest('sections', 'select=id,city_id,name_ar,sort_order&company_id=is.null&order=sort_order.asc');
-  let streets = await safeRest('streets_geo', 'select=id,neighborhood_id,name_ar,street_type,smart_code,osm_id,length_m,geometry_geojson,is_active&company_id=is.null&limit=5000');
-  if(!streets.length) streets = await safeRest('streets_geo', 'select=id,neighborhood_id,name_ar,street_type,osm_id,length_m,geometry_geojson,is_active&company_id=is.null&limit=5000');
+  let streets = await safeRest('streets_geo', 'select=id,neighborhood_id,name_ar,street_type,smart_code,direction,importance,block_id,osm_id,length_m,geometry_geojson,is_active&company_id=is.null&limit=5000');
+  if(!streets.length) streets = await safeRest('streets_geo', 'select=id,neighborhood_id,name_ar,street_type,smart_code,osm_id,length_m,geometry_geojson,is_active&company_id=is.null&limit=5000');
   if(!streets.length) streets = await safeRest('streets', 'select=id,neighborhood_id,name_ar,osm_id,length_m,is_active&company_id=is.null&deleted_at=is.null&limit=2000');
 
-  const [companies, companySettings, subscriptions, plans, payments, geoRequests, cities, neighborhoods, tickets, releases, appSettings, users] = await Promise.all([
+  const [companies, companySettings, subscriptions, plans, payments, geoRequests, cities, neighborhoods, blocks, tickets, releases, appSettings, users] = await Promise.all([
     safeRest('companies', 'select=*&order=created_at.desc'),
     safeRest('company_settings', 'select=*&limit=500'),
     safeRest('company_subscriptions', 'select=*&order=created_at.desc'),
@@ -364,12 +366,13 @@ async function loadAll(){
     safeRest('geography_requests', 'select=*&order=created_at.desc&limit=200'),
     safeRest('cities', 'select=id,name_ar&order=name_ar.asc'),
     safeRest('neighborhoods_geo', 'select=id,section_id,parent_neighborhood_id,name_ar,center_lat,center_lng,boundary_geojson,boundary_source,sort_order,is_branching&order=sort_order.asc,name_ar.asc&limit=3000'),
+    safeRest('neighborhood_blocks_geo', 'select=*&order=block_code.asc&limit=2000'),
     safeRest('platform_support_tickets', 'select=*&order=created_at.desc&limit=200'),
     safeRest('app_releases', 'select=*&order=version_code.desc,released_at.desc&limit=100'),
     safeRest('app_settings', 'select=*&order=key.asc'),
     safeRpc('platform_list_company_users', { p_company: null })
   ]);
-  state.data = { companies, companySettings, subscriptions, plans, payments, users, geoRequests, cities, sections, neighborhoods, streets, tickets, releases, appSettings };
+  state.data = { companies, companySettings, subscriptions, plans, payments, users, geoRequests, cities, sections, neighborhoods, streets, blocks, tickets, releases, appSettings };
 }
 
 function latestSub(cid){ return state.data.subscriptions.find(s => s.company_id === cid) || null; }
@@ -1327,6 +1330,11 @@ function renderStreets(){
       if(!effectiveNbIds.has(st.neighborhood_id)) return false;
     }
     if(state.streetTypeF !== 'all' && (st.street_type||'sub') !== state.streetTypeF) return false;
+    if(state.streetImportanceF !== 'all' && (st.importance||'medium') !== state.streetImportanceF) return false;
+    if(state.streetBlockF !== 'all'){
+      if(state.streetBlockF === 'unassigned'){ if(st.block_id) return false; }
+      else if(st.block_id !== state.streetBlockF) return false;
+    }
     if(q && !String(st.name_ar||'').toLowerCase().includes(q) && !String(st.smart_code||'').toLowerCase().includes(q)) return false;
     return true;
   }).sort((a,b) => {
@@ -1364,6 +1372,7 @@ function renderStreets(){
   const countMain = list.filter(s=>s.street_type==='main').length;
   const countSub = list.filter(s=>(s.street_type||'sub')==='sub').length;
   const countDirt = list.filter(s=>s.street_type==='dirt').length;
+  const nbBlocks = (state.data.blocks||[]).filter(b => targetNb ? b.neighborhood_id===targetNb.id : effectiveNbIds.has(b.neighborhood_id));
   const shownList = list.slice(0, 250);
   const scopeTitle = state.streetScopeView==='all_cities'
     ? 'كل المدن والأحياء'
@@ -1423,6 +1432,17 @@ function renderStreets(){
             <option value="sub" ${state.streetTypeF==='sub'?'selected':''}>فرعي</option>
             <option value="dirt" ${state.streetTypeF==='dirt'?'selected':''}>ترابي</option>
           </select>
+          <select class="select grow" onchange="state.streetImportanceF=this.value;renderApp()">
+            <option value="all" ${state.streetImportanceF==='all'?'selected':''}>كل الأهمية</option>
+            <option value="important" ${state.streetImportanceF==='important'?'selected':''}>مهم ★</option>
+            <option value="medium" ${state.streetImportanceF==='medium'?'selected':''}>متوسط الأهمية</option>
+            <option value="neglected" ${state.streetImportanceF==='neglected'?'selected':''}>مهمل</option>
+          </select>
+          <select class="select grow" onchange="state.streetBlockF=this.value;renderApp()">
+            <option value="all" ${state.streetBlockF==='all'?'selected':''}>كل المربعات</option>
+            <option value="unassigned" ${state.streetBlockF==='unassigned'?'selected':''}>بدون مربع</option>
+            ${nbBlocks.map(b=>`<option value="${b.id}" ${state.streetBlockF===b.id?'selected':''}>${esc(b.block_code)}${b.name_ar?' — '+esc(b.name_ar):''}</option>`).join('')}
+          </select>
           <select class="select grow" onchange="state.streetScopeView=this.value;renderApp()">
             <option value="neighborhood" ${state.streetScopeView==='neighborhood'?'selected':''} ${isAllNbs?'disabled':''}>عرض: الحي المحدد</option>
             <option value="section" ${state.streetScopeView==='section'?'selected':''}>عرض: القسم كله</option>
@@ -1438,25 +1458,36 @@ function renderStreets(){
         </select>
       </div>
       <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
-        <thead><tr><th>الرقم الذكي</th><th>اسم الشارع</th>${showNbCol?'<th>الحي</th>':''}<th>التصنيف</th><th>الاتجاه</th><th>الطول (م)</th><th><bdi>OSM ID</bdi></th><th>إجراء</th></tr></thead>
+        <thead><tr><th>الرقم الذكي</th><th>اسم الشارع</th>${showNbCol?'<th>الحي</th>':''}<th>التصنيف</th><th>الاتجاه</th><th>الأهمية</th><th>المربع</th><th>الطول (م)</th><th><bdi>OSM ID</bdi></th><th>إجراء</th></tr></thead>
         <tbody>${shownList.length ? shownList.map(st => {
           const stType = st.street_type || 'sub';
           const stDir = st.direction || 'both';
+          const stImp = st.importance || 'medium';
           const badgeCls = stType==='main'?'red':stType==='dirt'?'amber':'blue';
           const nbObj = neighborhoods.find(n=>n.id===st.neighborhood_id);
+          const stNbBlocks = (state.data.blocks||[]).filter(b=>b.neighborhood_id===st.neighborhood_id);
           return `<tr>
           <td>${st.smart_code ? `<bdi class="badge ${badgeCls} mono">${esc(st.smart_code)}</bdi>` : '<span class="muted fs12">—</span>'}</td>
-          <td><input class="input" style="min-height:34px;padding:4px 8px;font-size:13px" value="${esc(st.name_ar||'')}" placeholder="شارع بدون اسم" onchange="updateStreetRow('${st.id}',this.value,null,null)"></td>
+          <td><input class="input" style="min-height:34px;padding:4px 8px;font-size:13px" value="${esc(st.name_ar||'')}" placeholder="شارع بدون اسم" onchange="updateStreetRow('${st.id}',this.value,null,null,null,null)"></td>
           ${showNbCol?`<td class="fs12" style="white-space:nowrap">${esc(nbObj?nbObj.name_ar:'—')}</td>`:''}
-          <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px" onchange="updateStreetRow('${st.id}',null,this.value,null)">
+          <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px" onchange="updateStreetRow('${st.id}',null,this.value,null,null,null)">
             <option value="main" ${stType==='main'?'selected':''}>رئيسي</option>
             <option value="sub" ${stType==='sub'?'selected':''}>فرعي</option>
             <option value="dirt" ${stType==='dirt'?'selected':''}>ترابي</option>
           </select></td>
-          <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px;${stDir==='go'?'border-color:var(--green);color:var(--green);font-weight:700':stDir==='return'?'border-color:var(--amber);color:var(--amber-dark);font-weight:700':''}" onchange="updateStreetRow('${st.id}',null,null,this.value)">
+          <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px;${stDir==='go'?'border-color:var(--green);color:var(--green);font-weight:700':stDir==='return'?'border-color:var(--amber);color:var(--amber-dark);font-weight:700':''}" onchange="updateStreetRow('${st.id}',null,null,this.value,null,null)">
             <option value="both" ${stDir==='both'?'selected':''}>اتجاهين</option>
             <option value="go" ${stDir==='go'?'selected':''}>ذهاب ↑</option>
             <option value="return" ${stDir==='return'?'selected':''}>عودة ↓</option>
+          </select></td>
+          <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px;${stImp==='important'?'border-color:var(--green);background:var(--green-soft);color:var(--green);font-weight:700':stImp==='neglected'?'border-color:var(--line);color:var(--muted)':''}" onchange="updateStreetRow('${st.id}',null,null,null,this.value,null)">
+            <option value="important" ${stImp==='important'?'selected':''}>مهم ★</option>
+            <option value="medium" ${stImp==='medium'?'selected':''}>متوسط</option>
+            <option value="neglected" ${stImp==='neglected'?'selected':''}>مهمل</option>
+          </select></td>
+          <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px" onchange="updateStreetRow('${st.id}',null,null,null,null,this.value)">
+            <option value="" ${!st.block_id?'selected':''}>—</option>
+            ${stNbBlocks.map(b=>`<option value="${b.id}" ${st.block_id===b.id?'selected':''}>${esc(b.block_code)}</option>`).join('')}
           </select></td>
           <td><bdi>${fmt(Math.round(st.length_m||0))}</bdi></td>
           <td><bdi class="mono fs12">${esc(st.osm_id||'—')}</bdi></td>
@@ -1464,9 +1495,46 @@ function renderStreets(){
             <button class="btn ghost sm" onclick="focusStreetOnMap('${st.id}')">عرض على الخريطة</button>
             <button class="btn danger sm" onclick="deleteStreetRow('${st.id}')">حذف</button>
           </div></td>
-        </tr>`; }).join('') : `<tr><td colspan="${showNbCol?8:7}" class="muted" style="text-align:center;padding:28px">لا توجد شوارع في هذا النطاق بعد — استخدم أزرار «جلب الشوارع» بالأعلى أو اختر «كل الأحياء».</td></tr>`}</tbody>
+        </tr>`; }).join('') : `<tr><td colspan="${showNbCol?10:9}" class="muted" style="text-align:center;padding:28px">لا توجد شوارع في هذا النطاق بعد — استخدم أزرار «جلب الشوارع» بالأعلى أو اختر «كل الأحياء».</td></tr>`}</tbody>
       </table></div>
-    </div>`;
+    </div>
+
+    ${targetNb?`
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3 class="card-title">مربعات التوزيع — ${esc(targetNb.name_ar)}</h3>
+          <div class="muted fs12" style="margin-top:2px">تقسيم الحي إلى مربعات عمل حسب الشوارع الرئيسية ومتابعة حالة التوزيع لكل مربع</div>
+        </div>
+        <div class="btn-row">
+          <button class="btn amber sm" onclick="autoPartitionBlocks('${targetNb.id}')">⚡ تقسيم الحي لمربعات تلقائياً</button>
+          <button class="btn primary sm" onclick="openAddBlockModal('${targetNb.id}')">+ مربع يدوي</button>
+        </div>
+      </div>
+      <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
+        <thead><tr><th>رقم المربع</th><th>الاسم</th><th>عدد الشوارع</th><th>حالة التوزيع</th><th>تاريخ الانتهاء</th><th>إجراء</th></tr></thead>
+        <tbody>${nbBlocks.length ? nbBlocks.map(b => {
+          const bStreets = streets.filter(s=>s.block_id===b.id).length;
+          const stCls = b.distribution_status==='completed'?'green':b.distribution_status==='in_progress'?'amber':'blue';
+          return `<tr>
+            <td><bdi class="badge ${stCls} mono">${esc(b.block_code)}</bdi></td>
+            <td>${esc(b.name_ar||'—')}</td>
+            <td><bdi class="b700">${fmt(bStreets)}</bdi></td>
+            <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px" onchange="updateBlockStatus('${b.id}',this.value)">
+              <option value="pending" ${b.distribution_status==='pending'?'selected':''}>قيد الانتظار</option>
+              <option value="in_progress" ${b.distribution_status==='in_progress'?'selected':''}>قيد التوزيع</option>
+              <option value="completed" ${b.distribution_status==='completed'?'selected':''}>مكتمل التوزيع ✓</option>
+            </select></td>
+            <td style="white-space:nowrap">${b.completed_at?`<bdi>${fmtDate(b.completed_at)}</bdi>`:'<span class="muted fs12">—</span>'}</td>
+            <td style="white-space:nowrap"><div class="btn-row" style="gap:4px;flex-wrap:nowrap">
+              <button class="btn ghost sm" onclick="state.streetBlockF='${b.id}';renderApp()">عرض شوارعه</button>
+              <button class="btn danger sm" onclick="deleteBlockRow('${b.id}')">حذف</button>
+            </div></td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="6" class="muted" style="text-align:center;padding:24px">لا توجد مربعات لهذا الحي بعد — اضغط «تقسيم الحي لمربعات تلقائياً» لتقسيمه حسب الشوارع الرئيسية.</td></tr>'}</tbody>
+      </table></div>
+    </div>`:''}
+    `;
 }
 function bboxFromPolys(polys){
   let minLat=90,maxLat=-90,minLng=180,maxLng=-180, found=false;
@@ -1590,7 +1658,54 @@ async function renumberStreetsScope(){
     await reloadData();
   }catch(e){ toast('تعذّر الترقيم: '+e.message); }
 }
-async function updateStreetRow(id,name,type,dir){ try{ await rpc('platform_update_street',{p_street:id,p_name_ar:name,p_street_type:type,p_direction:dir||null}); toast('حُدّث الشارع'); const st=state.data.streets.find(s=>s.id===id); if(st){ if(name!==null) st.name_ar=name; if(type!==null) st.street_type=type; if(dir!==null) st.direction=dir; } }catch(e){ toast(e.message); } }
+async function updateStreetRow(id,name,type,dir,imp,blockId){
+  try{
+    const clearBlock = blockId === '';
+    await rpc('platform_update_street',{p_street:id,p_name_ar:name,p_street_type:type,p_direction:dir||null,p_importance:imp||null,p_block_id:clearBlock?null:(blockId||null),p_clear_block:clearBlock});
+    toast('حُدّث الشارع');
+    const st=state.data.streets.find(s=>s.id===id);
+    if(st){
+      if(name!==null) st.name_ar=name;
+      if(type!==null) st.street_type=type;
+      if(dir!==null) st.direction=dir;
+      if(imp!==null) st.importance=imp;
+      if(blockId!==null) st.block_id=clearBlock?null:blockId;
+    }
+  }catch(e){ toast(e.message); }
+}
+async function autoPartitionBlocks(nbId){
+  try{
+    toast('جارٍ تقسيم الحي إلى مربعات حسب الشوارع الرئيسية...');
+    const res = await rpc('platform_auto_partition_neighborhood_blocks',{p_neighborhood:nbId});
+    toast(`تم إنشاء ${fmt(res&&res.blocks_created||0)} مربع وربط ${fmt(res&&res.streets_assigned||0)} شارع`);
+    await reloadData();
+  }catch(e){ toast('تعذّر التقسيم: '+e.message); }
+}
+function openAddBlockModal(nbId){
+  openModal('إضافة مربع توزيع يدوي','',`<div class="card">
+    <div class="field"><label>رقم/رمز المربع (اتركه فارغاً للترقيم التلقائي B-01)</label><input class="input ltr" id="newBlkCode" placeholder="B-01"></div>
+    <div class="field"><label>اسم وصفي للمربع</label><input class="input" id="newBlkName" placeholder="مثال: مربع شمال الستين"></div>
+    <button class="btn primary full" onclick="submitAddBlock('${nbId}')">حفظ المربع</button>
+  </div>`);
+}
+async function submitAddBlock(nbId){
+  try{
+    const code=document.getElementById('newBlkCode').value.trim()||null;
+    const name=document.getElementById('newBlkName').value.trim()||null;
+    await rpc('platform_upsert_block',{p_neighborhood:nbId,p_block_code:code,p_name_ar:name});
+    closeModal(); toast('أُضيف المربع'); await reloadData();
+  }catch(e){ toast(e.message); }
+}
+async function updateBlockStatus(blockId,status){
+  try{
+    await rpc('platform_upsert_block',{p_neighborhood:null,p_block_id:blockId,p_status:status});
+    toast('حُدّثت حالة التوزيع'); await reloadData();
+  }catch(e){ toast(e.message); }
+}
+function deleteBlockRow(blockId){
+  openModal('تأكيد حذف المربع','سيتم فك ارتباط الشوارع التابعة له دون حذفها',`<div class="card"><div class="row" style="gap:8px"><button class="btn ghost full" onclick="closeModal()">إلغاء</button><button class="btn danger full" onclick="closeModal();_doDeleteBlock('${blockId}')">حذف المربع</button></div></div>`);
+}
+async function _doDeleteBlock(blockId){ try{ await rpc('platform_delete_block',{p_block_id:blockId}); toast('حُذف المربع'); await reloadData(); }catch(e){ toast(e.message); } }
 function deleteStreetRow(id){
   openModal('تأكيد حذف الشارع','لا يمكن التراجع عن الحذف',
     `<div class="card"><p style="margin:0 0 12px">هل أنت متأكد من حذف هذا الشارع؟</p>`
