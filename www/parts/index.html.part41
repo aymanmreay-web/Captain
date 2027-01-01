@@ -1,4 +1,8 @@
-r_id:state.tourUuid||null,
+&&state.dayClose&&!state.dayClose._saved){
+    state.dayClose._saved=true;
+    var id=luuid();
+    enqueue('insert',{table:'day_closures',row:{id:id,company_id:ctx.company_id,
+      representative_id:ctx.profile_id,closure_date:datePlus(0),tour_id:state.tourUuid||null,
       status:'submitted',cash_counted_amount:state.dayClose.counted,
       cash_expected_amount:state.dayClose.expected,
       cash_difference_amount:state.dayClose.variance,

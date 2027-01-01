@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /* يضبط رقم الإصدار (versionCode / versionName) وإعداد التوقيع الدائم
-   في android/app/build.gradle بعد توليد مشروع android، لكي:
-   1. يتحدث التطبيق فوق نفسه على الموبايل دون الحاجة لحذفه.
-   2. يحمل كل APK رقم إصدار فريد وتصاعدي واسم ملف واضح. */
+   في buildTypes.release داخل android/app/build.gradle لكي:
+   1. يصدر التطبيق كنسخة Release رسمية غير قابلة للتنقيح وموقّعة بمفتاح دائم.
+   2. يتحدث التطبيق فوق نفسه على الموبايل دون الحاجة لحذفه.
+   3. يحمل كل APK رقم إصدار فريد وتصاعدي واسم ملف واضح. */
 const fs = require('fs');
 const path = require('path');
 
@@ -24,6 +25,7 @@ gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
 gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${versionName}"`);
 
 const hasKeystore = Boolean(process.env.ANDROID_KEYSTORE_PATH && process.env.ANDROID_KEYSTORE_PASSWORD);
+let buildMode = 'debug';
 if (hasKeystore && !gradle.includes('signingConfigs')) {
   const signingBlock = `
     signingConfigs {
@@ -37,18 +39,16 @@ if (hasKeystore && !gradle.includes('signingConfigs')) {
 `;
   gradle = gradle.replace(/buildTypes\s*\{/, `${signingBlock}\n    buildTypes {`);
   gradle = gradle.replace(
-    /buildTypes\s*\{\s*debug\s*\{/,
-    'buildTypes {\n        debug {\n            signingConfig signingConfigs.captain'
+    /release\s*\{/,
+    'release {\n            signingConfig signingConfigs.captain'
   );
-  if (!/buildTypes\s*\{\s*debug\s*\{/.test(gradle)) {
-    gradle = gradle.replace(
-      /buildTypes\s*\{/,
-      'buildTypes {\n        debug {\n            signingConfig signingConfigs.captain\n        }'
-    );
-  }
-  console.log(`Configured permanent signing key for v${versionName} (code ${versionCode})`);
+  buildMode = 'release';
+  console.log(`Configured permanent RELEASE signing key for v${versionName} (code ${versionCode})`);
+} else if (hasKeystore) {
+  buildMode = 'release';
+  console.log(`Signing config already present for v${versionName} (code ${versionCode})`);
 } else {
-  console.log(`Configured version v${versionName} (code ${versionCode}) (no permanent keystore env set yet)`);
+  console.log(`Configured debug version v${versionName} (code ${versionCode}) (no permanent keystore env set)`);
 }
 
 fs.writeFileSync(gradlePath, gradle, 'utf8');
@@ -56,6 +56,6 @@ fs.writeFileSync(gradlePath, gradle, 'utf8');
 if (process.env.GITHUB_OUTPUT) {
   fs.appendFileSync(
     process.env.GITHUB_OUTPUT,
-    `version_name=${versionName}\nversion_code=${versionCode}\napk_name=Captain-v${versionName}.apk\n`
+    `version_name=${versionName}\nversion_code=${versionCode}\nbuild_mode=${buildMode}\napk_name=Captain-v${versionName}.apk\n`
   );
 }

@@ -11,7 +11,7 @@ jobs:
         with: {node-version: 20}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 17}
-      - name: Reassemble large files uploaded in parts
+      - name: Reassemble web bundle from parts
         run: |
           cat www/parts/index.html.part* > www/index.html
           cat vendor/parts/leaflet.js.part* > vendor/leaflet.js
@@ -30,7 +30,7 @@ jobs:
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Configure smart versioning and signing
+      - name: Configure smart versioning and release signing
         id: ver
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
@@ -39,11 +39,23 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: node tools/configure-android-build.js
       - run: npx cap sync android
-      - run: cd android && ./gradlew assembleDebug
+      - name: Build signed Release APK (or Debug fallback)
+        run: |
+          cd android
+          if [ "${{ steps.ver.outputs.build_mode }}" = "release" ]; then
+            ./gradlew assembleRelease
+          else
+            ./gradlew assembleDebug
+          fi
       - name: Rename APK with exact version
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk "android/${{ steps.ver.outputs.apk_name }}"
-          echo "Built ${{ steps.ver.outputs.apk_name }} (code ${{ steps.ver.outputs.version_code }})"
+          if [ "${{ steps.ver.outputs.build_mode }}" = "release" ]; then
+            SRC="android/app/build/outputs/apk/release/app-release.apk"
+          else
+            SRC="android/app/build/outputs/apk/debug/app-debug.apk"
+          fi
+          cp "$SRC" "android/${{ steps.ver.outputs.apk_name }}"
+          echo "Built ${{ steps.ver.outputs.apk_name }} (${{ steps.ver.outputs.build_mode }}, code ${{ steps.ver.outputs.version_code }})"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.ver.outputs.apk_name }}
@@ -54,11 +66,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${{ steps.ver.outputs.version_name }}"
-          NOTES="Captain v${{ steps.ver.outputs.version_name }} (versionCode ${{ steps.ver.outputs.version_code }}) — commit ${{ github.sha }}"
-          if [ "${{ steps.keystore.outputs.enabled }}" = "true" ]; then
-            NOTES="$NOTES — signed with permanent key (supports in-place update)."
-          else
-            NOTES="$NOTES — add ANDROID_KEYSTORE_BASE64 secret to enable in-place updates without uninstalling."
+          NOTES="Captain v${{ steps.ver.outputs.version_name }} (${{ steps.ver.outputs.build_mode }}, versionCode ${{ steps.ver.outputs.version_code }}) — commit ${{ github.sha }}"
+          if [ "${{ steps.ver.outputs.build_mode }}" = "release" ]; then
+            NOTES="$NOTES — signed Release APK (supports in-place updates without uninstalling)."
           fi
           gh release create "$TAG" "android/${{ steps.ver.outputs.apk_name }}" \
             --title "Captain v${{ steps.ver.outputs.version_name }}" \

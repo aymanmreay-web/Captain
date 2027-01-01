@@ -53,6 +53,10 @@ def block(var, s):
             if depth == 0:
                 break
         j += 1
+    if depth != 0:
+        sys.exit(f"build_www: لم يُغلق قوس الكتلة {var}")
+    if j + 1 >= len(s) or s[j + 1] != ";":
+        sys.exit(f"build_www: الكتلة {var} غير متبوعة بفاصلة منقوطة")
     empty = "[]" if opener == "[" else "{}"
     return s[: m.start()] + f"var {var}={empty};" + s[j + 2 :]
 

@@ -1,4 +1,12 @@
- refreshTrackingStatus();
+ جولتك الجارية — التتبع يعمل');
+  return true;
+}
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState!=='visible')return;
+  if(state.tourOn&&!state.tourPaused){
+    if(trackState.bgId===null&&gpsWatchId===null)startGPSWatch(onTrackPoint);
+    getGPSOnce().then(onTrackPoint).catch(function(){});
+    refreshTrackingStatus();
   }
 });
 locateMe=function(){
@@ -556,8 +564,4 @@ function mapFinance(){
         value:Number(x.quantity||0)*(m?m.half:0),rep:(profMap[r.created_by]||{}).full_name||''});
     });
   });
-  vanLoads=(DB.movements||[]).filter(function(m){return m.location_type==='vehicle'&&Number(m.quantity||0)>0;}).map(function(m,i){
-    var mat=matByUuid[m.item_id];
-    var veh=(DB.vehicles||[]).filter(function(v){return v.id===m.vehicle_id;})[0]||{};
-    return {id:i+1,_uuid:m.id,mat:mat?mat.id:'m1',qty:Number(m.quantity||0),when:timeLabel(m.created_at),
-      by:(profMap[m.created_by]||{}).full_name||'',rep:veh.representative_id?(profMap[veh.representat
+  vanLoads=(DB.movements||[]).filter(function(m){return m.location_type==='vehicle'&&Number(m.quantity||0)>0;}).map(functi

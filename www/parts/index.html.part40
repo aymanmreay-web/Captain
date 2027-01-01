@@ -1,4 +1,9 @@
-y_id:catRow?catRow.id:null,base_unit_id:subRow.id,
+ts||[]).filter(function(c){return c.name_ar===data.cat;})[0];
+  var editing=state.matEditId?matById(state.matEditId):null;
+  var itemId=editing&&editing._uuid?editing._uuid:luuid();
+  if(editing&&editing._uuid){
+    enqueue('patch',{table:'items',filter:'id=eq.'+itemId,row:{name_ar:data.name,barcode:data.code||null,
+      item_category_id:catRow?catRow.id:null,base_unit_id:subRow.id,
       wholesale_price:data.wholesale,half_wholesale_price:data.half,consumer_price:data.consumer,
       updated_by:ctx.profile_id}},'تعديل مادة '+data.name);
   }else{
@@ -423,8 +428,7 @@ codeSheet=async function(id){
 confirmCodeDelivery=function(id){
   var c=custById(id);
   c.code='delivered';
-  if(c._codeUuid)enqueue('patch',{table:'customer_visit_codes',filter:'id=eq.'+c._codeUuid,
-    row:{status:'delivered',delivered_by:ctx.profile_id,delivered_at:new Date().toISOString()}},'تسليم كود '+c.name);
+  if(c._codeUuid)enqueue('rpc',{name:'mark_visit_code_delivered',args:{p_code_id:c._codeUuid}},'تسليم كود '+c.name);
   closeSheet();afterSave('أُكّد تسليم ورقة الكود إلى '+c.name);
   renderScreen(state.screen);
 };
@@ -682,8 +686,4 @@ var origDcNext=dcNext;
 dcNext=function(){
   var wasStep=state.dayCloseWizard?state.dayCloseWizard.step:0;
   origDcNext();
-  if(wasStep===5&&state.dayClose&&!state.dayClose._saved){
-    state.dayClose._saved=true;
-    var id=luuid();
-    enqueue('insert',{table:'day_closures',row:{id:id,company_id:ctx.company_id,
-      representative_id:ctx.profile_id,closure_date:datePlus(0),tou
+  if(wasStep===5

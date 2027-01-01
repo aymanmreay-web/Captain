@@ -3,179 +3,235 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>لوحة مالك المنصة — Captain كابتن</title>
+<title>Captain كابتن — مركز إدارة المنصة</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{
   --navy:#0B3B4D;
   --navy-dark:#072633;
-  --on-navy-soft:rgba(255,255,255,.76);
+  --navy-soft:#E8F1F4;
   --amber:#E5A020;
-  --amber-soft:#FFF3D6;
-  --bg:#F2F7F9;
+  --amber-dark:#B87A0B;
+  --amber-soft:#FFF4DB;
+  --bg:#F4F7F9;
   --surface:#FFFFFF;
-  --text:#14313D;
+  --text:#102A36;
   --muted:#5B7480;
-  --line:#D8E4E9;
-  --green:#1B7F4E;
-  --green-soft:#E3F6EC;
+  --line:#DCE5EA;
+  --green:#16794B;
+  --green-soft:#E3F5EC;
   --red:#C0392B;
   --red-soft:#FDECEB;
-  --shadow-card:0 4px 16px rgba(11,59,77,.07);
-  --shadow-float:0 16px 42px rgba(7,38,51,.18);
+  --blue:#1D6FA5;
+  --blue-soft:#E6F2FA;
+  --shadow-sm:0 1px 3px rgba(7,38,51,.05);
+  --shadow-md:0 6px 20px rgba(7,38,51,.08);
+  --shadow-lg:0 20px 50px rgba(7,38,51,.22);
   --radius:14px;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans Arabic',system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.6}
 button,input,select,textarea{font-family:inherit;font-size:14px}
 button{cursor:pointer;border:0;background:none;color:inherit}
+button:disabled{opacity:.48;cursor:not-allowed!important;transform:none!important}
 bdi,.ltr{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .muted{color:var(--muted)}
 .fs12{font-size:12px}
 .b700{font-weight:700}
+.b900{font-weight:900}
 .grow{flex:1;min-width:0}
 
-/* Login Screen */
-.login-wrap{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(145deg,var(--navy-dark),var(--navy))}
-.login-card{width:min(440px,100%);background:var(--surface);border-radius:20px;padding:28px;box-shadow:var(--shadow-float);text-align:right}
-.brand-row{display:flex;align-items:center;gap:12px;margin-bottom:18px}
-.brand-logo{width:48px;height:48px;border-radius:14px;background:var(--amber);color:var(--navy-dark);display:grid;place-items:center;font-weight:900;font-size:20px;flex-shrink:0}
+/* Login */
+.login-wrap{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at top right,#12536B 0%,var(--navy-dark) 62%)}
+.login-card{width:min(440px,100%);background:var(--surface);border-radius:20px;padding:30px;box-shadow:var(--shadow-lg);text-align:right;border:1px solid rgba(255,255,255,.15)}
+.brand-row{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.brand-logo{width:50px;height:50px;border-radius:14px;background:var(--amber);color:var(--navy-dark);display:grid;place-items:center;font-weight:900;font-size:22px;flex-shrink:0;box-shadow:0 6px 16px rgba(229,160,32,.35)}
 .login-card h1{margin:0;font-size:20px;font-weight:900;color:var(--navy)}
 .login-card .sub{font-size:12px;color:var(--muted)}
 
-/* App Shell */
-.platform-head{background:var(--navy);color:#fff;padding:16px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:2000;box-shadow:0 4px 14px rgba(7,38,51,.14)}
-.platform-head .logo{width:42px;height:42px;border-radius:12px;background:var(--amber);color:var(--navy-dark);display:grid;place-items:center;font-weight:900;font-size:18px}
-.platform-head h2{margin:0;font-size:19px;font-weight:900}
-.platform-head .s{font-size:12px;color:var(--on-navy-soft)}
-.platform-layout{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:calc(100dvh - 76px);max-width:1440px;margin:0 auto}
-.platform-nav{background:var(--surface);border-inline-end:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:6px}
-.platform-nav button{display:flex;gap:10px;align-items:center;justify-content:flex-start;text-align:right;min-height:46px;padding:10px 12px;border-radius:12px;font-size:14px;font-weight:700;color:var(--muted);transition:.15s}
-.platform-nav button:hover{background:var(--bg);color:var(--navy)}
-.platform-nav button.on{background:var(--navy);color:#fff}
-.platform-nav .sign{margin-top:auto;padding:12px 8px 4px;font-size:11px;color:var(--muted);text-align:center;border-top:1px solid var(--line)}
-.platform-main{padding:20px;min-width:0}
+/* Enterprise App Shell */
+.shell{display:grid;grid-template-columns:256px minmax(0,1fr);min-height:100dvh}
+.sidebar{background:var(--navy-dark);color:#fff;display:flex;flex-direction:column;position:sticky;top:0;height:100dvh;overflow-y:auto;z-index:2100;border-inline-end:1px solid rgba(255,255,255,.08)}
+.side-brand{padding:18px 18px 14px;display:flex;align-items:center;gap:12px;border-bottom:1px solid rgba(255,255,255,.08)}
+.side-brand .logo{width:40px;height:40px;border-radius:11px;background:var(--amber);color:var(--navy-dark);display:grid;place-items:center;font-weight:900;font-size:18px;flex-shrink:0}
+.side-brand .t{font-weight:900;font-size:15px;line-height:1.25}
+.side-brand .s{font-size:11px;color:rgba(255,255,255,.62)}
+.nav-group{padding:14px 12px 4px}
+.nav-label{font-size:11px;font-weight:700;color:rgba(255,255,255,.45);padding:0 10px 6px;letter-spacing:.2px}
+.nav-btn{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;font-size:13.5px;font-weight:600;color:rgba(255,255,255,.78);text-align:right;transition:.15s;margin-bottom:2px}
+.nav-btn:hover{background:rgba(255,255,255,.08);color:#fff}
+.nav-btn.on{background:var(--amber);color:var(--navy-dark);font-weight:800}
+.nav-btn .pill{margin-inline-start:auto;background:rgba(255,255,255,.16);color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700}
+.nav-btn.on .pill{background:var(--navy-dark);color:#fff}
+.side-foot{margin-top:auto;padding:14px 16px;border-top:1px solid rgba(255,255,255,.08);font-size:11px;color:rgba(255,255,255,.55)}
 
-/* Cards & Stats */
-.platform-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
-.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow-card);text-align:right}
-.stat .num{font-size:26px;font-weight:900;color:var(--navy);line-height:1.2}
-.stat .lbl{font-size:12px;color:var(--muted);margin-top:4px;font-weight:700}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow-card);margin-bottom:12px}
-.sec-title{font-size:14px;font-weight:900;color:var(--navy);margin:18px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.main-col{display:flex;flex-direction:column;min-width:0}
+.topbar{background:var(--surface);border-bottom:1px solid var(--line);padding:12px 24px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:2000;box-shadow:var(--shadow-sm)}
+.topbar h2{margin:0;font-size:17px;font-weight:900;color:var(--navy)}
+.topbar .sub{font-size:12px;color:var(--muted)}
+.content{padding:22px 24px;max-width:1480px;width:100%;margin:0 auto;min-width:0}
+
+/* Cards & KPIs */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow-sm);display:flex;align-items:center;gap:14px}
+.kpi-ico{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-size:20px;flex-shrink:0;background:var(--navy-soft);color:var(--navy)}
+.kpi-ico.amber{background:var(--amber-soft);color:var(--amber-dark)}
+.kpi-ico.green{background:var(--green-soft);color:var(--green)}
+.kpi-ico.red{background:var(--red-soft);color:var(--red)}
+.kpi .num{font-size:25px;font-weight:900;color:var(--navy);line-height:1.15}
+.kpi .lbl{font-size:12px;color:var(--muted);font-weight:600;margin-top:2px}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow-sm);margin-bottom:14px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.card-title{font-size:15px;font-weight:900;color:var(--navy);margin:0}
+.sec-title{font-size:14px;font-weight:900;color:var(--navy);margin:18px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 
 /* Badges */
-.badge{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
 .badge.green{background:var(--green-soft);color:var(--green)}
-.badge.amber{background:var(--amber-soft);color:#9B6500}
+.badge.amber{background:var(--amber-soft);color:var(--amber-dark)}
 .badge.red{background:var(--red-soft);color:var(--red)}
-.badge.navy{background:rgba(11,59,77,.1);color:var(--navy)}
+.badge.blue{background:var(--blue-soft);color:var(--blue)}
+.badge.navy{background:var(--navy-soft);color:var(--navy)}
 
-/* Rows & Tables */
-.plat-row{display:grid;grid-template-columns:minmax(220px,1.7fr) repeat(3,minmax(110px,1fr)) auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-card);padding:14px 16px;margin-bottom:10px;width:100%;text-align:right;transition:.15s}
-.plat-row:hover{border-color:var(--navy);transform:translateY(-1px)}
-.plat-main{display:flex;gap:12px;align-items:center;min-width:0}
-.tile-icon{width:42px;height:42px;border-radius:12px;background:var(--bg);color:var(--navy);display:grid;place-items:center;font-weight:900;flex-shrink:0}
-.tile-icon.amber{background:var(--amber-soft);color:#9B6500}
-.plat-cell .k{display:block;font-size:11px;color:var(--muted)}
-.plat-cell .v{display:block;font-size:13px;font-weight:700;overflow-wrap:break-word}
+/* Tabs */
+.subtabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap}
+.subtab{padding:10px 16px;font-weight:700;font-size:13px;color:var(--muted);border-bottom:2px solid transparent;transition:.15s}
+.subtab:hover{color:var(--navy)}
+.subtab.on{color:var(--navy);border-bottom-color:var(--amber)}
 
-.tbl{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow-x:auto;box-shadow:var(--shadow-card);margin-bottom:14px}
+/* Tables & Rows */
+.tbl-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow-x:auto;box-shadow:var(--shadow-sm);margin-bottom:14px}
 table{width:100%;border-collapse:collapse;text-align:right}
 th,td{padding:11px 14px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}
-th{background:var(--bg);color:var(--muted);font-weight:700;font-size:12px;white-space:nowrap}
+th{background:#F7FAFB;color:var(--muted);font-weight:700;font-size:12px;white-space:nowrap}
 tr:last-child td{border-bottom:0}
+tr:hover td{background:#FAFDFE}
 
 /* Forms & Buttons */
 .field{margin-bottom:12px}
 .field label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:5px}
-.input,.select,.textarea{width:100%;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;color:var(--text);text-align:right}
-.textarea{min-height:90px;resize:vertical}
+.input,.select,.textarea{width:100%;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:7px 12px;background:#fff;color:var(--text);text-align:right}
+.textarea{min-height:84px;resize:vertical}
 .input:focus,.select:focus,.textarea:focus{outline:2px solid var(--amber);outline-offset:1px;border-color:var(--amber)}
 .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin-bottom:14px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin-bottom:12px}
 .btn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.btn{min-height:42px;padding:8px 16px;border-radius:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:.15s}
-.btn.sm{min-height:34px;padding:5px 12px;font-size:12px;border-radius:8px}
+.btn{min-height:40px;padding:7px 15px;border-radius:10px;font-weight:700;font-size:13px;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:.15s;white-space:nowrap}
+.btn.sm{min-height:33px;padding:5px 11px;font-size:12px;border-radius:8px}
 .btn.primary{background:var(--navy);color:#fff}
-.btn.primary:hover{background:var(--navy-dark)}
+.btn.primary:hover:not(:disabled){background:var(--navy-dark)}
 .btn.amber{background:var(--amber);color:var(--navy-dark)}
+.btn.amber:hover:not(:disabled){filter:brightness(.96)}
+.btn.green{background:var(--green);color:#fff}
 .btn.danger{background:var(--red-soft);color:var(--red)}
-.btn.ghost{background:var(--bg);color:var(--navy);border:1px solid var(--line)}
+.btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--line)}
+.btn.ghost:hover:not(:disabled){background:var(--bg);border-color:var(--navy)}
 .btn.full{width:100%}
 
-/* Modal & Toast */
-.modal-backdrop{position:fixed;inset:0;background:rgba(7,38,51,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:3000}
-.modal-backdrop.open{display:flex}
-.modal{background:var(--bg);border-radius:16px;width:min(580px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;padding:20px;box-shadow:var(--shadow-float)}
-.modal-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
-.modal-head h3{margin:0;font-size:18px;font-weight:900;color:var(--navy)}
-.toast{position:fixed;bottom:20px;inset-inline:16px;max-width:520px;margin:0 auto;background:var(--navy-dark);color:#fff;border-radius:12px;padding:12px 16px;font-weight:700;z-index:3500;opacity:0;pointer-events:none;transition:.2s;text-align:center;box-shadow:var(--shadow-float)}
-.geo-map-box{height:500px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:#e8eef1;position:relative;z-index:1;isolation:isolate}
+/* Geo Map */
+.geo-map-box{height:520px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:#e8eef1;position:relative;z-index:1;isolation:isolate}
 .geo-map-wrap.is-fs{position:fixed!important;inset:0!important;z-index:2600!important;border-radius:0!important;margin:0!important;display:flex;flex-direction:column;height:100dvh!important;width:100vw!important;overflow-y:auto!important;padding:12px!important}
 .geo-map-wrap.is-fs .geo-map-box{flex:1 1 auto;min-height:420px;height:auto!important}
-.geo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-.geo-chip{padding:5px 10px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--text);display:inline-flex;align-items:center;gap:5px;transition:.15s}
+.geo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;max-height:116px;overflow-y:auto;padding:2px}
+.geo-chip{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--text);display:inline-flex;align-items:center;gap:5px;transition:.12s}
 .geo-chip.mapped{border-color:#B7E4CC;background:var(--green-soft);color:var(--green)}
 .geo-chip.missing{border-color:#F5B7B1;background:var(--red-soft);color:var(--red)}
 .geo-chip.active{outline:2px solid var(--navy);outline-offset:1px;font-weight:900}
-.nb-lbl{background:rgba(255,255,255,.88)!important;color:#072633!important;border:1px solid rgba(11,59,77,.2)!important;border-radius:6px!important;padding:1px 6px!important;font-family:'IBM Plex Sans Arabic',sans-serif!important;font-size:11px!important;font-weight:900!important;box-shadow:0 1px 4px rgba(0,0,0,.16)!important}
+.nb-lbl{background:rgba(255,255,255,.9)!important;color:#072633!important;border:1px solid rgba(11,59,77,.2)!important;border-radius:6px!important;padding:1px 6px!important;font-family:'IBM Plex Sans Arabic',sans-serif!important;font-size:11px!important;font-weight:900!important;box-shadow:0 1px 4px rgba(0,0,0,.16)!important}
 .nb-lbl:before{display:none!important}
+.toolbar-panel{background:#F7FAFB;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
+
+/* Modal & Toast */
+.modal-backdrop{position:fixed;inset:0;background:rgba(7,38,51,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:3000;backdrop-filter:blur(2px)}
+.modal-backdrop.open{display:flex}
+.modal{background:var(--bg);border-radius:18px;width:min(760px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;padding:22px;box-shadow:var(--shadow-lg)}
+.modal-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.modal-head h3{margin:0;font-size:18px;font-weight:900;color:var(--navy)}
+.toast{position:fixed;bottom:20px;inset-inline:16px;max-width:520px;margin:0 auto;background:var(--navy-dark);color:#fff;border-radius:12px;padding:12px 16px;font-weight:700;z-index:3500;opacity:0;pointer-events:none;transition:.2s;text-align:center;box-shadow:var(--shadow-lg)}
 .toast.show{opacity:1}
 .empty{text-align:center;padding:34px 16px;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius)}
 
-@media (max-width:860px){
-  .platform-layout{grid-template-columns:1fr}
-  .platform-nav{flex-direction:row;flex-wrap:wrap;border-inline-end:0;border-bottom:1px solid var(--line);padding:10px}
-  .platform-nav button{flex:1 1 30%;justify-content:center;font-size:12px}
-  .platform-nav .sign{display:none}
-  .platform-stats{grid-template-columns:1fr 1fr}
-  .plat-row{grid-template-columns:1fr 1fr}
-  .plat-row .plat-main{grid-column:1/-1}
-  .filters,.grid-2{grid-template-columns:1fr}
+@media (max-width:960px){
+  .shell{grid-template-columns:1fr}
+  .sidebar{position:static;height:auto;border-inline-end:0;border-bottom:1px solid var(--line)}
+  .kpi-grid{grid-template-columns:1fr 1fr}
+  .filters,.grid-2,.grid-3{grid-template-columns:1fr}
 }
 </style>
 </head>
 <body>
-
 <div id="app"></div>
-
-<div class="modal-backdrop" id="modalBackdrop">
-  <div class="modal" id="modalBox"></div>
-</div>
+<div class="modal-backdrop" id="modalBackdrop"><div class="modal" id="modalBox"></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
 const SB_URL = 'https://mglozesmrgaojflxbpvi.supabase.co';
 const SB_KEY = 'sb_publishable_mL_TvVIuWBm0juB3ydXLYA_a_N9S4b7';
 
+const SYRIA_GOVS_LIST = [
+  'دمشق','ريف دمشق','حلب','حمص','حماة','اللاذقية','طرطوس',
+  'إدلب','دير الزور','الرقة','الحسكة','درعا','السويداء','القنيطرة'
+];
+const RURAL_ZONES = {
+  west: { label:'الريف الغربي', names:['فيروزة','زيدل','تلكلخ','شين','الحواش','الناصرة','مرمريتا','الحصن','مشتى عازار','رباح','حديدة','خربة تين نور','القبو','الربوة','المزينة','تلدو (الحولة)','كفرلاها (الحولة)','تل ذهب (الحولة)'] },
+  north: { label:'الريف الشمالي', names:['الرستن','تلبيسة','تيرمعلة','الدار الكبيرة','الغنطو','دير فول','الزعفرانية','أم شرشوح','الفرحانية','السعن الأسود','المجدل','عز الدين','غرناطة (الغجر)','كفرنان','تسنين','كيسين'] },
+  south: { label:'الريف الجنوبي', names:['القصير','حسياء','شنشار','قطينة','البويضة الشرقية','ربلة','الضبعة','الغسانية','صدد','مهين','حفر','القريتين'] },
+  east: { label:'الريف الشرقي', names:['المخرم الفوقاني','جب الجراح','عين النسر','الرقاما','الفرقلس','تدمر','السخنة','المشرفة','السنكري','الريان','أم صهريج'] }
+};
+const NB_COLORS = [
+  '#E74C3C','#2980B9','#27AE60','#8E44AD','#E67E22','#16A085',
+  '#D35400','#2C3E50','#C0392B','#1ABC9C','#3498DB','#9B59B6',
+  '#F39C12','#34495E','#7F8C8D','#E91E63','#009688','#3F51B5'
+];
+const STREET_TYPES = {
+  main: { label:'رئيسي', badge:'red' },
+  sub:  { label:'فرعي',  badge:'blue' },
+  dirt: { label:'ترابي', badge:'amber' }
+};
+
 const state = {
   session: loadLS('cap-admin-session'),
   ctx: null,
-  tab: 'companies',
+  tab: 'overview',
+  companySubTab: 'companies', // 'companies' | 'users'
   q: '',
+  userQ: '',
   statusF: 'all',
   planF: 'all',
+  companyModalTab: 'profile',
+  streetTypeF: 'all',
+  streetQ: '',
   data: {
-    companies: [],
-    subscriptions: [],
-    plans: [],
-    payments: [],
-    geoRequests: [],
-    cities: [],
-    sections: [],
-    neighborhoods: [],
-    tickets: [],
-    messages: [],
-    releases: [],
-    appSettings: []
+    companies: [], companySettings: [], subscriptions: [], plans: [], payments: [],
+    users: [], geoRequests: [], cities: [], sections: [], neighborhoods: [],
+    streets: [], tickets: [], releases: [], appSettings: []
   }
 };
+
+// Geo editor state
+let geoMap = null;
+let geoLayerGroup = null;
+let geoEditPoints = [];
+let geoEditMarkers = [];
+let geoMidMarkers = [];
+let geoEditLine = null;
+let geoLayerType = 'street';
+let geoSelectedCityId = '';
+let geoSelectedSectionId = '';
+let geoSelectedRuralZone = 'all';
+let geoSelectedNbId = '';
+let geoSelectedSubNbId = '';
+let geoViewMode = 'section';
+let geoEditScope = 'neighborhood';
+let geoSnapEnabled = false;
+let geoFullscreen = false;
 
 function loadLS(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch{ return null; } }
 function saveLS(k,v){ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); }
@@ -190,10 +246,8 @@ function daysUntil(d){
 }
 function toast(msg){
   const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove('show'), 3200);
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 3400);
 }
 function openModal(title, sub, html){
   document.getElementById('modalBox').innerHTML =
@@ -242,54 +296,50 @@ async function api(path, opts={}){
 const rest = (t, q='') => api(`/rest/v1/${t}${q?'?'+q:''}`);
 const rpc = (fn, args={}) => api(`/rest/v1/rpc/${fn}`, { method:'POST', body: args });
 async function safeRest(t, q=''){ try{ return (await rest(t,q)) || []; }catch{ return []; } }
+async function safeRpc(fn, args={}){ try{ return (await rpc(fn,args)) || []; }catch{ return []; } }
 
 async function loadAll(){
-  let sections = await safeRest('sections_geo', 'select=id,city_id,name_ar,sort_order,boundary_geojson,boundary_source,center_lat,center_lng&company_id=is.null&order=sort_order.asc');
+  let sections = await safeRest('sections_geo', 'select=id,city_id,name_ar,sort_order,is_primary,boundary_geojson,boundary_source,center_lat,center_lng&company_id=is.null&order=sort_order.asc');
   if(!sections.length) sections = await safeRest('sections', 'select=id,city_id,name_ar,sort_order&company_id=is.null&order=sort_order.asc');
-  const [companies, subscriptions, plans, payments, geoRequests, cities, neighborhoods, tickets, releases, appSettings, companySettings] = await Promise.all([
+  let streets = await safeRest('streets_geo', 'select=id,neighborhood_id,name_ar,street_type,osm_id,length_m,is_active&company_id=is.null&limit=2000');
+  if(!streets.length) streets = await safeRest('streets', 'select=id,neighborhood_id,name_ar,osm_id,length_m,is_active&company_id=is.null&deleted_at=is.null&limit=2000');
+
+  const [companies, companySettings, subscriptions, plans, payments, geoRequests, cities, neighborhoods, tickets, releases, appSettings, users] = await Promise.all([
     safeRest('companies', 'select=*&order=created_at.desc'),
+    safeRest('company_settings', 'select=*&limit=500'),
     safeRest('company_subscriptions', 'select=*&order=created_at.desc'),
     safeRest('subscription_plans', 'select=*&order=sort_order.asc'),
-    safeRest('subscription_payments', 'select=*&order=created_at.desc&limit=100'),
+    safeRest('subscription_payments', 'select=*&order=created_at.desc&limit=200'),
     safeRest('geography_requests', 'select=*&order=created_at.desc&limit=200'),
     safeRest('cities', 'select=id,name_ar&order=name_ar.asc'),
-    safeRest('neighborhoods_geo', 'select=id,section_id,parent_neighborhood_id,name_ar,center_lat,center_lng,boundary_geojson,boundary_source,sort_order,is_branching&order=sort_order.asc,name_ar.asc&limit=2000'),
+    safeRest('neighborhoods_geo', 'select=id,section_id,parent_neighborhood_id,name_ar,center_lat,center_lng,boundary_geojson,boundary_source,sort_order,is_branching&order=sort_order.asc,name_ar.asc&limit=3000'),
     safeRest('platform_support_tickets', 'select=*&order=created_at.desc&limit=200'),
-    safeRest('app_releases', 'select=*&order=created_at.desc&limit=50'),
+    safeRest('app_releases', 'select=*&order=version_code.desc,released_at.desc&limit=100'),
     safeRest('app_settings', 'select=*&order=key.asc'),
-    safeRest('company_settings', 'select=company_id,default_city_name,operating_cities&limit=500')
+    safeRpc('platform_list_company_users', { p_company: null })
   ]);
-  state.data = { companies, subscriptions, plans, payments, geoRequests, cities, sections, neighborhoods, tickets, messages:[], releases, appSettings, companySettings };
+  state.data = { companies, companySettings, subscriptions, plans, payments, users, geoRequests, cities, sections, neighborhoods, streets, tickets, releases, appSettings };
 }
 
-function latestSub(companyId){
-  return state.data.subscriptions.find(s => s.company_id === companyId) || null;
-}
-function planById(id){
-  return state.data.plans.find(p => p.id === id) || null;
-}
-function cityById(id){
-  return state.data.cities.find(c => c.id === id) || null;
-}
+function latestSub(cid){ return state.data.subscriptions.find(s => s.company_id === cid) || null; }
+function planById(id){ return state.data.plans.find(p => p.id === id) || null; }
+function cityById(id){ return state.data.cities.find(c => c.id === id) || null; }
+function settingsByCompany(cid){ return state.data.companySettings.find(s => s.company_id === cid) || null; }
 function statusBadge(st){
   const map = {
-    active:['مفعّلة','green'],
-    trialing:['تجربة مجانية','amber'],
-    grace:['فترة سماح','amber'],
-    suspended:['موقوفة','red'],
-    closed:['مغلقة','red'],
-    expired:['منتهية','red'],
-    open:['مفتوحة','amber'],
-    in_progress:['قيد المتابعة','navy'],
-    resolved:['تم الحل','green'],
-    pending:['بانتظار الاعتماد','amber'],
-    approved:['معتمد','green'],
-    rejected:['مرفوض','red']
+    active:['مفعّلة','green'], trialing:['تجربة مجانية','amber'], grace:['فترة سماح','amber'],
+    suspended:['موقوفة','red'], closed:['مغلقة','red'], expired:['منتهية','red'],
+    open:['مفتوحة','amber'], in_progress:['قيد المتابعة','blue'], resolved:['تم الحل','green'],
+    pending:['بانتظار المراجعة','amber'], approved:['معتمد','green'], rejected:['مرفوض','red']
   };
   const [label, cls] = map[st] || [st||'—','navy'];
   return `<span class="badge ${cls}">${esc(label)}</span>`;
 }
+function roleLabel(code){
+  return { general_manager:'مدير عام', supervisor:'مشرف', representative:'مندوب' }[code] || code || '—';
+}
 
+/* ==================== AUTH ==================== */
 function renderLogin(errMsg=''){
   document.getElementById('app').innerHTML = `
   <div class="login-wrap">
@@ -297,27 +347,20 @@ function renderLogin(errMsg=''){
       <div class="brand-row">
         <div class="brand-logo">C</div>
         <div>
-          <h1>لوحة مالك المنصة — <bdi>Captain</bdi></h1>
-          <div class="sub">إدارة الشركات المشتركة والاشتراكات وإصدارات التطبيق</div>
+          <h1>مركز إدارة <bdi>Captain</bdi> كابتن</h1>
+          <div class="sub">لوحة مالك المنصة — الشركات والمستخدمون والجغرافيا والإصدارات</div>
         </div>
       </div>
-      ${errMsg ? `<div class="badge red" style="width:100%;justify-content:center;padding:10px;margin-bottom:12px;border-radius:10px">${esc(errMsg)}</div>` : ''}
-      <div class="field">
-        <label>البريد الإلكتروني لمالك المنصة</label>
-        <input class="input ltr" id="admEmail" type="email" placeholder="aymanmreay@gmail.com" autocomplete="email">
-      </div>
-      <div class="field">
-        <label>كلمة المرور</label>
-        <input class="input ltr" id="admPass" type="password" placeholder="••••••••" autocomplete="current-password">
-      </div>
+      ${errMsg ? `<div class="badge red" style="width:100%;justify-content:center;padding:10px;margin-bottom:12px;border-radius:10px;white-space:normal;text-align:center">${esc(errMsg)}</div>` : ''}
+      <div class="field"><label>البريد الإلكتروني لمالك المنصة</label><input class="input ltr" id="admEmail" type="email" placeholder="aymanmreay@gmail.com" autocomplete="email"></div>
+      <div class="field"><label>كلمة المرور</label><input class="input ltr" id="admPass" type="password" placeholder="••••••••" autocomplete="current-password"></div>
       <button class="btn amber full" onclick="doAdminLogin()">دخول إلى لوحة الإدارة</button>
       <div style="height:10px"></div>
       <button class="btn ghost full" onclick="doGoogleLogin()">الدخول بحساب <bdi>Google</bdi></button>
-      <div class="muted fs12" style="margin-top:16px;text-align:center">مخصصة لمالك المنصة فقط (<bdi class="mono">is_platform_admin</bdi>)</div>
+      <div class="muted fs12" style="margin-top:16px;text-align:center">محمية بصلاحية <bdi class="mono">is_platform_admin</bdi></div>
     </div>
   </div>`;
 }
-
 async function doAdminLogin(){
   const email = (document.getElementById('admEmail').value||'').trim();
   const password = document.getElementById('admPass').value || '';
@@ -329,25 +372,20 @@ async function doAdminLogin(){
     await enterAdmin();
   }catch(e){ renderLogin('تعذّر الدخول: ' + e.message); }
 }
-
 function doGoogleLogin(){
   const redirect = window.location.origin;
   window.location.href = `${SB_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}`;
 }
-
 async function doLogout(){
   try{ await authFetch('logout', null, 'POST', state.session && state.session.access_token); }catch{}
-  state.session = null; state.ctx = null;
-  saveLS('cap-admin-session', null);
-  renderLogin();
+  state.session = null; state.ctx = null; saveLS('cap-admin-session', null); renderLogin();
 }
-
 async function enterAdmin(){
   try{
     const ctx = await rpc('my_context', {});
     state.ctx = Array.isArray(ctx) ? ctx[0] : ctx;
     if(!state.ctx || !state.ctx.is_platform_admin){
-      const who = (state.session && state.session.user && state.session.user.email) || (state.ctx && state.ctx.profile && state.ctx.profile.email) || '';
+      const who = (state.session && state.session.user && state.session.user.email) || '';
       state.session = null; saveLS('cap-admin-session', null);
       renderLogin('هذا الحساب لا يملك صلاحية مالك المنصة' + (who ? `: ${who}` : '.'));
       return;
@@ -359,369 +397,347 @@ async function enterAdmin(){
     renderLogin('تعذّر التحقق من الجلسة: ' + e.message);
   }
 }
-
+async function reloadData(){ toast('جارٍ مزامنة البيانات...'); await loadAll(); renderApp(); }
 function setTab(t){ state.tab = t; renderApp(); }
 
-function renderCompanies(){
-  const { companies, plans, payments } = state.data;
-  const active = companies.filter(c => c.status === 'active').length;
-  const suspended = companies.filter(c => c.status === 'suspended' || c.status === 'closed').length;
-  const trialing = companies.filter(c => (latestSub(c.id)||{}).status === 'trialing').length;
+/* ==================== OVERVIEW ==================== */
+function renderOverview(){
+  const { companies, users, payments, neighborhoods, sections, streets, tickets, geoRequests } = state.data;
+  const activeCos = companies.filter(c => c.status === 'active').length;
   const revenue = payments.reduce((a,p) => a + Number(p.amount||0), 0);
-
-  const q = state.q.trim().toLowerCase();
-  const list = companies.filter(c => {
-    const sub = latestSub(c.id);
-    if(state.statusF !== 'all' && c.status !== state.statusF) return false;
-    if(state.planF !== 'all' && (!sub || sub.plan_id !== state.planF)) return false;
-    if(q && !String(c.name||'').toLowerCase().includes(q) && !String(c.phone||'').includes(q) && !String(c.email||'').toLowerCase().includes(q)) return false;
-    return true;
-  });
-
-  const alerts = companies.filter(c => {
-    const sub = latestSub(c.id);
-    const d = sub ? daysUntil(sub.ends_at) : null;
-    return c.status !== 'active' || (d !== null && d <= 14);
-  });
+  const topNbs = neighborhoods.filter(n => !n.parent_neighborhood_id);
+  const mappedNbs = topNbs.filter(n => n.boundary_geojson).length;
+  const pct = topNbs.length ? Math.round((mappedNbs / topNbs.length) * 100) : 0;
+  const pendingGeo = geoRequests.filter(r => r.status === 'pending').length;
+  const openTickets = tickets.filter(t => t.status === 'open').length;
 
   return `
-    <div class="platform-stats">
-      <div class="stat"><div class="num">${fmt(companies.length)}</div><div class="lbl">إجمالي الشركات</div></div>
-      <div class="stat"><div class="num">${fmt(active)}</div><div class="lbl">شركات مفعّلة</div></div>
-      <div class="stat"><div class="num">${fmt(trialing)}</div><div class="lbl">في فترة تجربة</div></div>
-      <div class="stat"><div class="num">${fmt(revenue)}</div><div class="lbl">إجمالي مدفوعات الاشتراكات</div></div>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-ico amber">🏢</div><div><div class="num">${fmt(companies.length)}</div><div class="lbl">الشركات (${fmt(activeCos)} مفعّلة)</div></div></div>
+      <div class="kpi"><div class="kpi-ico blue">👥</div><div><div class="num">${fmt(users.length)}</div><div class="lbl">إجمالي المستخدمين</div></div></div>
+      <div class="kpi"><div class="kpi-ico green">💰</div><div><div class="num">${fmt(revenue)}</div><div class="lbl">مدفوعات الاشتراكات</div></div></div>
+      <div class="kpi"><div class="kpi-ico">🗺</div><div><div class="num">${pct}%</div><div class="lbl">أحياء مرسومة (${fmt(mappedNbs)}/${fmt(topNbs.length)})</div></div></div>
     </div>
-    ${alerts.length ? `<div class="sec-title">تنبيهات التجديد والإيقاف (${fmt(alerts.length)})</div>` +
-      alerts.slice(0,5).map(c => {
-        const sub = latestSub(c.id);
-        const d = sub ? daysUntil(sub.ends_at) : null;
-        return `<div class="card" style="display:flex;align-items:center;gap:12px;cursor:pointer" onclick="openCompanyModal('${c.id}')">
-          <div class="tile-icon amber">!</div>
-          <div class="grow">
-            <div class="b700">${esc(c.name)}</div>
-            <div class="muted fs12">الحالة: ${esc(c.status)} ${d!==null ? (d<0?`— منتهٍ منذ ${fmt(-d)} يوم`:`— يتبقى ${fmt(d)} يوم`) : '— بلا اشتراك مسجّل'}</div>
-          </div>
-          ${statusBadge(sub ? sub.status : c.status)}
-        </div>`;
-      }).join('') : ''}
-    <div class="sec-title">الشركات المشتركة (${fmt(list.length)}) <button class="btn ghost sm" onclick="reloadData()">تحديث البيانات</button></div>
-    <div class="filters">
-      <input class="input" placeholder="ابحث باسم الشركة أو الهاتف أو البريد..." value="${esc(state.q)}" oninput="state.q=this.value;renderApp()">
-      <select class="select" onchange="state.planF=this.value;renderApp()">
-        <option value="all">كل الباقات</option>
-        ${plans.map(p => `<option value="${p.id}" ${state.planF===p.id?'selected':''}>${esc(p.name_ar)}</option>`).join('')}
-      </select>
-      <select class="select" onchange="state.statusF=this.value;renderApp()">
-        <option value="all">كل الحالات</option>
-        <option value="active" ${state.statusF==='active'?'selected':''}>مفعّلة</option>
-        <option value="suspended" ${state.statusF==='suspended'?'selected':''}>موقوفة</option>
-        <option value="closed" ${state.statusF==='closed'?'selected':''}>مغلقة</option>
-      </select>
-    </div>
-    ${list.length ? list.map(c => {
-      const sub = latestSub(c.id);
-      const pl = sub ? planById(sub.plan_id) : null;
-      const city = cityById(c.default_city_id);
-      return `<button class="plat-row" onclick="openCompanyModal('${c.id}')">
-        <div class="plat-main">
-          <div class="tile-icon ${c.status==='active'?'amber':''}">🏢</div>
-          <div class="grow">
-            <div class="b700">${esc(c.name)}</div>
-            <div class="muted fs12">${city ? esc(city.name_ar) + ' — ' : ''}<bdi>${esc(c.phone||'—')}</bdi> — <bdi>${esc(c.currency_code||'—')}</bdi></div>
-          </div>
-        </div>
-        <div class="plat-cell"><span class="k">الباقة</span><span class="v">${pl ? esc(pl.name_ar) : 'بلا باقة'}</span></div>
-        <div class="plat-cell"><span class="k">الاشتراك</span><span class="v">${sub ? statusBadge(sub.status) : '—'}</span></div>
-        <div class="plat-cell"><span class="k">ينتهي في</span><span class="v"><bdi>${sub ? fmtDate(sub.ends_at) : '—'}</bdi></span></div>
-        <div>${statusBadge(c.status)}</div>
-      </button>`;
-    }).join('') : `<div class="empty">لا توجد شركات مطابقة للفلاتر الحالية.</div>`}`;
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">أحدث الشركات المسجّلة</h3><button class="btn ghost sm" onclick="setTab('companies')">إدارة الكل</button></div>
+        ${companies.length ? `<div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
+          <thead><tr><th>الشركة</th><th>الاشتراك</th><th>الحالة</th></tr></thead>
+          <tbody>${companies.slice(0,6).map(c => {
+            const sub = latestSub(c.id);
+            return `<tr style="cursor:pointer" onclick="openCompanyModal('${c.id}')"><td class="b700">${esc(c.name)}</td><td>${sub?statusBadge(sub.status):'—'}</td><td>${statusBadge(c.status)}</td></tr>`;
+          }).join('')}</tbody></table></div>` : `<div class="empty">لا شركات بعد.</div>`}
+      </div>
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">ملخص المنصة</h3></div>
+        <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
+          <tbody>
+            <tr><td class="b700">الأقسام المرجعية</td><td><bdi>${fmt(sections.length)}</bdi></td><td><button class="btn ghost sm" onclick="setTab('geo')">فتح الخرائط</button></td></tr>
+            <tr><td class="b700">الشوارع المسجّلة</td><td><bdi>${fmt(streets.length)}</bdi></td><td><button class="btn ghost sm" onclick="setTab('streets')">إدارة الشوارع</button></td></tr>
+            <tr><td class="b700">طلبات الجغرافيا المعلّقة</td><td><span class="badge ${pendingGeo?'amber':'green'}">${fmt(pendingGeo)}</span></td><td><button class="btn ghost sm" onclick="setTab('geo')">مراجعة</button></td></tr>
+            <tr><td class="b700">تذاكر الدعم المفتوحة</td><td><span class="badge ${openTickets?'red':'green'}">${fmt(openTickets)}</span></td><td><button class="btn ghost sm" onclick="setTab('tickets')">فتح الدعم</button></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>`;
 }
 
-function openCompanyModal(id){
-  const c = state.data.companies.find(x => x.id === id);
-  if(!c) return;
+/* ==================== COMPANIES & USERS ==================== */
+function renderCompanies(){
+  const sub = state.companySubTab;
+  return `
+    <div class="subtabs">
+      <button class="subtab ${sub==='companies'?'on':''}" onclick="state.companySubTab='companies';renderApp()">الشركات المشتركة (${fmt(state.data.companies.length)})</button>
+      <button class="subtab ${sub==='users'?'on':''}" onclick="state.companySubTab='users';renderApp()">جميع المستخدمين (${fmt(state.data.users.length)})</button>
+    </div>
+    ${sub==='companies' ? renderCompaniesList() : renderAllUsersList()}`;
+}
+function renderCompaniesList(){
+  const { companies, plans } = state.data;
+  const q = state.q.trim().toLowerCase();
+  const list = companies.filter(c => {
+    const s = latestSub(c.id);
+    if(state.statusF !== 'all' && c.status !== state.statusF) return false;
+    if(state.planF !== 'all' && (!s || s.plan_id !== state.planF)) return false;
+    if(q && !String(c.name||'').toLowerCase().includes(q) && !String(c.phone||'').includes(q)) return false;
+    return true;
+  });
+  return `
+    <div class="filters">
+      <input class="input" placeholder="ابحث باسم الشركة أو الهاتف..." value="${esc(state.q)}" oninput="state.q=this.value;renderApp()">
+      <select class="select" onchange="state.planF=this.value;renderApp()"><option value="all">كل الباقات</option>${plans.map(p => `<option value="${p.id}" ${state.planF===p.id?'selected':''}>${esc(p.name_ar)}</option>`).join('')}</select>
+      <select class="select" onchange="state.statusF=this.value;renderApp()"><option value="all">كل الحالات</option><option value="active" ${state.statusF==='active'?'selected':''}>مفعّلة</option><option value="suspended" ${state.statusF==='suspended'?'selected':''}>موقوفة</option><option value="closed" ${state.statusF==='closed'?'selected':''}>مغلقة</option></select>
+    </div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>الشركة</th><th>المدينة / العملة</th><th>المستخدمون</th><th>الباقة</th><th>الاشتراك</th><th>تاريخ الانتهاء</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${list.length ? list.map(c => {
+        const s = latestSub(c.id); const pl = s ? planById(s.plan_id) : null;
+        const cs = settingsByCompany(c.id);
+        const uCount = state.data.users.filter(u => u.company_id === c.id).length;
+        return `<tr>
+          <td><div class="b700">${esc(c.name)}</div><div class="muted fs12"><bdi>${esc(c.phone||'—')}</bdi></div></td>
+          <td>${esc((cs&&cs.default_city_name)||'—')} — <bdi>${esc(c.currency_code||'—')}</bdi></td>
+          <td><bdi>${fmt(uCount)}</bdi></td>
+          <td>${pl?esc(pl.name_ar):'—'}</td>
+          <td>${s?statusBadge(s.status):'—'}</td>
+          <td><bdi>${s?fmtDate(s.ends_at):'—'}</bdi></td>
+          <td>${statusBadge(c.status)}</td>
+          <td><button class="btn primary sm" onclick="openCompanyModal('${c.id}')">إدارة كاملة</button></td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="8" class="muted" style="text-align:center">لا شركات مطابقة.</td></tr>`}</tbody>
+    </table></div>`;
+}
+function renderAllUsersList(){
+  const q = state.userQ.trim().toLowerCase();
+  const list = state.data.users.filter(u => {
+    if(!q) return true;
+    return String(u.full_name||'').toLowerCase().includes(q) || String(u.company_name||'').toLowerCase().includes(q) || String(u.phone||'').includes(q) || String(u.email||'').toLowerCase().includes(q);
+  });
+  return `
+    <div class="filters" style="grid-template-columns:1fr">
+      <input class="input" placeholder="ابحث باسم المستخدم أو الشركة أو الهاتف أو البريد..." value="${esc(state.userQ)}" oninput="state.userQ=this.value;renderApp()">
+    </div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>المستخدم</th><th>الشركة</th><th>الدور</th><th>القسم</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+      <tbody>${list.length ? list.map(u => `<tr>
+        <td><div class="b700">${esc(u.full_name)}</div><div class="muted fs12"><bdi>${esc(u.phone||'')}</bdi> ${u.email?'— <bdi>'+esc(u.email)+'</bdi>':''}</div></td>
+        <td>${esc(u.company_name)}</td>
+        <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px" onchange="adminUpdateUser('${u.id}', null, this.value, null)">
+          <option value="general_manager" ${u.role_code==='general_manager'?'selected':''}>مدير عام</option>
+          <option value="supervisor" ${u.role_code==='supervisor'?'selected':''}>مشرف</option>
+          <option value="representative" ${u.role_code==='representative'?'selected':''}>مندوب</option>
+        </select></td>
+        <td><select class="select" style="min-height:34px;padding:3px 8px;font-size:12px" onchange="adminUpdateUser('${u.id}', null, null, this.value)">
+          <option value="">بلا قسم</option>
+          ${state.data.sections.map(s => `<option value="${s.id}" ${u.section_id===s.id?'selected':''}>${esc(s.name_ar)}</option>`).join('')}
+        </select></td>
+        <td>${u.is_active?'<span class="badge green">نشط</span>':'<span class="badge red">موقوف</span>'}</td>
+        <td><button class="btn ${u.is_active?'danger':'green'} sm" onclick="adminUpdateUser('${u.id}', ${!u.is_active}, null, null)">${u.is_active?'إيقاف':'تفعيل'}</button></td>
+      </tr>`).join('') : `<tr><td colspan="6" class="muted" style="text-align:center">لا مستخدمين مسجّلين.</td></tr>`}</tbody>
+    </table></div>`;
+}
+async function adminUpdateUser(userId, isActive, roleCode, sectionId){
+  try{
+    const args = { p_user_id: userId };
+    if(isActive !== null) args.p_is_active = isActive;
+    if(roleCode !== null) args.p_role_code = roleCode;
+    if(sectionId !== null) args.p_section_id = sectionId || null;
+    await rpc('platform_update_user_profile', args);
+    toast('حُدّث حساب المستخدم بنجاح');
+    await reloadData();
+  }catch(e){ toast('تعذّر تحديث المستخدم: ' + e.message); }
+}
+
+function openCompanyModal(cid, activeTab='profile'){
+  const c = state.data.companies.find(x => x.id === cid); if(!c) return;
   const sub = latestSub(c.id);
-  const plans = state.data.plans;
-  openModal(c.name, `تاريخ الإنشاء: ${fmtDate(c.created_at)}`, `
-    <div class="card">
+  const cs = settingsByCompany(c.id) || {};
+  const coUsers = state.data.users.filter(u => u.company_id === c.id);
+  const opCities = Array.isArray(cs.operating_cities) ? cs.operating_cities : (cs.default_city_name ? [cs.default_city_name] : []);
+
+  let body = `<div class="subtabs">
+    <button class="subtab ${activeTab==='profile'?'on':''}" onclick="openCompanyModal('${cid}','profile')">بيانات الشركة</button>
+    <button class="subtab ${activeTab==='settings'?'on':''}" onclick="openCompanyModal('${cid}','settings')">إعدادات الشركة</button>
+    <button class="subtab ${activeTab==='sub'?'on':''}" onclick="openCompanyModal('${cid}','sub')">الاشتراك والدفعات</button>
+    <button class="subtab ${activeTab==='users'?'on':''}" onclick="openCompanyModal('${cid}','users')">المستخدمون (${fmt(coUsers.length)})</button>
+  </div>`;
+
+  if(activeTab==='profile'){
+    body += `<div class="card">
       <div class="grid-2">
-        <div class="field"><label>حالة الشركة</label>
-          <select class="select" id="mCoStatus">
-            <option value="active" ${c.status==='active'?'selected':''}>مفعّلة</option>
-            <option value="suspended" ${c.status==='suspended'?'selected':''}>موقوفة</option>
-            <option value="closed" ${c.status==='closed'?'selected':''}>مغلقة</option>
-          </select>
-        </div>
-        <div class="field"><label>سبب الإيقاف (إن وُجد)</label>
-          <input class="input" id="mCoReason" value="${esc(c.suspended_reason||'')}" placeholder="انتهاء الاشتراك / طلب العميل">
-        </div>
+        <div class="field"><label>اسم الشركة</label><input class="input" id="cmName" value="${esc(c.name)}"></div>
+        <div class="field"><label>الهاتف</label><input class="input ltr" id="cmPhone" value="${esc(c.phone||'')}"></div>
       </div>
       <div class="grid-2">
-        <div class="field"><label>الباقة</label>
-          <select class="select" id="mSubPlan">
-            ${plans.map(p => `<option value="${p.id}" ${(sub&&sub.plan_id===p.id)?'selected':''}>${esc(p.name_ar)} (${fmt(p.price)})</option>`).join('')}
-          </select>
-        </div>
-        <div class="field"><label>حالة الاشتراك</label>
-          <select class="select" id="mSubStatus">
-            <option value="active" ${(sub&&sub.status==='active')?'selected':''}>مفعّل</option>
-            <option value="trialing" ${(sub&&sub.status==='trialing')?'selected':''}>تجربة مجانية</option>
-            <option value="grace" ${(sub&&sub.status==='grace')?'selected':''}>فترة سماح</option>
-            <option value="suspended" ${(sub&&sub.status==='suspended')?'selected':''}>موقوف</option>
-            <option value="expired" ${(sub&&sub.status==='expired')?'selected':''}>منتهٍ</option>
-          </select>
+        <div class="field"><label>البريد الإلكتروني</label><input class="input ltr" id="cmEmail" value="${esc(c.email||'')}"></div>
+        <div class="field"><label>رمز العملة</label><input class="input ltr" id="cmCurrency" value="${esc(c.currency_code||'SYP')}"></div>
+      </div>
+      <div class="field"><label>العنوان</label><input class="input" id="cmAddress" value="${esc(c.address||'')}"></div>
+      <div class="grid-2">
+        <div class="field"><label>حالة الشركة</label><select class="select" id="cmStatus"><option value="active" ${c.status==='active'?'selected':''}>مفعّلة</option><option value="suspended" ${c.status==='suspended'?'selected':''}>موقوفة</option><option value="closed" ${c.status==='closed'?'selected':''}>مغلقة</option></select></div>
+        <div class="field"><label>سبب الإيقاف</label><input class="input" id="cmReason" value="${esc(c.suspended_reason||'')}"></div>
+      </div>
+      <button class="btn primary full" onclick="saveCompanyProfile('${cid}')">حفظ بيانات الشركة</button>
+    </div>`;
+  } else if(activeTab==='settings'){
+    body += `<div class="card">
+      <div class="grid-3">
+        <div class="field"><label>بادئة الفواتير</label><input class="input ltr" id="csPrefix" value="${esc(cs.invoice_number_prefix||'INV')}"></div>
+        <div class="field"><label>الخانات العشرية</label><select class="select" id="csDec"><option value="0" ${(cs.decimal_places||0)==0?'selected':''}>0</option><option value="2" ${(cs.decimal_places||0)==2?'selected':''}>2</option></select></div>
+        <div class="field"><label>سقف الدين الافتراضي</label><input class="input ltr" type="number" id="csCredit" value="${cs.default_credit_ceiling||''}"></div>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label>تنبيه عدم الزيارة (أيام)</label><input class="input ltr" type="number" id="csAlert" value="${cs.unvisited_alert_days||14}"></div>
+        <div class="field"><label>فاصل التتبع (ثوانٍ)</label><input class="input ltr" type="number" id="csTrack" value="${cs.tracking_interval_seconds||20}"></div>
+      </div>
+      <div class="field"><label>محافظات العمل المسموحة للشركة</label>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+          ${SYRIA_GOVS_LIST.map(g => `<label style="display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;font-weight:700;cursor:pointer">
+            <input type="checkbox" class="cs-gov-cb" value="${esc(g)}" ${opCities.includes(g)?'checked':''}> ${esc(g)}
+          </label>`).join('')}
         </div>
       </div>
-      <div class="field"><label>تاريخ انتهاء الاشتراك</label>
-        <input class="input ltr" type="date" id="mSubEnds" value="${sub && sub.ends_at ? String(sub.ends_at).slice(0,10) : ''}">
+      <button class="btn primary full" onclick="saveCompanySettingsAdmin('${cid}')">حفظ إعدادات الشركة</button>
+    </div>`;
+  } else if(activeTab==='sub'){
+    body += `<div class="card">
+      <div class="grid-2">
+        <div class="field"><label>الباقة</label><select class="select" id="mSubPlan">${state.data.plans.map(p => `<option value="${p.id}" ${(sub&&sub.plan_id===p.id)?'selected':''}>${esc(p.name_ar)} (${fmt(p.price)})</option>`).join('')}</select></div>
+        <div class="field"><label>حالة الاشتراك</label><select class="select" id="mSubStatus">
+          <option value="active" ${(sub&&sub.status==='active')?'selected':''}>مفعّل</option>
+          <option value="trialing" ${(sub&&sub.status==='trialing')?'selected':''}>تجربة مجانية</option>
+          <option value="grace" ${(sub&&sub.status==='grace')?'selected':''}>فترة سماح</option>
+          <option value="suspended" ${(sub&&sub.status==='suspended')?'selected':''}>موقوف</option>
+          <option value="expired" ${(sub&&sub.status==='expired')?'selected':''}>منتهٍ</option>
+        </select></div>
       </div>
+      <div class="field"><label>تاريخ الانتهاء</label><input class="input ltr" type="date" id="mSubEnds" value="${sub&&sub.ends_at?String(sub.ends_at).slice(0,10):''}"></div>
       <div class="btn-row">
-        <button class="btn primary" onclick="saveCompanyAdmin('${c.id}', '${sub?sub.id:''}')">حفظ التغييرات</button>
-        <button class="btn amber" onclick="extendSubDays('${sub?sub.id:''}', 30)">تمديد +30 يوماً</button>
+        <button class="btn primary" onclick="saveCompanySubAdmin('${cid}','${sub?sub.id:''}')">حفظ الاشتراك</button>
+        <button class="btn amber" onclick="extendSubDays(30)">تمديد +30 يوماً</button>
       </div>
     </div>
     <div class="card">
-      <div class="b700" style="margin-bottom:10px">تسجيل دفعة اشتراك جديدة</div>
+      <div class="b700" style="margin-bottom:10px">تسجيل دفعة اشتراك</div>
       <div class="grid-2">
         <div class="field"><label>المبلغ</label><input class="input ltr" type="number" step="0.01" id="mPayAmt" placeholder="0"></div>
-        <div class="field"><label>طريقة الدفع</label>
-          <select class="select" id="mPayMethod">
-            <option value="cash">نقدي</option>
-            <option value="transfer">تحويل بنكي</option>
-            <option value="other">أخرى</option>
-          </select>
-        </div>
+        <div class="field"><label>طريقة الدفع</label><select class="select" id="mPayMethod"><option value="cash">نقدي</option><option value="transfer">تحويل بنكي</option><option value="other">أخرى</option></select></div>
       </div>
-      <div class="field"><label>ملاحظة / رقم حوالة</label><input class="input" id="mPayNote" placeholder="مرجع الدفع"></div>
-      <button class="btn primary sm" onclick="recordSubPayment('${c.id}','${sub?sub.id:''}')">تسجيل الدفعة</button>
-    </div>`);
+      <div class="field"><label>المرجع / ملاحظة</label><input class="input" id="mPayNote"></div>
+      <button class="btn green sm" onclick="recordSubPayment('${cid}','${sub?sub.id:''}')">تسجيل الدفعة</button>
+    </div>`;
+  } else {
+    body += coUsers.length ? `<div class="tbl-wrap" style="margin:0"><table>
+      <thead><tr><th>المستخدم</th><th>الدور</th><th>الحالة</th><th>إجراء</th></tr></thead>
+      <tbody>${coUsers.map(u => `<tr>
+        <td><div class="b700">${esc(u.full_name)}</div><div class="muted fs12"><bdi>${esc(u.phone||'')}</bdi></div></td>
+        <td><select class="select" style="min-height:32px;font-size:12px" onchange="adminUpdateUser('${u.id}',null,this.value,null)">
+          <option value="general_manager" ${u.role_code==='general_manager'?'selected':''}>مدير عام</option>
+          <option value="supervisor" ${u.role_code==='supervisor'?'selected':''}>مشرف</option>
+          <option value="representative" ${u.role_code==='representative'?'selected':''}>مندوب</option>
+        </select></td>
+        <td>${u.is_active?'<span class="badge green">نشط</span>':'<span class="badge red">موقوف</span>'}</td>
+        <td><button class="btn ${u.is_active?'danger':'green'} sm" onclick="adminUpdateUser('${u.id}',${!u.is_active},null,null)">${u.is_active?'إيقاف':'تفعيل'}</button></td>
+      </tr>`).join('')}</tbody></table></div>` : `<div class="empty">لا يوجد مستخدمون لهذه الشركة.</div>`;
+  }
+  openModal(c.name, `إنشاء: ${fmtDate(c.created_at)} — المعرّف: ${String(c.id).slice(0,8)}`, body);
 }
-
-async function saveCompanyAdmin(companyId, subId){
+async function saveCompanyProfile(cid){
   try{
-    const status = document.getElementById('mCoStatus').value;
-    const reason = document.getElementById('mCoReason').value.trim() || null;
-    await api(`/rest/v1/companies?id=eq.${companyId}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body:{ status, suspended_reason: reason } });
-    const plan_id = document.getElementById('mSubPlan').value;
-    const subStatus = document.getElementById('mSubStatus').value;
-    const ends = document.getElementById('mSubEnds').value || null;
-    if(subId){
-      await api(`/rest/v1/company_subscriptions?id=eq.${subId}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body:{ plan_id, status: subStatus, ends_at: ends ? ends+'T23:59:59Z' : null } });
-    }else if(plan_id){
-      const pl = planById(plan_id);
-      await api(`/rest/v1/company_subscriptions`, { method:'POST', headers:{Prefer:'return=minimal'}, body:{
-        company_id: companyId, plan_id, status: subStatus,
-        ends_at: ends ? ends+'T23:59:59Z' : null,
-        price_snapshot: pl ? pl.price : 0, billing_period_snapshot: pl ? pl.billing_period : 'monthly',
-        limits_snapshot: pl ? { max_representatives: pl.max_representatives, max_customers: pl.max_customers } : {}
-      }});
-    }
-    toast('حُفظت بيانات الشركة والاشتراك');
-    closeModal(); await reloadData();
+    await api(`/rest/v1/companies?id=eq.${cid}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body:{
+      name: document.getElementById('cmName').value.trim(),
+      phone: document.getElementById('cmPhone').value.trim() || null,
+      email: document.getElementById('cmEmail').value.trim() || null,
+      address: document.getElementById('cmAddress').value.trim() || null,
+      currency_code: (document.getElementById('cmCurrency').value||'SYP').trim().toUpperCase(),
+      status: document.getElementById('cmStatus').value,
+      suspended_reason: document.getElementById('cmReason').value.trim() || null
+    }});
+    toast('حُفظت بيانات الشركة'); closeModal(); await reloadData();
   }catch(e){ toast('تعذّر الحفظ: ' + e.message); }
 }
-
-async function extendSubDays(subId, days){
-  if(!subId){ toast('احفظ الاشتراك أولاً ثم مدّده'); return; }
-  const cur = document.getElementById('mSubEnds').value;
-  const base = cur ? new Date(cur+'T00:00:00') : new Date();
+async function saveCompanySettingsAdmin(cid){
+  const cities = [...document.querySelectorAll('.cs-gov-cb:checked')].map(el => el.value);
+  try{
+    await api(`/rest/v1/company_settings?on_conflict=company_id`, { method:'POST', headers:{Prefer:'return=minimal,resolution=merge-duplicates'}, body:{
+      company_id: cid,
+      invoice_number_prefix: document.getElementById('csPrefix').value.trim() || 'INV',
+      decimal_places: parseInt(document.getElementById('csDec').value,10) || 0,
+      default_credit_ceiling: parseFloat(document.getElementById('csCredit').value) || null,
+      unvisited_alert_days: parseInt(document.getElementById('csAlert').value,10) || 14,
+      tracking_interval_seconds: parseInt(document.getElementById('csTrack').value,10) || 20,
+      operating_cities: cities,
+      default_city_name: cities[0] || null
+    }});
+    toast('حُفظت إعدادات الشركة بنجاح'); closeModal(); await reloadData();
+  }catch(e){ toast('تعذّر الحفظ: ' + e.message); }
+}
+async function saveCompanySubAdmin(cid, subId){
+  try{
+    const plan_id = document.getElementById('mSubPlan').value;
+    const status = document.getElementById('mSubStatus').value;
+    const ends = document.getElementById('mSubEnds').value || null;
+    if(subId){
+      await api(`/rest/v1/company_subscriptions?id=eq.${subId}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body:{ plan_id, status, ends_at: ends?ends+'T23:59:59Z':null } });
+    } else {
+      const pl = planById(plan_id);
+      await api('/rest/v1/company_subscriptions', { method:'POST', headers:{Prefer:'return=minimal'}, body:{
+        company_id: cid, plan_id, status, ends_at: ends?ends+'T23:59:59Z':null,
+        price_snapshot: pl?pl.price:0, billing_period_snapshot: pl?pl.billing_period:'monthly',
+        limits_snapshot: pl?{max_representatives:pl.max_representatives,max_customers:pl.max_customers}:{}
+      }});
+    }
+    toast('حُفظ الاشتراك بنجاح'); closeModal(); await reloadData();
+  }catch(e){ toast('تعذّر الحفظ: ' + e.message); }
+}
+function extendSubDays(days){
+  const el = document.getElementById('mSubEnds'); if(!el) return;
+  const base = el.value ? new Date(el.value+'T00:00:00') : new Date();
   if(base < new Date()) base.setTime(Date.now());
   base.setDate(base.getDate() + days);
-  document.getElementById('mSubEnds').value = base.toISOString().slice(0,10);
-  toast(`تم تحديث التاريخ إلى ${document.getElementById('mSubEnds').value} — اضغط حفظ التغييرات`);
+  el.value = base.toISOString().slice(0,10);
+  toast(`تم تحديث التاريخ إلى ${el.value} — اضغط حفظ الاشتراك`);
 }
-
-async function recordSubPayment(companyId, subId){
+async function recordSubPayment(cid, subId){
   const amount = parseFloat(document.getElementById('mPayAmt').value) || 0;
   if(amount <= 0){ toast('أدخل مبلغ الدفعة'); return; }
-  const method = document.getElementById('mPayMethod').value;
-  const note = document.getElementById('mPayNote').value.trim() || null;
   try{
     await api('/rest/v1/subscription_payments', { method:'POST', headers:{Prefer:'return=minimal'}, body:{
-      company_id: companyId, subscription_id: subId || null,
-      amount, payment_method: method, reference: note,
-      recorded_by: state.ctx && state.ctx.profile ? state.ctx.profile.id : null,
+      company_id: cid, subscription_id: subId||null, amount,
+      payment_method: document.getElementById('mPayMethod').value,
+      reference: document.getElementById('mPayNote').value.trim()||null,
+      recorded_by: state.ctx&&state.ctx.profile?state.ctx.profile.id:null,
       paid_at: new Date().toISOString()
     }});
-    toast('سُجّلت دفعة الاشتراك');
-    closeModal(); await reloadData();
+    toast('سُجّلت دفعة الاشتراك'); closeModal(); await reloadData();
   }catch(e){ toast('تعذّر تسجيل الدفعة: ' + e.message); }
 }
 
-function renderPlans(){
-  const { plans, subscriptions, payments } = state.data;
-  return `
-    <div class="sec-title">باقات الاشتراك (${fmt(plans.length)}) <button class="btn amber sm" onclick="openPlanModal()">+ باقة جديدة</button></div>
-    <div class="tbl"><table>
-      <thead><tr><th>الباقة</th><th>الرمز</th><th>السعر</th><th>أقصى مندوبين</th><th>أقصى عملاء</th><th>أيام التجربة</th><th>مشتركون</th><th></th></tr></thead>
-      <tbody>
-        ${plans.map(p => {
-          const count = subscriptions.filter(s => s.plan_id === p.id).length;
-          return `<tr>
-            <td class="b700">${esc(p.name_ar)}</td>
-            <td><bdi class="mono">${esc(p.code)}</bdi></td>
-            <td><bdi>${fmt(p.price)}</bdi></td>
-            <td><bdi>${fmt(p.max_representatives)}</bdi></td>
-            <td><bdi>${fmt(p.max_customers)}</bdi></td>
-            <td><bdi>${fmt(p.trial_days)}</bdi></td>
-            <td><bdi>${fmt(count)}</bdi></td>
-            <td><button class="btn ghost sm" onclick="openPlanModal('${p.id}')">تعديل</button></td>
-          </tr>`;
-        }).join('')}
-      </tbody>
-    </table></div>
-    <div class="sec-title">آخر دفعات الاشتراكات (${fmt(payments.length)})</div>
-    <div class="tbl"><table>
-      <thead><tr><th>التاريخ</th><th>الشركة</th><th>المبلغ</th><th>الطريقة</th><th>المرجع</th></tr></thead>
-      <tbody>
-        ${payments.length ? payments.map(p => {
-          const co = state.data.companies.find(c => c.id === p.company_id);
-          return `<tr><td><bdi>${fmtDate(p.paid_at||p.created_at)}</bdi></td><td>${esc(co?co.name:'—')}</td><td class="b700"><bdi>${fmt(p.amount)}</bdi></td><td>${esc(p.payment_method||'—')}</td><td>${esc(p.reference||'—')}</td></tr>`;
-        }).join('') : `<tr><td colspan="5" class="muted" style="text-align:center">لا دفعات مسجّلة بعد.</td></tr>`}
-      </tbody>
-    </table></div>`;
-}
-
-function openPlanModal(id=''){
-  const p = id ? planById(id) : null;
-  openModal(p ? `تعديل باقة ${p.name_ar}` : 'باقة اشتراك جديدة', '', `
-    <div class="card">
-      <div class="grid-2">
-        <div class="field"><label>الاسم بالعربية</label><input class="input" id="plName" value="${esc(p?p.name_ar:'')}"></div>
-        <div class="field"><label>الرمز الإنجليزي</label><input class="input ltr" id="plCode" value="${esc(p?p.code:'')}" placeholder="pro"></div>
-      </div>
-      <div class="grid-2">
-        <div class="field"><label>السعر</label><input class="input ltr" type="number" step="0.01" id="plPrice" value="${p?p.price:0}"></div>
-        <div class="field"><label>أيام التجربة</label><input class="input ltr" type="number" id="plTrial" value="${p?p.trial_days:14}"></div>
-      </div>
-      <div class="grid-2">
-        <div class="field"><label>أقصى مندوبين</label><input class="input ltr" type="number" id="plReps" value="${p?p.max_representatives:5}"></div>
-        <div class="field"><label>أقصى عملاء</label><input class="input ltr" type="number" id="plCusts" value="${p?p.max_customers:500}"></div>
-      </div>
-      <button class="btn primary full" onclick="savePlan('${p?p.id:''}')">حفظ الباقة</button>
-    </div>`);
-}
-
-async function savePlan(id){
-  const body = {
-    name_ar: document.getElementById('plName').value.trim(),
-    code: document.getElementById('plCode').value.trim().toLowerCase(),
-    price: parseFloat(document.getElementById('plPrice').value) || 0,
-    trial_days: parseInt(document.getElementById('plTrial').value,10) || 14,
-    max_representatives: parseInt(document.getElementById('plReps').value,10) || 5,
-    max_customers: parseInt(document.getElementById('plCusts').value,10) || 500
-  };
-  if(!body.name_ar || !body.code){ toast('أدخل اسم الباقة ورمزها'); return; }
-  try{
-    if(id) await api(`/rest/v1/subscription_plans?id=eq.${id}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body });
-    else await api('/rest/v1/subscription_plans', { method:'POST', headers:{Prefer:'return=minimal'}, body });
-    toast('حُفظت الباقة'); closeModal(); await reloadData();
-  }catch(e){ toast('تعذّر الحفظ: ' + e.message); }
-}
-
-let geoMap = null;
-let geoLayerGroup = null;
-let geoEditPoints = [];
-let geoEditMarkers = [];
-let geoMidMarkers = [];
-let geoEditLine = null;
-let geoLayerType = 'street';
-let geoSelectedCityId = '';
-let geoSelectedSectionId = '';
-let geoSelectedRuralZone = 'all';
-let geoSelectedNbId = '';
-let geoSelectedSubNbId = '';
-let geoViewMode = 'section'; // 'section' | 'single'
-let geoEditScope = 'neighborhood'; // 'section' | 'neighborhood'
-
-const RURAL_ZONES = {
-  west: { label:'الريف الغربي', names:['فيروزة','زيدل','تلكلخ','شين','الحواش','الناصرة','مرمريتا','الحصن','مشتى عازار','رباح','حديدة','خربة تين نور','القبو','الربوة','المزينة','تلدو (الحولة)','كفرلاها (الحولة)','تل ذهب (الحولة)'] },
-  north: { label:'الريف الشمالي', names:['الرستن','تلبيسة','تيرمعلة','الدار الكبيرة','الغنطو','دير فول','الزعفرانية','أم شرشوح','الفرحانية','السعن الأسود','المجدل','عز الدين','غرناطة (الغجر)','كفرنان','تسنين','كيسين'] },
-  south: { label:'الريف الجنوبي', names:['القصير','حسياء','شنشار','قطينة','البويضة الشرقية','ربلة','الضبعة','الغسانية','صدد','مهين','حفر','القريتين'] },
-  east: { label:'الريف الشرقي', names:['المخرم الفوقاني','جب الجراح','عين النسر','الرقاما','الفرقلس','تدمر','السخنة','المشرفة','السنكري','الريان','أم صهريج'] }
-};
-const NB_COLORS = [
-  '#E74C3C','#2980B9','#27AE60','#8E44AD','#E67E22','#16A085',
-  '#D35400','#2C3E50','#C0392B','#1ABC9C','#3498DB','#9B59B6',
-  '#F39C12','#34495E','#7F8C8D','#E91E63','#009688','#3F51B5'
-];
-
-function ruralZoneOf(name){
-  for(const [k,v] of Object.entries(RURAL_ZONES)){
-    if(v.names.includes(name)) return k;
-  }
-  return null;
-}
-function isRuralSection(sec){
-  return sec && String(sec.name_ar||'').includes('ريف');
-}
-function isBranchingNb(n){
-  if(!n) return false;
-  if(n.is_branching) return true;
-  if(state.data.neighborhoods.some(x => x.parent_neighborhood_id === n.id)) return true;
-  if(n.name_ar === 'حمص القديمة') return true;
-  return false;
-}
-function activeGeoTargetId(){
-  return geoSelectedSubNbId || geoSelectedNbId;
-}
+/* ==================== GEOGRAPHY & MAPS ==================== */
+function ruralZoneOf(name){ for(const [k,v] of Object.entries(RURAL_ZONES)) if(v.names.includes(name)) return k; return null; }
+function isRuralSection(sec){ return sec && String(sec.name_ar||'').includes('ريف'); }
+function isBranchingNb(n){ if(!n) return false; if(n.is_branching) return true; if(state.data.neighborhoods.some(x => x.parent_neighborhood_id === n.id)) return true; return n.name_ar === 'حمص القديمة'; }
+function activeGeoTargetId(){ return geoSelectedSubNbId || geoSelectedNbId; }
 
 function renderGeo(){
   const { geoRequests, cities, sections, neighborhoods, companies } = state.data;
-  if(!geoSelectedCityId && cities.length){
-    const homs = cities.find(c => c.name_ar === 'حمص');
-    geoSelectedCityId = (homs || cities[0]).id;
-  }
+  if(!geoSelectedCityId && cities.length){ const homs = cities.find(c => c.name_ar==='حمص'); geoSelectedCityId = (homs||cities[0]).id; }
   const citySections = sections.filter(s => s.city_id === geoSelectedCityId);
-  if(!geoSelectedSectionId || !citySections.some(s => s.id === geoSelectedSectionId)){
-    geoSelectedSectionId = citySections[0] ? citySections[0].id : '';
-    geoSelectedRuralZone = 'all';
-  }
+  if(!geoSelectedSectionId || !citySections.some(s => s.id === geoSelectedSectionId)){ geoSelectedSectionId = citySections[0]?citySections[0].id:''; geoSelectedRuralZone='all'; }
   const curSection = citySections.find(s => s.id === geoSelectedSectionId) || null;
   const showRural = isRuralSection(curSection);
 
-  // Top-level neighborhoods only (hide sub-neighborhoods like Old Homs children from the general list/map)
-  let secTopNbs = neighborhoods.filter(n => n.section_id === geoSelectedSectionId && !n.parent_neighborhood_id);
-  if(showRural && geoSelectedRuralZone !== 'all'){
-    secTopNbs = secTopNbs.filter(n => ruralZoneOf(n.name_ar) === geoSelectedRuralZone);
-  }
-  if(!geoSelectedNbId || !secTopNbs.some(n => n.id === geoSelectedNbId)){
-    geoSelectedNbId = secTopNbs[0] ? secTopNbs[0].id : '';
-    geoSelectedSubNbId = '';
-  }
+  let secTopAll = neighborhoods.filter(n => n.section_id === geoSelectedSectionId && !n.parent_neighborhood_id);
+  const allMapped = secTopAll.length > 0 && secTopAll.every(n => !!n.boundary_geojson);
+  let secTopNbs = (showRural && geoSelectedRuralZone !== 'all') ? secTopAll.filter(n => ruralZoneOf(n.name_ar) === geoSelectedRuralZone) : secTopAll;
+  if(!geoSelectedNbId || !secTopNbs.some(n => n.id === geoSelectedNbId)){ geoSelectedNbId = secTopNbs[0]?secTopNbs[0].id:''; geoSelectedSubNbId=''; }
   const parentNb = neighborhoods.find(n => n.id === geoSelectedNbId) || null;
   const branching = isBranchingNb(parentNb);
   const subNbs = branching ? neighborhoods.filter(n => n.parent_neighborhood_id === geoSelectedNbId) : [];
-  if(geoSelectedSubNbId && !subNbs.some(n => n.id === geoSelectedSubNbId)){
-    geoSelectedSubNbId = '';
-  }
+  if(geoSelectedSubNbId && !subNbs.some(n => n.id === geoSelectedSubNbId)) geoSelectedSubNbId = '';
   const selTarget = neighborhoods.find(n => n.id === activeGeoTargetId()) || null;
   const mappedCount = secTopNbs.filter(n => n.boundary_geojson).length;
   const missingCount = secTopNbs.length - mappedCount;
 
   return `
-    <div class="platform-stats">
-      <div class="stat"><div class="num">${fmt(secTopNbs.length)}</div><div class="lbl">أحياء القسم المعروض</div></div>
-      <div class="stat"><div class="num" style="color:var(--green)">${fmt(mappedCount)}</div><div class="lbl">أحياء مرسومة بحدود</div></div>
-      <div class="stat"><div class="num" style="color:var(--red)">${fmt(missingCount)}</div><div class="lbl">أحياء بلا حدود بعد</div></div>
-      <div class="stat"><div class="num">${fmt(sections.length)}</div><div class="lbl">الأقسام المرجعية</div></div>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-ico">📍</div><div><div class="num">${fmt(secTopNbs.length)}</div><div class="lbl">أحياء القسم المعروض</div></div></div>
+      <div class="kpi"><div class="kpi-ico green">✓</div><div><div class="num" style="color:var(--green)">${fmt(mappedCount)}</div><div class="lbl">أحياء مرسومة بحدود</div></div></div>
+      <div class="kpi"><div class="kpi-ico red">✕</div><div><div class="num" style="color:var(--red)">${fmt(missingCount)}</div><div class="lbl">أحياء بلا حدود بعد</div></div></div>
+      <div class="kpi"><div class="kpi-ico amber">🗂</div><div><div class="num">${fmt(sections.length)}</div><div class="lbl">الأقسام المرجعية</div></div></div>
     </div>
 
     <div class="card geo-map-wrap ${geoFullscreen?'is-fs':''}">
-      <div class="sec-title" style="margin-top:0">
-        <span>خريطة إدارة الحدود — ${esc(curSection?curSection.name_ar:'')}</span>
+      <div class="card-head" style="margin-bottom:10px">
+        <h3 class="card-title">محرر الخرائط والحدود — ${esc(curSection?curSection.name_ar:'')} ${curSection&&curSection.is_primary?'<span class="badge amber">قسم أساسي</span>':''}</h3>
         <div class="btn-row">
           <button class="btn ${geoFullscreen?'amber':'ghost'} sm" onclick="toggleGeoFullscreen()">${geoFullscreen?'✕ خروج من ملء الشاشة':'⛶ ملء الشاشة'}</button>
-          <button class="btn ${geoEditScope==='section'?'amber':'ghost'} sm" onclick="toggleSectionBoundaryMode()">${geoEditScope==='section'?'العودة لرسم الأحياء':(curSection&&curSection.boundary_geojson?'تعديل حدود القسم العامة':'+ رسم حدود القسم العامة')}</button>
-          <button class="btn ${geoViewMode==='section'?'primary':'ghost'} sm" onclick="geoViewMode='section';drawGeoMapLayers();renderApp()">عرض القسم كاملاً (ألوان + قناع)</button>
-          <button class="btn ${geoViewMode==='single'?'primary':'ghost'} sm" onclick="geoViewMode='single';drawGeoMapLayers();renderApp()">تركيز حي محدد</button>
-          <button class="btn ghost sm" onclick="toggleGeoTileLayer()">${geoLayerType==='street'?'قمر صناعي':'خريطة شوارع'}</button>
+          <button class="btn ${geoViewMode==='section'?'primary':'ghost'} sm" onclick="geoViewMode='section';drawGeoMapLayers();renderApp()">القسم كاملاً (ألوان + قناع)</button>
+          <button class="btn ${geoViewMode==='single'?'primary':'ghost'} sm" onclick="geoViewMode='single';drawGeoMapLayers();renderApp()">تركيز حي</button>
+          <button class="btn ghost sm" onclick="toggleGeoTileLayer()">${geoLayerType==='street'?'قمر صناعي':'شوارع'}</button>
           <button class="btn ghost sm" onclick="openGeoAddModal('city')">+ مدينة</button>
           <button class="btn ghost sm" onclick="openGeoAddModal('section')">+ قسم</button>
           <button class="btn amber sm" onclick="openGeoAddModal('neighborhood')">+ حي</button>
-          ${selTarget ? `<button class="btn ghost sm" onclick="openEditNbModal('${selTarget.id}')">تعديل اسم الحي</button>` : ''}
-          ${selTarget ? `<button class="btn danger sm" onclick="deleteSelectedNb('${selTarget.id}')">حذف الحي</button>` : ''}
         </div>
       </div>
 
@@ -730,17 +746,31 @@ function renderGeo(){
           ${cities.map(c => `<option value="${c.id}" ${c.id===geoSelectedCityId?'selected':''}>${esc(c.name_ar)}</option>`).join('')}
         </select>
         <select class="select" onchange="geoSelectedSectionId=this.value;geoSelectedRuralZone='all';geoSelectedNbId='';geoSelectedSubNbId='';clearGeoDraft();renderApp()">
-          ${citySections.length ? citySections.map(s => `<option value="${s.id}" ${s.id===geoSelectedSectionId?'selected':''}>${esc(s.name_ar)}</option>`).join('') : '<option value="">لا أقسام بعد</option>'}
+          ${citySections.length ? citySections.map(s => `<option value="${s.id}" ${s.id===geoSelectedSectionId?'selected':''}>${esc(s.name_ar)}${s.is_primary?' ★ (أساسي)':''}</option>`).join('') : '<option value="">لا أقسام</option>'}
         </select>
         <select class="select" onchange="geoSelectedNbId=this.value;geoSelectedSubNbId='';clearGeoDraft();renderApp()">
-          ${secTopNbs.length ? secTopNbs.map(n => `<option value="${n.id}" ${n.id===geoSelectedNbId?'selected':''}>${esc(n.name_ar)}${isBranchingNb(n)?' [متفرع]':''} ${n.boundary_geojson?'✓ مرسوم':'⚠ بلا حدود'}</option>`).join('') : '<option value="">لا أحياء بعد</option>'}
+          ${secTopNbs.length ? secTopNbs.map(n => `<option value="${n.id}" ${n.id===geoSelectedNbId?'selected':''}>${esc(n.name_ar)}${isBranchingNb(n)?' [متفرع]':''} ${n.boundary_geojson?'✓':'✕'}</option>`).join('') : '<option value="">لا أحياء</option>'}
         </select>
       </div>
 
+      ${curSection ? `
+      <div class="toolbar-panel">
+        <div class="btn-row" style="justify-content:space-between">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;cursor:pointer">
+            <input type="checkbox" ${curSection.is_primary?'checked':''} onchange="toggleSectionPrimary('${curSection.id}',this.checked)" style="width:17px;height:17px;accent-color:var(--amber)">
+            <span>تعيين «${esc(curSection.name_ar)}» كقسم أساسي (الأقسام المجاورة تلتزم بحدوده ولا تتجاوزه)</span>
+          </label>
+          <div class="btn-row">
+            <button class="btn ${geoEditScope==='section'?'amber':'ghost'} sm" onclick="toggleSectionBoundaryMode()">${geoEditScope==='section'?'العودة للأحياء':'رسم/تعديل حدود القسم'}</button>
+            <button class="btn green sm" ${allMapped?'':'disabled'} title="${allMapped?'يضبط حدود القسم الخارجية بدقة من اتحاد جميع الأحياء المرسومة':'يتفعل تلقائياً عند إكمال رسم جميع أحياء القسم ('+fmt(secTopAll.filter(n=>n.boundary_geojson).length)+'/'+fmt(secTopAll.length)+')'}" onclick="fitSectionToNeighborhoods('${curSection.id}')">ضبط حدود القسم من الأحياء (${fmt(secTopAll.filter(n=>n.boundary_geojson).length)}/${fmt(secTopAll.length)})</button>
+          </div>
+        </div>
+      </div>` : ''}
+
       ${showRural ? `
-      <div style="padding:10px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)">
-        <div class="b700 fs12" style="margin-bottom:8px">تقسيمات ريف حمص:</div>
+      <div class="toolbar-panel">
         <div class="btn-row">
+          <span class="b700 fs12">تقسيمات ريف حمص:</span>
           <button class="btn ${geoSelectedRuralZone==='all'?'primary':'ghost'} sm" onclick="geoSelectedRuralZone='all';geoSelectedNbId='';renderApp()">كل الريف</button>
           ${Object.entries(RURAL_ZONES).map(([k,v]) => `<button class="btn ${geoSelectedRuralZone===k?'primary':'ghost'} sm" onclick="geoSelectedRuralZone='${k}';geoSelectedNbId='';renderApp()">${esc(v.label)}</button>`).join('')}
         </div>
@@ -753,69 +783,64 @@ function renderGeo(){
       </div>
 
       ${parentNb ? `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;font-size:13px">
-          <input type="checkbox" ${branching?'checked':''} onchange="toggleNeighborhoodBranching('${parentNb.id}', this.checked)" style="width:18px;height:18px;accent-color:var(--navy)">
-          <span>حي متفرع يضم أحياء أخرى</span>
-        </label>
-        <div class="btn-row">
-          ${(() => {
-            const target = neighborhoods.find(x => x.id === activeGeoTargetId());
-            if(!target) return '';
-            const eligibleParents = neighborhoods.filter(x => x.section_id === geoSelectedSectionId && !x.parent_neighborhood_id && isBranchingNb(x) && x.id !== target.id);
-            if(!eligibleParents.length && !target.parent_neighborhood_id) return '';
-            return `<select class="select" style="width:auto;min-height:34px;padding:4px 10px;font-size:12px" onchange="moveNeighborhoodParent('${target.id}', this.value)">
-              <option value="" ${!target.parent_neighborhood_id?'selected':''}>مستقل (حي أساسي)</option>
-              ${eligibleParents.map(ep => `<option value="${ep.id}" ${target.parent_neighborhood_id===ep.id?'selected':''}>نقل داخل «${esc(ep.name_ar)}»</option>`).join('')}
-            </select>`;
-          })()}
-          ${branching ? `<button class="btn amber sm" onclick="openGeoAddModal('sub')">+ حي فرعي داخل ${esc(parentNb.name_ar)}</button>` : ''}
+      <div class="toolbar-panel">
+        <div class="btn-row" style="justify-content:space-between">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;font-size:13px">
+            <input type="checkbox" ${branching?'checked':''} onchange="toggleNeighborhoodBranching('${parentNb.id}',this.checked)" style="width:17px;height:17px;accent-color:var(--navy)">
+            <span>حي متفرع يضم أحياء أخرى</span>
+          </label>
+          <div class="btn-row">
+            ${selTarget ? `<button class="btn ghost sm" onclick="openEditNbModal('${selTarget.id}')">تعديل الاسم</button><button class="btn danger sm" onclick="deleteSelectedNb('${selTarget.id}')">حذف الحي</button>` : ''}
+            ${(() => {
+              const target = neighborhoods.find(x => x.id === activeGeoTargetId()); if(!target) return '';
+              const eps = neighborhoods.filter(x => x.section_id===geoSelectedSectionId && !x.parent_neighborhood_id && isBranchingNb(x) && x.id!==target.id);
+              if(!eps.length && !target.parent_neighborhood_id) return '';
+              return `<select class="select" style="width:auto;min-height:33px;padding:3px 8px;font-size:12px" onchange="moveNeighborhoodParent('${target.id}',this.value)">
+                <option value="" ${!target.parent_neighborhood_id?'selected':''}>مستقل (أساسي)</option>
+                ${eps.map(ep => `<option value="${ep.id}" ${target.parent_neighborhood_id===ep.id?'selected':''}>نقل داخل «${esc(ep.name_ar)}»</option>`).join('')}
+              </select>`;
+            })()}
+            ${branching ? `<button class="btn amber sm" onclick="openGeoAddModal('sub')">+ حي فرعي</button>` : ''}
+          </div>
         </div>
       </div>` : ''}
 
       ${branching ? `
-      <div style="padding:12px;margin-bottom:12px;border:1px solid var(--amber);border-radius:12px;background:var(--amber-soft)">
-        <div class="b700 fs12" style="margin-bottom:8px;color:#7A4E00">الأحياء الفرعية داخل «${esc(parentNb.name_ar)}» — حدودها تُقص تلقائياً ولا يُسمح لها بالخروج خارج حدود ${esc(parentNb.name_ar)}</div>
+      <div style="padding:10px 12px;margin-bottom:10px;border:1px solid var(--amber);border-radius:12px;background:var(--amber-soft)">
+        <div class="b700 fs12" style="margin-bottom:6px;color:var(--amber-dark)">الأحياء الفرعية داخل «${esc(parentNb.name_ar)}» (تُقص تلقائياً داخل حدوده):</div>
         <div class="btn-row">
-          <button class="btn ${!geoSelectedSubNbId?'primary':'ghost'} sm" onclick="geoSelectedSubNbId='';clearGeoDraft();renderApp()">حدود «${esc(parentNb.name_ar)}» الأساسية</button>
+          <button class="btn ${!geoSelectedSubNbId?'primary':'ghost'} sm" onclick="geoSelectedSubNbId='';clearGeoDraft();renderApp()">حدود «${esc(parentNb.name_ar)}»</button>
           ${subNbs.map(sn => `<button class="btn ${geoSelectedSubNbId===sn.id?'primary':'ghost'} sm" onclick="geoSelectedSubNbId='${sn.id}';clearGeoDraft();renderApp()">${sn.boundary_geojson?'✓':'✕'} ${esc(sn.name_ar)}</button>`).join('')}
-          ${!subNbs.length ? '<span class="muted fs12">لا أحياء فرعية مضافة بعد — اضغط «+ حي فرعي».</span>' : ''}
         </div>
       </div>` : ''}
 
       <div class="btn-row" style="margin-bottom:10px">
-        ${geoEditScope === 'section'
-          ? `<span class="badge amber">وضع رسم حدود القسم: ${esc(curSection?curSection.name_ar:'')} ${curSection&&curSection.boundary_geojson?'(✓ محفوظة — اسحب للتعديل)':'(✕ غير مرسومة)'}</span>`
-          : `<span class="badge ${selTarget && selTarget.boundary_geojson ? 'green' : 'red'}">${selTarget ? (geoSelectedSubNbId ? 'فرعي: ' : 'أساسي: ') + esc(selTarget.name_ar) + ' — ' + (selTarget.boundary_geojson ? '✓ مرسوم' : '✕ بلا حدود') : 'اختر حيّاً'}</span>`}
-        ${(geoEditScope==='section' ? (curSection&&curSection.boundary_geojson) : (selTarget && selTarget.boundary_geojson)) ? `<button class="btn amber sm" onclick="loadExistingBoundaryForEdit()">تعديل نقاط الحدود بالسحب</button>` : ''}
-        ${geoEditScope==='neighborhood' && selTarget && selTarget.boundary_geojson ? `<button class="btn ghost sm" onclick="undoLastSavedBoundary('${selTarget.id}')">استعادة آخر حدود سابقة</button>` : ''}
-        ${geoEditScope==='neighborhood' && selTarget && selTarget.boundary_geojson ? `<button class="btn ghost sm" onclick="openTransferBoundaryModal('${selTarget.id}')">نقل الحدود لحي آخر</button>` : ''}
-        <span class="muted fs12">انقر لإضافة نقطة • اسحب أي نقطة • انقر «+» بين نقطتين • كليك يمين للحذف</span>
+        ${geoEditScope==='section'
+          ? `<span class="badge amber">رسم حدود القسم: ${esc(curSection?curSection.name_ar:'')}</span>`
+          : `<span class="badge ${selTarget&&selTarget.boundary_geojson?'green':'red'}">${selTarget?(geoSelectedSubNbId?'فرعي: ':'أساسي: ')+esc(selTarget.name_ar):'اختر حيّاً'}</span>`}
+        ${(geoEditScope==='section'?(curSection&&curSection.boundary_geojson):(selTarget&&selTarget.boundary_geojson)) ? `<button class="btn amber sm" onclick="loadExistingBoundaryForEdit()">تعديل النقاط بالسحب</button>` : ''}
+        ${geoEditScope==='neighborhood'&&selTarget&&selTarget.boundary_geojson ? `<button class="btn ghost sm" onclick="undoLastSavedBoundary('${selTarget.id}')">استعادة السابقة</button><button class="btn ghost sm" onclick="openTransferBoundaryModal('${selTarget.id}')">نقل الحدود</button>` : ''}
         <span class="badge navy" id="geoDraftCount">${fmt(geoEditPoints.length)} نقطة</span>
         <button class="btn ghost sm" onclick="undoGeoPoint()">تراجع</button>
         <button class="btn ghost sm" onclick="clearGeoDraft();drawGeoMapLayers()">مسح</button>
-        ${geoEditScope==='neighborhood' ? `<label class="fs12 b700" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="geoClipOverlap" checked> قصّ التداخل</label>` : ''}
-        ${geoEditScope==='neighborhood' ? `<label class="fs12 b700" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" ${geoSnapEnabled?'checked':''} onchange="geoSnapEnabled=this.checked;toast(this.checked?'فُعّل الالتقاط المغناطيسي بالجار':'أُوقف الالتقاط المغناطيسي — الرسم حر 100%')"> التقاط مغناطيسي</label>` : ''}
-        <button class="btn primary sm" onclick="saveGeoBoundary()">${geoEditScope==='section'?'حفظ حدود القسم العامة':'حفظ الحدود فوراً للتطبيق'}</button>
+        ${geoEditScope==='neighborhood' ? `<label class="fs12 b700" style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="geoClipOverlap" checked> قصّ التداخل</label>
+        <label class="fs12 b700" style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" ${geoSnapEnabled?'checked':''} onchange="geoSnapEnabled=this.checked;toast(this.checked?'فُعّل الالتقاط المغناطيسي':'أُوقف الالتقاط المغناطيسي — الرسم حر')"> التقاط مغناطيسي</label>` : ''}
+        <button class="btn primary sm" onclick="saveGeoBoundary()">${geoEditScope==='section'?'حفظ حدود القسم':'حفظ حدود الحي'}</button>
         ${geoEditScope==='neighborhood' ? `<button class="btn ghost sm" style="border-color:var(--green);color:var(--green)" onclick="runAutoFixBoundaries()">✨ إصلاح تلقائي</button>` : ''}
-        <button class="btn ghost sm" onclick="exportSectionBoundariesCsv()">تصدير Excel/CSV</button>
-        <label class="btn ghost sm" style="cursor:pointer;margin:0">استيراد Excel/CSV<input type="file" accept=".csv" style="display:none" onchange="importSectionBoundariesCsv(this)"></label>
+        <button class="btn ghost sm" onclick="exportSectionBoundariesCsv()">تصدير Excel</button>
+        <label class="btn ghost sm" style="cursor:pointer;margin:0">استيراد Excel<input type="file" accept=".csv" style="display:none" onchange="importSectionBoundariesCsv(this)"></label>
       </div>
 
       <div id="geoAdminMap" class="geo-map-box"></div>
-      <div class="muted fs12" style="margin-top:8px">الأخضر (✓) = حي له حدود مرسومة — الأحمر (✕) = حي بلا حدود بعد — المساحات المخططة بالخطوط المائلة داخل إطار القسم غير منسوبة لأي حي بعد — خارج القسم مغبّش ومقنّع.</div>
     </div>
 
     <div class="sec-title"><span>طلبات الجغرافيا الواردة من الشركات (${fmt(geoRequests.length)})</span></div>
     ${geoRequests.length ? geoRequests.map(r => {
       const co = companies.find(c => c.id === r.company_id);
       return `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <div class="tile-icon amber">📍</div>
-        <div class="grow">
-          <div class="b700">${esc(r.proposed_name_ar||'طلب جغرافيا')} <span class="muted fs12">— ${esc(r.request_type||'')}</span></div>
-          <div class="muted fs12">الشركة: ${esc(co?co.name:'—')} — <bdi>${fmtDate(r.created_at)}</bdi></div>
-        </div>
-        ${r.status==='pending' ? `<div class="btn-row"><button class="btn primary sm" onclick="reviewGeo('${r.id}','approved')">اعتماد</button><button class="btn danger sm" onclick="reviewGeo('${r.id}','rejected')">رفض</button></div>` : statusBadge(r.status)}
+        <div class="grow"><div class="b700">${esc(r.proposed_name_ar||'طلب جغرافيا')} — <span class="muted fs12">${esc(r.request_type||'')}</span></div>
+        <div class="muted fs12">الشركة: ${esc(co?co.name:'—')} — <bdi>${fmtDate(r.created_at)}</bdi></div></div>
+        ${r.status==='pending'?`<div class="btn-row"><button class="btn primary sm" onclick="reviewGeo('${r.id}','approved')">اعتماد</button><button class="btn danger sm" onclick="reviewGeo('${r.id}','rejected')">رفض</button></div>`:statusBadge(r.status)}
       </div>`;
     }).join('') : `<div class="empty">لا طلبات جغرافيا حالياً.</div>`}`;
 }
@@ -828,807 +853,571 @@ function geoRingFromJSON(g){
   if(!coords || coords.length < 3) return null;
   return coords.map(pt => [Number(pt[1]), Number(pt[0])]);
 }
-
-let geoSnapEnabled = false;
-let geoFullscreen = false;
-function toggleGeoFullscreen(){
-  geoFullscreen = !geoFullscreen;
-  renderApp();
-  setTimeout(() => { if(geoMap) geoMap.invalidateSize(); }, 120);
+function distMeters(aLat,aLng,bLat,bLng){
+  const R=6371000, dLat=(bLat-aLat)*Math.PI/180, dLng=(bLng-aLng)*Math.PI/180;
+  const s=Math.sin(dLat/2)**2+Math.cos(aLat*Math.PI/180)*Math.cos(bLat*Math.PI/180)*Math.sin(dLng/2)**2;
+  return 2*R*Math.atan2(Math.sqrt(s),Math.sqrt(1-s));
 }
-function distMeters(aLat, aLng, bLat, bLng){
-  const R = 6371000;
-  const dLat = (bLat - aLat) * Math.PI / 180;
-  const dLng = (bLng - aLng) * Math.PI / 180;
-  const s = Math.sin(dLat/2)**2 + Math.cos(aLat*Math.PI/180)*Math.cos(bLat*Math.PI/180)*Math.sin(dLng/2)**2;
-  return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+function projectPointToSegment(p,a,b){
+  const dx=b[1]-a[1], dy=b[0]-a[0], len2=dx*dx+dy*dy;
+  if(len2===0) return a;
+  const t=Math.max(0,Math.min(1,((p[1]-a[1])*dx+(p[0]-a[0])*dy)/len2));
+  return [a[0]+t*dy, a[1]+t*dx];
 }
-function projectPointToSegment(p, a, b){
-  const dx = b[1] - a[1], dy = b[0] - a[0];
-  const len2 = dx*dx + dy*dy;
-  if(len2 === 0) return a;
-  let t = ((p[1] - a[1])*dx + (p[0] - a[0])*dy) / len2;
-  t = Math.max(0, Math.min(1, t));
-  return [a[0] + t*dy, a[1] + t*dx];
-}
-function snapToAdjacentBorder(lat, lng, maxSnapM = 25){
-  if(!geoSnapEnabled || geoEditScope === 'section') return [lat, lng];
-  const targetId = activeGeoTargetId();
-  const parentId = geoSelectedSubNbId ? geoSelectedNbId : null;
-  let best = null, bestD = maxSnapM;
-  const siblings = state.data.neighborhoods.filter(n =>
-    n.id !== targetId &&
-    n.section_id === geoSelectedSectionId &&
-    (n.parent_neighborhood_id || null) === parentId &&
-    n.boundary_geojson
-  );
-  const candidateRings = siblings.map(n => geoRingFromJSON(n.boundary_geojson)).filter(Boolean);
-  if(parentId){
-    const pNb = state.data.neighborhoods.find(n => n.id === parentId);
-    const pr = pNb ? geoRingFromJSON(pNb.boundary_geojson) : null;
-    if(pr) candidateRings.push(pr);
-  } else {
-    const curSec = state.data.sections.find(s => s.id === geoSelectedSectionId);
-    const sr = curSec ? geoRingFromJSON(curSec.boundary_geojson) : null;
-    if(sr) candidateRings.push(sr);
+function snapToAdjacentBorder(lat,lng,maxSnapM=22){
+  if(!geoSnapEnabled || geoEditScope==='section') return [lat,lng];
+  const targetId=activeGeoTargetId(), parentId=geoSelectedSubNbId?geoSelectedNbId:null;
+  let best=null, bestD=maxSnapM;
+  const rings = state.data.neighborhoods
+    .filter(n => n.id!==targetId && n.section_id===geoSelectedSectionId && (n.parent_neighborhood_id||null)===parentId && n.boundary_geojson)
+    .map(n => geoRingFromJSON(n.boundary_geojson)).filter(Boolean);
+  if(parentId){ const p=state.data.neighborhoods.find(n=>n.id===parentId); const r=p?geoRingFromJSON(p.boundary_geojson):null; if(r) rings.push(r); }
+  else {
+    const s=state.data.sections.find(x=>x.id===geoSelectedSectionId); const r=s?geoRingFromJSON(s.boundary_geojson):null; if(r) rings.push(r);
+    state.data.sections.filter(x=>x.city_id===geoSelectedCityId && x.is_primary && x.boundary_geojson).forEach(ps => {
+      const pr=geoRingFromJSON(ps.boundary_geojson); if(pr) rings.push(pr);
+    });
   }
-  candidateRings.forEach(ring => {
-    for(let i = 0; i < ring.length; i++){
-      const v = ring[i];
-      const dv = distMeters(lat, lng, v[0], v[1]);
-      if(dv < bestD){ bestD = dv; best = [v[0], v[1]]; }
-      if(i + 1 < ring.length){
-        const proj = projectPointToSegment([lat, lng], ring[i], ring[i+1]);
-        const dp = distMeters(lat, lng, proj[0], proj[1]);
-        if(dp < bestD){ bestD = dp; best = proj; }
-      }
+  rings.forEach(ring => {
+    for(let i=0;i<ring.length;i++){
+      const v=ring[i], dv=distMeters(lat,lng,v[0],v[1]);
+      if(dv<bestD){ bestD=dv; best=[v[0],v[1]]; }
+      if(i+1<ring.length){ const proj=projectPointToSegment([lat,lng],ring[i],ring[i+1]); const dp=distMeters(lat,lng,proj[0],proj[1]); if(dp<bestD){ bestD=dp; best=proj; } }
     }
   });
-  return best || [lat, lng];
+  return best || [lat,lng];
 }
-
+function toggleGeoFullscreen(){ geoFullscreen=!geoFullscreen; renderApp(); setTimeout(()=>{ if(geoMap) geoMap.invalidateSize(); },120); }
+function toggleGeoTileLayer(){ geoLayerType=geoLayerType==='street'?'sat':'street'; renderApp(); }
 function initGeoMap(){
-  const el = document.getElementById('geoAdminMap');
-  if(!el || typeof L === 'undefined') return;
-  if(geoMap){ geoMap.remove(); geoMap = null; }
-  geoMap = L.map('geoAdminMap', { zoomControl: true }).setView([34.7324, 36.7137], 13);
-  const tileUrl = geoLayerType === 'sat'
-    ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-    : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-  L.tileLayer(tileUrl, { maxZoom: 19 }).addTo(geoMap);
-  geoLayerGroup = L.layerGroup().addTo(geoMap);
+  const el=document.getElementById('geoAdminMap'); if(!el||typeof L==='undefined') return;
+  if(geoMap){ geoMap.remove(); geoMap=null; }
+  geoMap=L.map('geoAdminMap',{zoomControl:true}).setView([34.7324,36.7137],13);
+  L.tileLayer(geoLayerType==='sat'?'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}':'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(geoMap);
+  geoLayerGroup=L.layerGroup().addTo(geoMap);
   geoMap.on('click', e => {
-    if(!geoSelectedNbId && geoEditScope !== 'section'){ toast('اختر حيّاً أولاً قبل رسم الحدود'); return; }
-    const snapped = snapToAdjacentBorder(e.latlng.lat, e.latlng.lng, 25);
-    if(snapped[0] !== e.latlng.lat || snapped[1] !== e.latlng.lng){
-      toast('تم الالتقاط التلقائي بحد الحي المجاور لمنع الفراغات');
-    }
-    geoEditPoints.push(snapped);
+    if(!geoSelectedNbId && geoEditScope!=='section'){ toast('اختر حيّاً أو قسماً أولاً'); return; }
+    geoEditPoints.push(snapToAdjacentBorder(e.latlng.lat, e.latlng.lng, 22));
     drawGeoDraft();
   });
+  geoMap.on('zoomend', () => { if(geoEditPoints.length) drawGeoDraft(); });
   drawGeoMapLayers();
 }
-
-function toggleGeoTileLayer(){
-  geoLayerType = geoLayerType === 'street' ? 'sat' : 'street';
-  renderApp();
-}
-
 function ensureHatchPattern(){
-  if(!geoMap) return;
-  const svg = geoMap.getPanes().overlayPane.querySelector('svg');
-  if(!svg || svg.querySelector('#capHatch')) return;
-  const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
-  defs.innerHTML = `<pattern id="capHatch" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-    <line x1="0" y1="0" x2="0" y2="14" stroke="#7F8C8D" stroke-width="2" stroke-opacity="0.5" />
-    <line x1="0" y1="0" x2="14" y2="0" stroke="#7F8C8D" stroke-width="2" stroke-opacity="0.5" />
-  </pattern>`;
-  svg.insertBefore(defs, svg.firstChild);
+  if(!geoMap) return; const svg=geoMap.getPanes().overlayPane.querySelector('svg');
+  if(!svg||svg.querySelector('#capHatch')) return;
+  const defs=document.createElementNS('http://www.w3.org/2000/svg','defs');
+  defs.innerHTML=`<pattern id="capHatch" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="14" stroke="#7F8C8D" stroke-width="2" stroke-opacity="0.5"/><line x1="0" y1="0" x2="14" y2="0" stroke="#7F8C8D" stroke-width="2" stroke-opacity="0.5"/></pattern>`;
+  svg.insertBefore(defs,svg.firstChild);
 }
-
 function drawGeoMapLayers(){
-  if(!geoMap || !geoLayerGroup) return;
-  geoLayerGroup.clearLayers();
-  let focusBounds = null;
-  let selCenter = null;
-
+  if(!geoMap||!geoLayerGroup) return; geoLayerGroup.clearLayers();
+  let focusBounds=null, selCenter=null;
   if(geoSelectedSubNbId){
-    // Sub-neighborhood mode: dim outside parent, show parent dashed border + colorful children ONLY
-    const parent = state.data.neighborhoods.find(n => n.id === geoSelectedNbId);
-    const pRing = parent ? geoRingFromJSON(parent.boundary_geojson) : null;
+    const parent=state.data.neighborhoods.find(n=>n.id===geoSelectedNbId);
+    const pRing=parent?geoRingFromJSON(parent.boundary_geojson):null;
     if(pRing){
-      const world = [[-85,-180],[-85,180],[85,180],[85,-180]];
-      L.polygon([world, pRing], { color:'transparent', fillColor:'#072633', fillOpacity:0.52, interactive:false }).addTo(geoLayerGroup);
-      const pPoly = L.polygon(pRing, { color:'#0B3B4D', weight:3, dashArray:'8 6', fillColor:'url(#capHatch)', fillOpacity:0.5, interactive:false }).addTo(geoLayerGroup);
-      focusBounds = pPoly.getBounds();
+      L.polygon([[[-85,-180],[-85,180],[85,180],[85,-180]],pRing],{color:'transparent',fillColor:'#072633',fillOpacity:.5,interactive:false}).addTo(geoLayerGroup);
+      focusBounds=L.polygon(pRing,{color:'#0B3B4D',weight:3,dashArray:'8 6',fillColor:'url(#capHatch)',fillOpacity:.5,interactive:false}).addTo(geoLayerGroup).getBounds();
     }
-    const kids = state.data.neighborhoods.filter(n => n.parent_neighborhood_id === geoSelectedNbId);
-    kids.forEach((sn, idx) => {
-      const isSelected = sn.id === geoSelectedSubNbId;
-      if(isSelected && sn.center_lat != null && sn.center_lng != null) selCenter = [Number(sn.center_lat), Number(sn.center_lng)];
-      const ring = geoRingFromJSON(sn.boundary_geojson);
-      if(!ring) return;
-      const col = NB_COLORS[idx % NB_COLORS.length];
-      const poly = L.polygon(ring, isSelected
-        ? { color:'#C0392B', weight:3.5, fillColor:col, fillOpacity:0.42 }
-        : { color:col, weight:1.8, fillColor:col, fillOpacity:0.28 }
-      ).addTo(geoLayerGroup);
-      poly.bindTooltip(sn.name_ar, { permanent:true, direction:'center', className:'nb-lbl' });
-      poly.on('click', () => { if(!geoEditPoints.length){ geoSelectedSubNbId = sn.id; renderApp(); } });
-      if(isSelected && geoViewMode === 'single') focusBounds = poly.getBounds();
+    state.data.neighborhoods.filter(n=>n.parent_neighborhood_id===geoSelectedNbId).forEach((sn,idx)=>{
+      const isSel=sn.id===geoSelectedSubNbId;
+      if(isSel&&sn.center_lat!=null) selCenter=[Number(sn.center_lat),Number(sn.center_lng)];
+      const ring=geoRingFromJSON(sn.boundary_geojson); if(!ring) return;
+      const col=NB_COLORS[idx%NB_COLORS.length];
+      const poly=L.polygon(ring,isSel?{color:'#072633',weight:3.2,fillColor:col,fillOpacity:.45}:{color:col,weight:1.8,fillColor:col,fillOpacity:.28}).addTo(geoLayerGroup);
+      poly.bindTooltip(sn.name_ar,{permanent:true,direction:'center',className:'nb-lbl'});
+      poly.on('click',()=>{ if(!geoEditPoints.length){ geoSelectedSubNbId=sn.id; renderApp(); } });
+      if(isSel&&geoViewMode==='single') focusBounds=poly.getBounds();
     });
   } else {
-    // Top-level mode: show ONLY neighborhoods belonging to the selected section (and rural zone if applicable)
-    const curSection = state.data.sections.find(s => s.id === geoSelectedSectionId);
-    let list = state.data.neighborhoods.filter(n => n.section_id === geoSelectedSectionId && !n.parent_neighborhood_id);
-    if(isRuralSection(curSection) && geoSelectedRuralZone !== 'all'){
-      list = list.filter(n => ruralZoneOf(n.name_ar) === geoSelectedRuralZone);
+    const curSec=state.data.sections.find(s=>s.id===geoSelectedSectionId);
+    let list=state.data.neighborhoods.filter(n=>n.section_id===geoSelectedSectionId&&!n.parent_neighborhood_id);
+    if(isRuralSection(curSec)&&geoSelectedRuralZone!=='all') list=list.filter(n=>ruralZoneOf(n.name_ar)===geoSelectedRuralZone);
+    const mappedRings=[]; let minLat=90,maxLat=-90,minLng=180,maxLng=-180;
+    list.forEach(n=>{ const r=geoRingFromJSON(n.boundary_geojson); if(!r) return; mappedRings.push(r); r.forEach(pt=>{if(pt[0]<minLat)minLat=pt[0];if(pt[0]>maxLat)maxLat=pt[0];if(pt[1]<minLng)minLng=pt[1];if(pt[1]>maxLng)maxLng=pt[1];}); });
+    const secRing=curSec?geoRingFromJSON(curSec.boundary_geojson):null;
+    if(secRing&&geoViewMode==='section'){
+      L.polygon([[[-85,-180],[-85,180],[85,180],[85,-180]],secRing],{color:'transparent',fillColor:'#072633',fillOpacity:.48,interactive:false}).addTo(geoLayerGroup);
+      L.polygon([secRing,...mappedRings],{color:'#7F8C8D',weight:2.2,dashArray:'7 5',fillColor:'url(#capHatch)',fillOpacity:.75,interactive:false}).addTo(geoLayerGroup);
+      focusBounds=L.polygon(secRing).getBounds();
+    } else if(mappedRings.length&&geoViewMode==='section'){
+      const p=0.004, box=[[minLat-p,minLng-p],[minLat-p,maxLng+p],[maxLat+p,maxLng+p],[maxLat+p,minLng-p]];
+      L.polygon([[[-85,-180],[-85,180],[85,180],[85,-180]],box],{color:'transparent',fillColor:'#072633',fillOpacity:.45,interactive:false}).addTo(geoLayerGroup);
+      L.polygon([box,...mappedRings],{color:'#7F8C8D',weight:2,dashArray:'7 5',fillColor:'url(#capHatch)',fillOpacity:.75,interactive:false}).addTo(geoLayerGroup);
+      focusBounds=L.latLngBounds([minLat-p,minLng-p],[maxLat+p,maxLng+p]);
     }
-
-    const mappedRings = [];
-    let minLat=90, maxLat=-90, minLng=180, maxLng=-180;
-    list.forEach(n => {
-      const ring = geoRingFromJSON(n.boundary_geojson);
-      if(!ring) return;
-      mappedRings.push(ring);
-      ring.forEach(pt => {
-        if(pt[0]<minLat) minLat=pt[0]; if(pt[0]>maxLat) maxLat=pt[0];
-        if(pt[1]<minLng) minLng=pt[1]; if(pt[1]>maxLng) maxLng=pt[1];
-      });
-    });
-
-    // Use REAL section boundary polygon if drawn; otherwise fall back to bounding box around mapped neighborhoods
-    const secRing = curSection ? geoRingFromJSON(curSection.boundary_geojson) : null;
-    if(secRing && geoViewMode === 'section'){
-      const world = [[-85,-180],[-85,180],[85,180],[85,-180]];
-      L.polygon([world, secRing], { color:'transparent', fillColor:'#072633', fillOpacity:0.48, interactive:false }).addTo(geoLayerGroup);
-      L.polygon([secRing, ...mappedRings], { color:'#7F8C8D', weight:2.2, dashArray:'7 5', fillColor:'url(#capHatch)', fillOpacity:0.75, interactive:false }).addTo(geoLayerGroup);
-      focusBounds = L.polygon(secRing).getBounds();
-    } else if(mappedRings.length && geoViewMode === 'section'){
-      const padLat = 0.004, padLng = 0.004;
-      const box = [[minLat-padLat,minLng-padLng],[minLat-padLat,maxLng+padLng],[maxLat+padLat,maxLng+padLng],[maxLat+padLat,minLng-padLng]];
-      const world = [[-85,-180],[-85,180],[85,180],[85,-180]];
-      L.polygon([world, box], { color:'transparent', fillColor:'#072633', fillOpacity:0.45, interactive:false }).addTo(geoLayerGroup);
-      L.polygon([box, ...mappedRings], { color:'#7F8C8D', weight:2, dashArray:'7 5', fillColor:'url(#capHatch)', fillOpacity:0.75, interactive:false }).addTo(geoLayerGroup);
-      focusBounds = L.latLngBounds([minLat-padLat,minLng-padLng],[maxLat+padLat,maxLng+padLng]);
-    } else if(secRing && geoEditScope === 'section'){
-      focusBounds = L.polygon(secRing).getBounds();
-      L.polygon(secRing, { color:'#E5A020', weight:2.5, dashArray:'6 4', fillOpacity:0.06, interactive:false }).addTo(geoLayerGroup);
-    }
-
-    list.forEach((n, idx) => {
-      const isSelected = n.id === geoSelectedNbId;
-      if(isSelected && n.center_lat != null && n.center_lng != null){
-        selCenter = [Number(n.center_lat), Number(n.center_lng)];
-      }
-      const ring = geoRingFromJSON(n.boundary_geojson);
-      // Unmapped neighborhoods are NOT shown as X markers on the map (only in the list/chips above)
-      if(!ring) return;
-      const col = NB_COLORS[idx % NB_COLORS.length];
-      const poly = L.polygon(ring, isSelected
-        ? { color:'#072633', weight:3.2, fillColor: geoViewMode==='section' ? col : '#C0392B', fillOpacity: geoViewMode==='section' ? 0.44 : 0.18 }
-        : { color: geoViewMode==='section' ? col : '#0B3B4D', weight: geoViewMode==='section' ? 1.8 : 1.2, dashArray: geoViewMode==='section' ? null : '4 4', fillColor: geoViewMode==='section' ? col : '#0B3B4D', fillOpacity: geoViewMode==='section' ? 0.30 : 0.04 }
-      ).addTo(geoLayerGroup);
-      poly.bindTooltip(n.name_ar, { permanent: geoViewMode==='section', direction:'center', className:'nb-lbl' });
-      poly.on('click', () => { if(!geoEditPoints.length){ geoSelectedNbId = n.id; geoSelectedSubNbId=''; renderApp(); } });
-      if(isSelected && geoViewMode === 'single') focusBounds = poly.getBounds();
+    list.forEach((n,idx)=>{
+      const isSel=n.id===geoSelectedNbId;
+      if(isSel&&n.center_lat!=null) selCenter=[Number(n.center_lat),Number(n.center_lng)];
+      const ring=geoRingFromJSON(n.boundary_geojson); if(!ring) return;
+      const col=NB_COLORS[idx%NB_COLORS.length];
+      const poly=L.polygon(ring,isSel?{color:'#072633',weight:3.2,fillColor:geoViewMode==='section'?col:'#C0392B',fillOpacity:geoViewMode==='section'?.44:.18}:{color:geoViewMode==='section'?col:'#0B3B4D',weight:geoViewMode==='section'?1.8:1.2,dashArray:geoViewMode==='section'?null:'4 4',fillColor:geoViewMode==='section'?col:'#0B3B4D',fillOpacity:geoViewMode==='section'?.30:.04}).addTo(geoLayerGroup);
+      poly.bindTooltip(n.name_ar,{permanent:geoViewMode==='section',direction:'center',className:'nb-lbl'});
+      poly.on('click',()=>{ if(!geoEditPoints.length){ geoSelectedNbId=n.id; geoSelectedSubNbId=''; renderApp(); } });
+      if(isSel&&geoViewMode==='single') focusBounds=poly.getBounds();
     });
   }
-
   ensureHatchPattern();
-  if(focusBounds) geoMap.fitBounds(focusBounds, { padding:[24,24] });
-  else if(selCenter) geoMap.setView(selCenter, 14);
+  if(focusBounds) geoMap.fitBounds(focusBounds,{padding:[26,26]});
+  else if(selCenter) geoMap.setView(selCenter,14);
   drawGeoDraft();
 }
-
-function toggleSectionBoundaryMode(){
-  if(geoEditScope === 'section'){
-    geoEditScope = 'neighborhood';
-    clearGeoDraft();
-    renderApp();
-  } else {
-    geoEditScope = 'section';
-    clearGeoDraft();
-    const curSec = state.data.sections.find(s => s.id === geoSelectedSectionId);
-    if(curSec && curSec.boundary_geojson){
-      const ring = geoRingFromJSON(curSec.boundary_geojson);
-      if(ring && ring.length >= 3){
-        const pts = ring.slice();
-        if(pts.length > 3 && pts[0][0]===pts[pts.length-1][0] && pts[0][1]===pts[pts.length-1][1]) pts.pop();
-        geoEditPoints = pts;
-      }
-    }
-    toast('وضع رسم حدود القسم العامة — انقر لوضع نقاط حول القسم ثم اضغط حفظ حدود القسم العامة');
-    renderApp();
-  }
-}
-
-async function moveNeighborhoodParent(nbId, parentId){
-  try{
-    await rpc('platform_move_neighborhood_parent', {
-      p_neighborhood: nbId,
-      p_parent_neighborhood_id: parentId || null
-    });
-    if(parentId){
-      geoSelectedNbId = parentId;
-      geoSelectedSubNbId = nbId;
-      toast('تم نقل الحي ليصبح فرعياً داخل الحي المتفرع');
-    } else {
-      geoSelectedNbId = nbId;
-      geoSelectedSubNbId = '';
-      toast('تم فصل الحي وإرجاعه كحي أساسي مستقل');
-    }
-    clearGeoDraft();
-    await reloadData();
-  }catch(e){ toast('تعذّر نقل الحي: ' + e.message); }
-}
-
-function loadExistingBoundaryForEdit(){
-  let geo = null;
-  if(geoEditScope === 'section'){
-    const sec = state.data.sections.find(s => s.id === geoSelectedSectionId);
-    geo = sec ? sec.boundary_geojson : null;
-  } else {
-    const nb = state.data.neighborhoods.find(n => n.id === activeGeoTargetId());
-    geo = nb ? nb.boundary_geojson : null;
-  }
-  if(!geo){
-    toast('لا توجد حدود محفوظة بعد — انقر على الخريطة للرسم');
-    return;
-  }
-  const ring = geoRingFromJSON(geo);
-  if(!ring || ring.length < 3){
-    toast('الحدود المحفوظة غير قابلة للتحرير');
-    return;
-  }
-  const pts = ring.slice();
-  if(pts.length > 3 && pts[0][0] === pts[pts.length-1][0] && pts[0][1] === pts[pts.length-1][1]){
-    pts.pop();
-  }
-  geoEditPoints = pts;
-  if(geoEditScope !== 'section') geoViewMode = 'single';
-  drawGeoMapLayers();
-  toast('تم تحميل '+fmt(geoEditPoints.length)+' نقطة — اسحب أي نقطة أو انقر + لإضافة زاوية');
-}
-
 function drawGeoDraft(){
   if(!geoMap) return;
-  geoEditMarkers.forEach(m => geoMap.removeLayer(m));
-  geoEditMarkers = [];
-  geoMidMarkers.forEach(m => geoMap.removeLayer(m));
-  geoMidMarkers = [];
-  if(geoEditLine){ geoMap.removeLayer(geoEditLine); geoEditLine = null; }
-  if(geoEditPoints.length > 1){
-    geoEditLine = L.polygon(geoEditPoints, { color:'#E5A020', weight:3, dashArray:'6 4', fillColor:'#E5A020', fillOpacity:0.18 }).addTo(geoMap);
-  }
-  const updateMidMarkers = () => {
-    geoMidMarkers.forEach(m => geoMap.removeLayer(m));
-    geoMidMarkers = [];
-    if(geoEditPoints.length < 2) return;
-    const edgeCount = geoEditPoints.length >= 3 ? geoEditPoints.length : geoEditPoints.length - 1;
-    for(let i = 0; i < edgeCount; i++){
-      const a = geoEditPoints[i];
-      const b = geoEditPoints[(i + 1) % geoEditPoints.length];
-      // Skip midpoint '+' when two adjacent vertices are closer than 44px on screen so '+' NEVER covers a vertex!
-      const pa = geoMap.latLngToContainerPoint(a);
-      const pb = geoMap.latLngToContainerPoint(b);
-      const pxDist = Math.hypot(pb.x - pa.x, pb.y - pa.y);
-      if(pxDist < 44) continue;
-      const mid = [(a[0]+b[0])/2, (a[1]+b[1])/2];
-      const mm = L.marker(mid, {
-        draggable: false,
-        zIndexOffset: 100,
-        icon: L.divIcon({
-          className: '',
-          html: `<div style="width:14px;height:14px;border-radius:50%;background:rgba(11,59,77,.85);color:#fff;font-size:11px;font-weight:900;line-height:14px;text-align:center;border:1.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer">+</div>`,
-          iconSize: [14,14],
-          iconAnchor: [7,7]
-        })
-      }).addTo(geoMap);
-      mm.bindTooltip('انقر لإضافة زاوية جديدة هنا', { direction:'top', offset:[0,-8] });
-      mm.on('click', e => {
-        L.DomEvent.stopPropagation(e);
-        geoEditPoints.splice(i + 1, 0, mid);
-        drawGeoDraft();
-      });
+  geoEditMarkers.forEach(m=>geoMap.removeLayer(m)); geoEditMarkers=[];
+  geoMidMarkers.forEach(m=>geoMap.removeLayer(m)); geoMidMarkers=[];
+  if(geoEditLine){ geoMap.removeLayer(geoEditLine); geoEditLine=null; }
+  if(geoEditPoints.length>1) geoEditLine=L.polygon(geoEditPoints,{color:'#E5A020',weight:3,dashArray:'6 4',fillColor:'#E5A020',fillOpacity:.18}).addTo(geoMap);
+  const updateMid=()=>{
+    geoMidMarkers.forEach(m=>geoMap.removeLayer(m)); geoMidMarkers=[];
+    if(geoEditPoints.length<2) return;
+    const ec=geoEditPoints.length>=3?geoEditPoints.length:geoEditPoints.length-1;
+    for(let i=0;i<ec;i++){
+      const a=geoEditPoints[i], b=geoEditPoints[(i+1)%geoEditPoints.length];
+      const pa=geoMap.latLngToContainerPoint(a), pb=geoMap.latLngToContainerPoint(b);
+      if(Math.hypot(pb.x-pa.x, pb.y-pa.y)<44) continue;
+      const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+      const mm=L.marker(mid,{zIndexOffset:100,icon:L.divIcon({className:'',html:'<div style="width:14px;height:14px;border-radius:50%;background:rgba(11,59,77,.88);color:#fff;font-size:11px;font-weight:900;line-height:14px;text-align:center;border:1.5px solid #fff;cursor:pointer">+</div>',iconSize:[14,14],iconAnchor:[7,7]})}).addTo(geoMap);
+      mm.on('click',e=>{ L.DomEvent.stopPropagation(e); geoEditPoints.splice(i+1,0,mid); drawGeoDraft(); });
       geoMidMarkers.push(mm);
     }
   };
-  geoEditPoints.forEach((pt, idx) => {
-    const mk = L.marker(pt, {
-      draggable: true,
-      zIndexOffset: 1000,
-      icon: L.divIcon({
-        className: '',
-        html: `<div style="width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #C0392B;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:grab"></div>`,
-        iconSize: [16,16],
-        iconAnchor: [8,8]
-      })
-    }).addTo(geoMap);
-    mk.bindTooltip(`نقطة ${idx+1} (اسحب للتعديل / كليك يمين للحذف)`, { direction:'top', offset:[0,-10] });
-    mk.on('drag', e => {
-      const ll = e.target.getLatLng();
-      const snapped = snapToAdjacentBorder(ll.lat, ll.lng, 22);
-      geoEditPoints[idx] = snapped;
-      if(snapped[0] !== ll.lat || snapped[1] !== ll.lng) e.target.setLatLng(snapped);
-      if(geoEditLine) geoEditLine.setLatLngs(geoEditPoints);
-    });
-    mk.on('dragend', () => updateMidMarkers());
-    mk.on('contextmenu', e => {
-      L.DomEvent.stopPropagation(e);
-      geoEditPoints.splice(idx, 1);
-      drawGeoDraft();
-    });
+  geoEditPoints.forEach((pt,idx)=>{
+    const mk=L.marker(pt,{draggable:true,zIndexOffset:1000,icon:L.divIcon({className:'',html:'<div style="width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #C0392B;box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:grab"></div>',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(geoMap);
+    mk.bindTooltip(`نقطة ${idx+1}`,{direction:'top',offset:[0,-10]});
+    mk.on('drag',e=>{ const ll=e.target.getLatLng(); const sn=snapToAdjacentBorder(ll.lat,ll.lng,22); geoEditPoints[idx]=sn; if(sn[0]!==ll.lat||sn[1]!==ll.lng) e.target.setLatLng(sn); if(geoEditLine) geoEditLine.setLatLngs(geoEditPoints); });
+    mk.on('dragend',updateMid);
+    mk.on('contextmenu',e=>{ L.DomEvent.stopPropagation(e); geoEditPoints.splice(idx,1); drawGeoDraft(); });
     geoEditMarkers.push(mk);
   });
-  updateMidMarkers();
-  const cnt = document.getElementById('geoDraftCount');
-  if(cnt) cnt.textContent = `${fmt(geoEditPoints.length)} نقطة`;
+  updateMid();
+  const cnt=document.getElementById('geoDraftCount'); if(cnt) cnt.textContent=`${fmt(geoEditPoints.length)} نقطة`;
 }
-
-function undoGeoPoint(){
-  if(!geoEditPoints.length) return;
-  geoEditPoints.pop();
-  drawGeoDraft();
-}
+function undoGeoPoint(){ if(geoEditPoints.length){ geoEditPoints.pop(); drawGeoDraft(); } }
 function clearGeoDraft(){
-  geoEditPoints = [];
-  if(geoMap){
-    geoEditMarkers.forEach(m => geoMap.removeLayer(m));
-    geoEditMarkers = [];
-    geoMidMarkers.forEach(m => geoMap.removeLayer(m));
-    geoMidMarkers = [];
-    if(geoEditLine){ geoMap.removeLayer(geoEditLine); geoEditLine = null; }
+  geoEditPoints=[];
+  if(geoMap){ geoEditMarkers.forEach(m=>geoMap.removeLayer(m)); geoMidMarkers.forEach(m=>geoMap.removeLayer(m)); if(geoEditLine) geoMap.removeLayer(geoEditLine); }
+  geoEditMarkers=[]; geoMidMarkers=[]; geoEditLine=null;
+  const cnt=document.getElementById('geoDraftCount'); if(cnt) cnt.textContent='0 نقطة';
+}
+function loadExistingBoundaryForEdit(){
+  const geo = geoEditScope==='section' ? (state.data.sections.find(s=>s.id===geoSelectedSectionId)||{}).boundary_geojson : (state.data.neighborhoods.find(n=>n.id===activeGeoTargetId())||{}).boundary_geojson;
+  const ring = geoRingFromJSON(geo); if(!ring||ring.length<3){ toast('لا توجد حدود محفوظة'); return; }
+  const pts=ring.slice(); if(pts.length>3&&pts[0][0]===pts[pts.length-1][0]&&pts[0][1]===pts[pts.length-1][1]) pts.pop();
+  geoEditPoints=pts; if(geoEditScope!=='section') geoViewMode='single'; drawGeoMapLayers();
+  toast(`تم تحميل ${fmt(pts.length)} نقطة للتعديل`);
+}
+function toggleSectionBoundaryMode(){
+  geoEditScope = geoEditScope==='section'?'neighborhood':'section';
+  clearGeoDraft();
+  if(geoEditScope==='section'){
+    const sec=state.data.sections.find(s=>s.id===geoSelectedSectionId);
+    const r=sec?geoRingFromJSON(sec.boundary_geojson):null;
+    if(r){ const pts=r.slice(); if(pts.length>3&&pts[0][0]===pts[pts.length-1][0]) pts.pop(); geoEditPoints=pts; }
   }
-  const cnt = document.getElementById('geoDraftCount');
-  if(cnt) cnt.textContent = '0 نقطة';
+  renderApp();
 }
-
-async function toggleNeighborhoodBranching(id, isBranching){
-  try{
-    await rpc('platform_set_neighborhood_branching', { p_neighborhood: id, p_is_branching: isBranching });
-    const n = state.data.neighborhoods.find(x => x.id === id);
-    if(n) n.is_branching = isBranching;
-    if(!isBranching) geoSelectedSubNbId = '';
-    toast(isBranching ? 'تم تفعيل الحي كحي متفرع يضم أحياء أخرى' : 'تم إلغاء تفعيل التفرع');
-    renderApp();
-  }catch(e){ toast('تعذّر التحديث: ' + e.message); }
+async function toggleSectionPrimary(secId,val){
+  try{ await rpc('platform_set_section_primary',{p_section:secId,p_is_primary:val}); toast(val?'تم تعيين القسم كقسم أساسي':'أُلغي تعيين القسم الأساسي'); await reloadData(); }
+  catch(e){ toast('تعذّر التحديث: '+e.message); }
 }
-
+async function fitSectionToNeighborhoods(secId){
+  try{ toast('جارٍ ضبط حدود القسم من الأحياء...'); await rpc('platform_fit_section_to_neighborhoods',{p_section:secId}); toast('ضُبطت حدود القسم بدقة تامة من اتحاد جميع أحيائه!'); await reloadData(); }
+  catch(e){ toast('تعذّر الضبط: '+e.message); }
+}
+async function toggleNeighborhoodBranching(id,val){
+  try{ await rpc('platform_set_neighborhood_branching',{p_neighborhood:id,p_is_branching:val}); if(!val) geoSelectedSubNbId=''; toast(val?'فُعّل التفرع للحي':'أُلغي التفرع'); await reloadData(); }
+  catch(e){ toast('تعذّر التحديث: '+e.message); }
+}
+async function moveNeighborhoodParent(nbId,parentId){
+  try{ await rpc('platform_move_neighborhood_parent',{p_neighborhood:nbId,p_parent_neighborhood_id:parentId||null}); toast(parentId?'نُقل الحي داخل الحي المتفرع':'فُصل الحي كحي أساسي'); clearGeoDraft(); await reloadData(); }
+  catch(e){ toast('تعذّر النقل: '+e.message); }
+}
 async function saveGeoBoundary(){
-  if(geoEditPoints.length < 3){ toast('انقر 3 نقاط على الأقل حول الحدود'); return; }
-  const ring = geoEditPoints.map(p => [p[1], p[0]]);
-  ring.push(ring[0].slice());
-  if(geoEditScope === 'section'){
-    if(!geoSelectedSectionId){ toast('اختر قسماً أولاً'); return; }
-    try{
-      toast('جارٍ حفظ حدود القسم العامة...');
-      await rpc('platform_save_section_boundary', {
-        p_section: geoSelectedSectionId,
-        p_geojson: { type:'Polygon', coordinates:[ring] }
-      });
-      geoEditScope = 'neighborhood';
-      clearGeoDraft();
-      toast('حُفظت حدود القسم العامة — كل حي يُرسم في هذا القسم سيُقص تلقائياً داخلها!');
-      await reloadData();
-    }catch(e){ toast('تعذّر حفظ حدود القسم: ' + e.message); }
-    return;
+  if(geoEditPoints.length<3){ toast('انقر 3 نقاط على الأقل'); return; }
+  const ring=geoEditPoints.map(p=>[p[1],p[0]]); ring.push(ring[0].slice());
+  if(geoEditScope==='section'){
+    try{ await rpc('platform_save_section_boundary',{p_section:geoSelectedSectionId,p_geojson:{type:'Polygon',coordinates:[ring]}}); geoEditScope='neighborhood'; clearGeoDraft(); toast('حُفظت حدود القسم العامة'); await reloadData(); }
+    catch(e){ toast('تعذّر الحفظ: '+e.message); } return;
   }
-  const targetId = activeGeoTargetId();
-  if(!targetId){ toast('اختر حيّاً أولاً'); return; }
-  const targetNb = state.data.neighborhoods.find(n => n.id === targetId);
-  if(targetNb && targetNb.boundary_geojson){
-    if(!confirm(`تنبيه: الحي «${targetNb.name_ar}» لديه حدود محفوظة مسبقاً.\nهل أنت متأكد أنك تريد استبدال حدود «${targetNb.name_ar}» بالرسم الحالي؟`)) return;
-  }
-  const clip = document.getElementById('geoClipOverlap') ? document.getElementById('geoClipOverlap').checked : true;
+  const targetId=activeGeoTargetId(); const nb=state.data.neighborhoods.find(n=>n.id===targetId);
+  if(nb&&nb.boundary_geojson&&!confirm(`استبدال حدود «${nb.name_ar}» المحفوظة مسبقاً بالرسم الحالي؟`)) return;
   try{
-    toast(geoSelectedSubNbId ? 'جارٍ حفظ الحدود داخل الحي الأساسي وقصّ التداخل...' : 'جارٍ حفظ الحدود داخل القسم وقصّ التداخل...');
-    await rpc('platform_save_neighborhood_boundary', {
-      p_neighborhood: targetId,
-      p_geojson: { type:'Polygon', coordinates:[ring] },
-      p_clip_overlaps: clip
-    });
-    clearGeoDraft();
-    toast('حُفظت حدود الحي بنجاح — وستنعكس فوراً في تطبيق الأندرويد!');
-    await reloadData();
-  }catch(e){ toast('تعذّر الحفظ: ' + e.message); }
+    await rpc('platform_save_neighborhood_boundary',{p_neighborhood:targetId,p_geojson:{type:'Polygon',coordinates:[ring]},p_clip_overlaps:document.getElementById('geoClipOverlap')?.checked!==false});
+    clearGeoDraft(); toast('حُفظت حدود الحي بنجاح'); await reloadData();
+  }catch(e){ toast('تعذّر الحفظ: '+e.message); }
 }
-
-async function undoLastSavedBoundary(nbId){
-  try{
-    await rpc('platform_undo_neighborhood_boundary', { p_neighborhood: nbId });
-    toast('تمت استعادة آخر حدود محفوظة لهذا الحي');
-    clearGeoDraft();
-    await reloadData();
-  }catch(e){ toast('لا توجد نسخة سابقة محفوظة في السجل: ' + e.message); }
-}
-
+async function undoLastSavedBoundary(id){ try{ await rpc('platform_undo_neighborhood_boundary',{p_neighborhood:id}); toast('استُعيدت الحدود السابقة'); clearGeoDraft(); await reloadData(); }catch(e){ toast('لا توجد نسخة سابقة: '+e.message); } }
 function openTransferBoundaryModal(fromId){
-  const fromNb = state.data.neighborhoods.find(n => n.id === fromId);
-  if(!fromNb) return;
-  const targets = state.data.neighborhoods.filter(n => n.section_id === fromNb.section_id && n.id !== fromId && !n.parent_neighborhood_id);
-  openModal(`نقل حدود «${fromNb.name_ar}» إلى حي آخر`, 'تُستخدم إذا رسمت الحدود على حي بالخطأ', `
-    <div class="card">
-      <div class="field"><label>اختر الحي الصحيح</label>
-        <select class="select" id="trTargetNb">
-          ${targets.map(t => `<option value="${t.id}">${esc(t.name_ar)} ${t.boundary_geojson?'(عليه حدود)':'(بلا حدود)'}</option>`).join('')}
-        </select>
-      </div>
-      <button class="btn primary full" onclick="submitTransferBoundary('${fromId}')">نقل الحدود الآن</button>
-    </div>`);
+  const from=state.data.neighborhoods.find(n=>n.id===fromId); if(!from) return;
+  const targets=state.data.neighborhoods.filter(n=>n.section_id===from.section_id&&n.id!==fromId&&!n.parent_neighborhood_id);
+  openModal(`نقل حدود «${from.name_ar}»`,'',`<div class="card"><div class="field"><label>الحي الصحيح</label><select class="select" id="trTargetNb">${targets.map(t=>`<option value="${t.id}">${esc(t.name_ar)}</option>`).join('')}</select></div><button class="btn primary full" onclick="submitTransferBoundary('${fromId}')">نقل الحدود الآن</button></div>`);
 }
-
-async function submitTransferBoundary(fromId){
-  const toId = document.getElementById('trTargetNb').value;
-  if(!toId) return;
-  try{
-    await rpc('platform_transfer_neighborhood_boundary', { p_from_neighborhood: fromId, p_to_neighborhood: toId });
-    geoSelectedNbId = toId;
-    closeModal();
-    toast('تم نقل الحدود إلى الحي الصحيح بنجاح');
-    await reloadData();
-  }catch(e){ toast('تعذّر النقل: ' + e.message); }
-}
-
-function openEditNbModal(nbId){
-  const nb = state.data.neighborhoods.find(n => n.id === nbId);
-  if(!nb) return;
-  openModal('تعديل اسم الحي', '', `
-    <div class="card">
-      <div class="field"><label>اسم الحي الجديد</label><input class="input" id="editNbName" value="${esc(nb.name_ar)}"></div>
-      <button class="btn primary full" onclick="submitEditNb('${nb.id}')">حفظ التعديل</button>
-    </div>`);
-}
-async function submitEditNb(nbId){
-  const name = (document.getElementById('editNbName').value||'').trim();
-  if(!name){ toast('أدخل اسم الحي'); return; }
-  try{
-    await rpc('platform_update_neighborhood', { p_neighborhood: nbId, p_name_ar: name });
-    closeModal();
-    toast('تم تحديث اسم الحي');
-    await reloadData();
-  }catch(e){ toast('تعذّر التعديل: ' + e.message); }
-}
-async function deleteSelectedNb(nbId){
-  const nb = state.data.neighborhoods.find(n => n.id === nbId);
-  if(!nb) return;
-  if(!confirm(`هل أنت متأكد من حذف الحي «${nb.name_ar}»؟`)) return;
-  try{
-    await rpc('platform_delete_neighborhood', { p_neighborhood: nbId });
-    if(geoSelectedSubNbId === nbId) geoSelectedSubNbId = '';
-    else if(geoSelectedNbId === nbId) geoSelectedNbId = '';
-    clearGeoDraft();
-    toast('تم حذف الحي');
-    await reloadData();
-  }catch(e){ toast('تعذّر الحذف: ' + e.message); }
-}
-
-function csvCell(v){
-  const s = String(v == null ? '' : v);
-  return `"${s.replace(/"/g, '""')}"`;
-}
-function exportSectionBoundariesCsv(){
-  const sec = state.data.sections.find(s => s.id === geoSelectedSectionId);
-  if(!sec){ toast('اختر قسماً أولاً'); return; }
-  const rows = state.data.neighborhoods.filter(n => n.section_id === geoSelectedSectionId);
-  const header = ['id','name_ar','parent_neighborhood_id','is_branching','boundary_source','center_lat','center_lng','boundary_geojson'];
-  const lines = [header.join(',')];
-  rows.forEach(n => {
-    lines.push([
-      n.id, n.name_ar, n.parent_neighborhood_id || '', n.is_branching ? 'true' : 'false',
-      n.boundary_source || '', n.center_lat || '', n.center_lng || '',
-      n.boundary_geojson ? JSON.stringify(n.boundary_geojson) : ''
-    ].map(csvCell).join(','));
-  });
-  // Add UTF-8 BOM so Arabic opens cleanly in Microsoft Excel
-  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type:'text/csv;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `captain-boundaries-${sec.name_ar.replace(/\s+/g,'_')}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  toast(`تم تصدير ${fmt(rows.length)} حي إلى ملف Excel/CSV`);
-}
-function parseCsvLine(line){
-  const out = []; let cur = ''; let inQ = false;
-  for(let i = 0; i < line.length; i++){
-    const ch = line[i];
-    if(inQ){
-      if(ch === '"' && line[i+1] === '"'){ cur += '"'; i++; }
-      else if(ch === '"') inQ = false;
-      else cur += ch;
-    }else{
-      if(ch === '"') inQ = true;
-      else if(ch === ','){ out.push(cur); cur = ''; }
-      else cur += ch;
-    }
-  }
-  out.push(cur);
-  return out;
-}
-async function importSectionBoundariesCsv(input){
-  const file = input.files && input.files[0];
-  input.value = '';
-  if(!file) return;
-  const text = (await file.text()).replace(/^\uFEFF/, '');
-  const lines = text.split(/\r?\n/).filter(l => l.trim());
-  if(lines.length < 2){ toast('الملف فارغ أو غير صالح'); return; }
-  const headers = parseCsvLine(lines[0]).map(h => h.trim());
-  const iId = headers.indexOf('id');
-  const iGeo = headers.indexOf('boundary_geojson');
-  if(iId < 0 || iGeo < 0){ toast('تنسيق الملف غير مطابق لتصدير التطبيق'); return; }
-  let ok = 0, skip = 0;
-  toast('جارٍ استيراد الحدود من الملف...');
-  for(let i = 1; i < lines.length; i++){
-    const cols = parseCsvLine(lines[i]);
-    const id = (cols[iId] || '').trim();
-    const rawGeo = (cols[iGeo] || '').trim();
-    if(!id || !rawGeo){ skip++; continue; }
-    try{
-      const g = JSON.parse(rawGeo);
-      const poly = g.type === 'MultiPolygon' ? { type:'Polygon', coordinates: g.coordinates[0] } : g;
-      await rpc('platform_save_neighborhood_boundary', { p_neighborhood: id, p_geojson: poly, p_clip_overlaps: false });
-      ok++;
-    }catch{ skip++; }
-  }
-  toast(`تم استيراد ${fmt(ok)} حدود أحياء (تُخطّي ${fmt(skip)})`);
-  await reloadData();
-}
-
+async function submitTransferBoundary(fromId){ try{ const toId=document.getElementById('trTargetNb').value; await rpc('platform_transfer_neighborhood_boundary',{p_from_neighborhood:fromId,p_to_neighborhood:toId}); geoSelectedNbId=toId; closeModal(); toast('نُقلت الحدود'); await reloadData(); }catch(e){ toast(e.message); } }
 async function runAutoFixBoundaries(){
-  if(!geoSelectedSectionId){ toast('اختر قسماً أولاً'); return; }
-  const parentId = geoSelectedSubNbId ? geoSelectedNbId : null;
-  if(!confirm('سيتم إصلاح ومطابقة جميع الحدود المتجاورة (سدّ الفراغات الضيقة ≤15م، منع التداخل، والقصّ داخل حدود القسم/الحي الأساسي) مع حفظ نسخة احتياطية لكل حي أولاً.\nمتابعة؟')) return;
-  try{
-    toast('جارٍ الإصلاح التلقائي ومطابقة الحدود...');
-    const res = await rpc('platform_auto_fix_boundaries', {
-      p_section_id: geoSelectedSectionId,
-      p_parent_id: parentId,
-      p_gap_snap_m: 15
-    });
-    clearGeoDraft();
-    toast(`تمت مطابقة وإصلاح ${fmt(res && res.fixed_count || 0)} حياً بنجاح (والنسخ السابقة محفوظة في السجل)`);
-    await reloadData();
-  }catch(e){ toast('تعذّر الإصلاح التلقائي: ' + e.message); }
+  if(!confirm('سيتم إصلاح ومطابقة الحدود المتجاورة مع حفظ نسخة احتياطية لكل حي. متابعة؟')) return;
+  try{ const r=await rpc('platform_auto_fix_boundaries',{p_section_id:geoSelectedSectionId,p_parent_id:geoSelectedSubNbId?geoSelectedNbId:null,p_gap_snap_m:15}); clearGeoDraft(); toast(`أُصلح ${fmt(r&&r.fixed_count||0)} حي`); await reloadData(); }catch(e){ toast(e.message); }
 }
-
-const SYRIA_GOVS_LIST = [
-  'دمشق','ريف دمشق','حلب','حمص','حماة','اللاذقية','طرطوس',
-  'إدلب','دير الزور','الرقة','الحسكة','درعا','السويداء','القنيطرة'
-];
-
 function openGeoAddModal(kind){
   if(kind==='city'){
-    const existingNames = new Set(state.data.cities.map(c => c.name_ar));
-    const requestedSet = new Set();
-    (state.data.companySettings || []).forEach(cs => {
-      if(cs.default_city_name) requestedSet.add(cs.default_city_name);
-      if(Array.isArray(cs.operating_cities)) cs.operating_cities.forEach(c => requestedSet.add(c));
-    });
-    const available = SYRIA_GOVS_LIST.filter(g => !existingNames.has(g));
-    const sorted = available.slice().sort((a,b) => (requestedSet.has(b)?1:0) - (requestedSet.has(a)?1:0));
-    openModal('إضافة محافظة سورية', 'القائمة تضم المحافظات السورية فقط (وتُبرز المختارة من الشركات أولاً)', `
-      <div class="card">
-        ${sorted.length ? `
-        <div class="field"><label>اختر المحافظة</label>
-          <select class="select" id="newGeoName">
-            ${sorted.map(g => `<option value="${esc(g)}">${esc(g)}${requestedSet.has(g)?' ★ (مختارة من شركة)':''}</option>`).join('')}
-          </select>
-        </div>
-        <button class="btn primary full" onclick="submitGeoAdd('city')">إضافة المحافظة</button>`
-        : `<div class="muted" style="text-align:center">تمت إضافة جميع محافظات سوريا الـ 14 مسبقاً.</div>`}
-      </div>`);
+    const existing=new Set(state.data.cities.map(c=>c.name_ar));
+    const req=new Set(); (state.data.companySettings||[]).forEach(cs=>{ if(cs.default_city_name) req.add(cs.default_city_name); if(Array.isArray(cs.operating_cities)) cs.operating_cities.forEach(c=>req.add(c)); });
+    const list=SYRIA_GOVS_LIST.filter(g=>!existing.has(g)).sort((a,b)=>(req.has(b)?1:0)-(req.has(a)?1:0));
+    openModal('إضافة محافظة سورية','',`<div class="card">${list.length?`<div class="field"><label>المحافظة</label><select class="select" id="newGeoName">${list.map(g=>`<option value="${esc(g)}">${esc(g)}${req.has(g)?' ★ (مختارة من شركة)':''}</option>`).join('')}</select></div><button class="btn primary full" onclick="submitGeoAdd('city')">إضافة</button>`:'<div class="muted" style="text-align:center">أُضيفت جميع المحافظات الـ 14.</div>'}</div>`);
   }else if(kind==='section'){
-    openModal('إضافة قسم مرجعي جديد', '', `
-      <div class="card">
-        <div class="field"><label>المدينة</label>
-          <select class="select" id="newGeoParent">${state.data.cities.map(c => `<option value="${c.id}" ${c.id===geoSelectedCityId?'selected':''}>${esc(c.name_ar)}</option>`).join('')}</select>
-        </div>
-        <div class="field"><label>اسم القسم</label><input class="input" id="newGeoName" placeholder="مثال: أحياء طرطوس الوسطى"></div>
-        <button class="btn primary full" onclick="submitGeoAdd('section')">حفظ القسم</button>
-      </div>`);
+    openModal('إضافة قسم جديد','',`<div class="card"><div class="field"><label>المدينة</label><select class="select" id="newGeoParent">${state.data.cities.map(c=>`<option value="${c.id}" ${c.id===geoSelectedCityId?'selected':''}>${esc(c.name_ar)}</option>`).join('')}</select></div><div class="field"><label>اسم القسم</label><input class="input" id="newGeoName"></div><button class="btn primary full" onclick="submitGeoAdd('section')">حفظ</button></div>`);
   }else if(kind==='sub'){
-    const parent = state.data.neighborhoods.find(n => n.id === geoSelectedNbId);
-    openModal(`إضافة حي فرعي داخل «${parent?parent.name_ar:''}»`, 'حدوده لن يُسمح لها بالخروج خارج الحي الأساسي', `
-      <div class="card">
-        <div class="field"><label>اسم الحي الفرعي</label><input class="input" id="newGeoName" placeholder="مثال: باب الدريب / الحميدية"></div>
-        <button class="btn primary full" onclick="submitGeoAdd('sub')">حفظ الحي الفرعي</button>
-      </div>`);
+    openModal('إضافة حي فرعي','',`<div class="card"><div class="field"><label>اسم الحي الفرعي</label><input class="input" id="newGeoName"></div><button class="btn primary full" onclick="submitGeoAdd('sub')">حفظ</button></div>`);
   }else{
-    openModal('إضافة حي أساسي جديد', '', `
-      <div class="card">
-        <div class="field"><label>القسم</label>
-          <select class="select" id="newGeoParent">${state.data.sections.map(s => `<option value="${s.id}" ${s.id===geoSelectedSectionId?'selected':''}>${esc(s.name_ar)}</option>`).join('')}</select>
-        </div>
-        <div class="field"><label>اسم الحي</label><input class="input" id="newGeoName" placeholder="مثال: الرمل"></div>
-        <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-weight:700;font-size:13px;cursor:pointer">
-          <input type="checkbox" id="newGeoBranching" style="width:18px;height:18px;accent-color:var(--navy)">
-          <span>حي متفرع يضم أحياء أخرى</span>
-        </label>
-        <button class="btn primary full" onclick="submitGeoAdd('neighborhood')">حفظ الحي</button>
-      </div>`);
+    openModal('إضافة حي أساسي','',`<div class="card"><div class="field"><label>القسم</label><select class="select" id="newGeoParent">${state.data.sections.map(s=>`<option value="${s.id}" ${s.id===geoSelectedSectionId?'selected':''}>${esc(s.name_ar)}</option>`).join('')}</select></div><div class="field"><label>اسم الحي</label><input class="input" id="newGeoName"></div><label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-weight:700"><input type="checkbox" id="newGeoBranching"> حي متفرع</label><button class="btn primary full" onclick="submitGeoAdd('neighborhood')">حفظ</button></div>`);
   }
 }
-
 async function submitGeoAdd(kind){
-  const name = (document.getElementById('newGeoName').value||'').trim();
-  const parent = document.getElementById('newGeoParent') ? document.getElementById('newGeoParent').value : '';
-  if(!name){ toast('أدخل الاسم أولاً'); return; }
+  const name=(document.getElementById('newGeoName')?.value||'').trim(); const parent=document.getElementById('newGeoParent')?.value||'';
+  if(!name){ toast('أدخل الاسم'); return; }
   try{
-    if(kind==='city') await rpc('platform_create_city', { p_name_ar: name });
-    else if(kind==='section') await rpc('platform_create_section', { p_city_id: parent, p_name_ar: name });
-    else if(kind==='sub'){
-      const c = geoMap ? geoMap.getCenter() : { lat:34.7324, lng:36.7137 };
-      const res = await rpc('platform_create_neighborhood', {
-        p_section_id: geoSelectedSectionId, p_name_ar: name,
-        p_center_lat: c.lat, p_center_lng: c.lng,
-        p_parent_neighborhood_id: geoSelectedNbId
-      });
-      if(res && res.id) geoSelectedSubNbId = res.id;
-    }else{
-      const c = geoMap ? geoMap.getCenter() : { lat:34.7324, lng:36.7137 };
-      const br = document.getElementById('newGeoBranching') ? document.getElementById('newGeoBranching').checked : false;
-      await rpc('platform_create_neighborhood', { p_section_id: parent, p_name_ar: name, p_center_lat: c.lat, p_center_lng: c.lng, p_is_branching: br });
-    }
-    toast('تمت الإضافة بنجاح');
-    closeModal();
-    await reloadData();
-  }catch(e){ toast('تعذّرت الإضافة: ' + e.message); }
+    if(kind==='city') await rpc('platform_create_city',{p_name_ar:name});
+    else if(kind==='section') await rpc('platform_create_section',{p_city_id:parent,p_name_ar:name});
+    else if(kind==='sub'){ const c=geoMap?geoMap.getCenter():{lat:34.7324,lng:36.7137}; const r=await rpc('platform_create_neighborhood',{p_section_id:geoSelectedSectionId,p_name_ar:name,p_center_lat:c.lat,p_center_lng:c.lng,p_parent_neighborhood_id:geoSelectedNbId}); if(r&&r.id) geoSelectedSubNbId=r.id; }
+    else { const c=geoMap?geoMap.getCenter():{lat:34.7324,lng:36.7137}; await rpc('platform_create_neighborhood',{p_section_id:parent,p_name_ar:name,p_center_lat:c.lat,p_center_lng:c.lng,p_is_branching:!!document.getElementById('newGeoBranching')?.checked}); }
+    toast('تمت الإضافة'); closeModal(); await reloadData();
+  }catch(e){ toast(e.message); }
+}
+function openEditNbModal(id){ const nb=state.data.neighborhoods.find(n=>n.id===id); if(!nb) return; openModal('تعديل اسم الحي','',`<div class="card"><div class="field"><label>الاسم</label><input class="input" id="editNbName" value="${esc(nb.name_ar)}"></div><button class="btn primary full" onclick="submitEditNb('${id}')">حفظ</button></div>`); }
+async function submitEditNb(id){ try{ await rpc('platform_update_neighborhood',{p_neighborhood:id,p_name_ar:document.getElementById('editNbName').value.trim()}); closeModal(); toast('حُدّث الاسم'); await reloadData(); }catch(e){ toast(e.message); } }
+async function deleteSelectedNb(id){ const nb=state.data.neighborhoods.find(n=>n.id===id); if(!nb||!confirm(`حذف الحي «${nb.name_ar}»؟`)) return; try{ await rpc('platform_delete_neighborhood',{p_neighborhood:id}); if(geoSelectedSubNbId===id) geoSelectedSubNbId=''; else if(geoSelectedNbId===id) geoSelectedNbId=''; clearGeoDraft(); toast('حُذف الحي'); await reloadData(); }catch(e){ toast(e.message); } }
+async function reviewGeo(id,st){ try{ await api(`/rest/v1/geography_requests?id=eq.${id}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:{status:st,reviewed_at:new Date().toISOString()}}); toast('حُدّث الطلب'); await reloadData(); }catch(e){ toast(e.message); } }
+
+function csvCell(v){ return `"${String(v==null?'':v).replace(/"/g,'""')}"`; }
+function exportSectionBoundariesCsv(){
+  const sec=state.data.sections.find(s=>s.id===geoSelectedSectionId); if(!sec) return;
+  const rows=state.data.neighborhoods.filter(n=>n.section_id===geoSelectedSectionId);
+  const lines=['id,name_ar,parent_neighborhood_id,is_branching,boundary_source,center_lat,center_lng,boundary_geojson'];
+  rows.forEach(n=>lines.push([n.id,n.name_ar,n.parent_neighborhood_id||'',n.is_branching?'true':'false',n.boundary_source||'',n.center_lat||'',n.center_lng||'',n.boundary_geojson?JSON.stringify(n.boundary_geojson):''].map(csvCell).join(',')));
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8;'})); a.download=`captain-boundaries-${sec.name_ar.replace(/\s+/g,'_')}.csv`; a.click();
+  toast(`تصدير ${fmt(rows.length)} حي`);
+}
+function parseCsvLine(line){ const out=[]; let cur='', inQ=false; for(let i=0;i<line.length;i++){ const ch=line[i]; if(inQ){ if(ch==='"'&&line[i+1]==='"'){cur+='"';i++;}else if(ch==='"') inQ=false; else cur+=ch; } else { if(ch==='"') inQ=true; else if(ch===','){out.push(cur);cur='';} else cur+=ch; } } out.push(cur); return out; }
+async function importSectionBoundariesCsv(input){
+  const f=input.files&&input.files[0]; input.value=''; if(!f) return;
+  const lines=(await f.text()).replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim());
+  if(lines.length<2){ toast('الملف فارغ'); return; }
+  const h=parseCsvLine(lines[0]).map(x=>x.trim()), iId=h.indexOf('id'), iGeo=h.indexOf('boundary_geojson');
+  let ok=0, skip=0;
+  for(let i=1;i<lines.length;i++){ const c=parseCsvLine(lines[i]), id=(c[iId]||'').trim(), raw=(c[iGeo]||'').trim(); if(!id||!raw){skip++;continue;} try{ const g=JSON.parse(raw); await rpc('platform_save_neighborhood_boundary',{p_neighborhood:id,p_geojson:g.type==='MultiPolygon'?{type:'Polygon',coordinates:g.coordinates[0]}:g,p_clip_overlaps:false}); ok++; }catch{skip++;} }
+  toast(`استيراد ${fmt(ok)} حدود (تُخطّي ${fmt(skip)})`); await reloadData();
 }
 
-async function reviewGeo(id, status){
+/* ==================== STREETS (STANDALONE + SMART OSM IMPORT) ==================== */
+function renderStreets(){
+  const { cities, sections, neighborhoods, streets } = state.data;
+  if(!geoSelectedCityId && cities.length){ const h=cities.find(c=>c.name_ar==='حمص'); geoSelectedCityId=(h||cities[0]).id; }
+  const cSecs=sections.filter(s=>s.city_id===geoSelectedCityId);
+  if(!geoSelectedSectionId || !cSecs.some(s=>s.id===geoSelectedSectionId)) geoSelectedSectionId=cSecs[0]?cSecs[0].id:'';
+  const sNbs=neighborhoods.filter(n=>n.section_id===geoSelectedSectionId);
+  if(!geoSelectedNbId || !sNbs.some(n=>n.id===geoSelectedNbId)) geoSelectedNbId=sNbs[0]?sNbs[0].id:'';
+  const nb = neighborhoods.find(n=>n.id===geoSelectedNbId) || null;
+  const q = state.streetQ.trim().toLowerCase();
+  const list = streets.filter(st => {
+    if(geoSelectedNbId && st.neighborhood_id !== geoSelectedNbId) return false;
+    if(state.streetTypeF !== 'all' && (st.street_type||'sub') !== state.streetTypeF) return false;
+    if(q && !String(st.name_ar||'').toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const countMain = list.filter(s=>s.street_type==='main').length;
+  const countSub = list.filter(s=>(s.street_type||'sub')==='sub').length;
+  const countDirt = list.filter(s=>s.street_type==='dirt').length;
+
+  return `
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-ico">🛣</div><div><div class="num">${fmt(list.length)}</div><div class="lbl">شوارع الحي المعروض</div></div></div>
+      <div class="kpi"><div class="kpi-ico red">●</div><div><div class="num">${fmt(countMain)}</div><div class="lbl">شوارع رئيسية</div></div></div>
+      <div class="kpi"><div class="kpi-ico blue">●</div><div><div class="num">${fmt(countSub)}</div><div class="lbl">شوارع فرعية</div></div></div>
+      <div class="kpi"><div class="kpi-ico amber">●</div><div><div class="num">${fmt(countDirt)}</div><div class="lbl">شوارع ترابية</div></div></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h3 class="card-title">إدارة الشوارع والجلب الذكي — ${esc(nb?nb.name_ar:'')}</h3>
+        <div class="btn-row">
+          <button class="btn amber sm" ${nb?'':'disabled'} onclick="smartFetchOsmStreets('${nb?nb.id:''}')">⚡ جلب الشوارع ذكياً من OpenStreetMap</button>
+          <button class="btn ghost sm" onclick="exportStreetsCsv()">تصدير CSV</button>
+        </div>
+      </div>
+      <div class="grid-3" style="margin-bottom:10px">
+        <select class="select" onchange="geoSelectedCityId=this.value;geoSelectedSectionId='';geoSelectedNbId='';renderApp()">${cities.map(c=>`<option value="${c.id}" ${c.id===geoSelectedCityId?'selected':''}>${esc(c.name_ar)}</option>`).join('')}</select>
+        <select class="select" onchange="geoSelectedSectionId=this.value;geoSelectedNbId='';renderApp()">${cSecs.map(s=>`<option value="${s.id}" ${s.id===geoSelectedSectionId?'selected':''}>${esc(s.name_ar)}</option>`).join('')}</select>
+        <select class="select" onchange="geoSelectedNbId=this.value;renderApp()">${sNbs.map(n=>`<option value="${n.id}" ${n.id===geoSelectedNbId?'selected':''}>${esc(n.name_ar)} ${n.boundary_geojson?'✓':'✕'}</option>`).join('')}</select>
+      </div>
+      <div class="filters">
+        <input class="input" placeholder="بحث باسم الشارع..." value="${esc(state.streetQ)}" oninput="state.streetQ=this.value;renderApp()">
+        <select class="select" onchange="state.streetTypeF=this.value;renderApp()">
+          <option value="all" ${state.streetTypeF==='all'?'selected':''}>كل التصنيفات</option>
+          <option value="main" ${state.streetTypeF==='main'?'selected':''}>رئيسي</option>
+          <option value="sub" ${state.streetTypeF==='sub'?'selected':''}>فرعي</option>
+          <option value="dirt" ${state.streetTypeF==='dirt'?'selected':''}>ترابي</option>
+        </select>
+        <div class="muted fs12" style="display:flex;align-items:center">التصنيف الذكي: رئيسي / فرعي / ترابي</div>
+      </div>
+      <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
+        <thead><tr><th>اسم الشارع</th><th>التصنيف</th><th>الطول (م)</th><th>OSM ID</th><th>إجراء</th></tr></thead>
+        <tbody>${list.length ? list.slice(0,200).map(st => `<tr>
+          <td><input class="input" style="min-height:32px;padding:4px 8px;font-size:13px" value="${esc(st.name_ar||'')}" placeholder="شارع بدون اسم" onchange="updateStreetRow('${st.id}',this.value,null)"></td>
+          <td><select class="select" style="min-height:32px;padding:3px 8px;font-size:12px" onchange="updateStreetRow('${st.id}',null,this.value)">
+            <option value="main" ${st.street_type==='main'?'selected':''}>رئيسي</option>
+            <option value="sub" ${(st.street_type||'sub')==='sub'?'selected':''}>فرعي</option>
+            <option value="dirt" ${st.street_type==='dirt'?'selected':''}>ترابي</option>
+          </select></td>
+          <td><bdi>${fmt(Math.round(st.length_m||0))}</bdi></td>
+          <td><bdi class="mono fs12">${esc(st.osm_id||'—')}</bdi></td>
+          <td><button class="btn danger sm" onclick="deleteStreetRow('${st.id}')">حذف</button></td>
+        </tr>`).join('') : `<tr><td colspan="5" class="muted" style="text-align:center">لا شوارع مستوردة لهذا الحي بعد — اضغط «جلب الشوارع ذكياً من OpenStreetMap».</td></tr>`}</tbody>
+      </table></div>
+    </div>`;
+}
+async function smartFetchOsmStreets(nbId){
+  const nb = state.data.neighborhoods.find(n=>n.id===nbId); if(!nb) return;
+  let minLat,maxLat,minLng,maxLng;
+  const ring = geoRingFromJSON(nb.boundary_geojson);
+  if(ring){ minLat=90;maxLat=-90;minLng=180;maxLng=-180; ring.forEach(p=>{if(p[0]<minLat)minLat=p[0];if(p[0]>maxLat)maxLat=p[0];if(p[1]<minLng)minLng=p[1];if(p[1]>maxLng)maxLng=p[1];}); }
+  else if(nb.center_lat!=null){ const d=0.004; minLat=Number(nb.center_lat)-d; maxLat=Number(nb.center_lat)+d; minLng=Number(nb.center_lng)-d; maxLng=Number(nb.center_lng)+d; }
+  else { toast('لا توجد حدود أو مركز لهذا الحي'); return; }
+  const q=`[out:json][timeout:25];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|living_street|unclassified|service|track|dirt|path)$"](${minLat},${minLng},${maxLat},${maxLng});out geom tags;`;
   try{
-    await api(`/rest/v1/geography_requests?id=eq.${id}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body:{ status, reviewed_at: new Date().toISOString() } });
-    toast(status==='approved' ? 'تم اعتماد الطلب' : 'تم رفض الطلب');
+    toast('جارٍ جلب الشوارع من OpenStreetMap وتصنيفها تلقائياً...');
+    const r = await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const data = await r.json();
+    const classify = hw => ['motorway','trunk','primary','secondary'].includes(hw)?'main':['track','dirt','path'].includes(hw)?'dirt':'sub';
+    const batch = (data.elements||[]).filter(e=>e.geometry&&e.geometry.length>=2).slice(0,250).map(e=>({
+      osm_id: e.id,
+      name_ar: (e.tags&& (e.tags['name:ar']||e.tags.name)) || '',
+      street_type: classify(e.tags&&e.tags.highway),
+      geojson: { type:'LineString', coordinates: e.geometry.map(pt=>[pt.lon,pt.lat]) }
+    }));
+    if(!batch.length){ toast('لم يُعثر على شوارع في هذه المنطقة'); return; }
+    const res = await rpc('platform_import_streets_batch',{p_neighborhood:nbId,p_streets:batch});
+    toast(`تم جلب وإدراج ${fmt(res&&res.inserted||0)} شارع جديد وتصنيفها (رئيسي/فرعي/ترابي)`);
     await reloadData();
-  }catch(e){ toast('تعذّر التحديث: ' + e.message); }
+  }catch(e){ toast('تعذّر الجلب الذكي: '+e.message); }
+}
+async function updateStreetRow(id,name,type){ try{ await rpc('platform_update_street',{p_street:id,p_name_ar:name,p_street_type:type}); toast('حُدّث الشارع'); }catch(e){ toast(e.message); } }
+async function deleteStreetRow(id){ if(!confirm('حذف الشارع؟')) return; try{ await rpc('platform_delete_street',{p_street:id}); toast('حُذف الشارع'); await reloadData(); }catch(e){ toast(e.message); } }
+function exportStreetsCsv(){
+  const list=state.data.streets.filter(s=>!geoSelectedNbId||s.neighborhood_id===geoSelectedNbId);
+  const lines=['id,neighborhood_id,name_ar,street_type,length_m,osm_id'];
+  list.forEach(s=>lines.push([s.id,s.neighborhood_id,s.name_ar||'',s.street_type||'sub',s.length_m||0,s.osm_id||''].map(csvCell).join(',')));
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8;'})); a.download='captain-streets.csv'; a.click();
 }
 
+/* ==================== PLANS & PAYMENTS ==================== */
+function renderPlans(){
+  const { plans, subscriptions, payments } = state.data;
+  return `
+    <div class="card"><div class="card-head"><h3 class="card-title">باقات الاشتراك (${fmt(plans.length)})</h3><button class="btn amber sm" onclick="openPlanModal()">+ باقة جديدة</button></div>
+    <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
+      <thead><tr><th>الباقة</th><th>الرمز</th><th>السعر</th><th>أقصى مندوبين</th><th>أقصى عملاء</th><th>أيام التجربة</th><th>مشتركون</th><th></th></tr></thead>
+      <tbody>${plans.map(p=>`<tr><td class="b700">${esc(p.name_ar)}</td><td><bdi class="mono">${esc(p.code)}</bdi></td><td><bdi>${fmt(p.price)}</bdi></td><td><bdi>${fmt(p.max_representatives)}</bdi></td><td><bdi>${fmt(p.max_customers)}</bdi></td><td><bdi>${fmt(p.trial_days)}</bdi></td><td><bdi>${fmt(subscriptions.filter(s=>s.plan_id===p.id).length)}</bdi></td><td><button class="btn ghost sm" onclick="openPlanModal('${p.id}')">تعديل</button></td></tr>`).join('')}</tbody>
+    </table></div></div>
+    <div class="card"><div class="card-head"><h3 class="card-title">سجل مدفوعات الاشتراكات (${fmt(payments.length)})</h3></div>
+    <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
+      <thead><tr><th>التاريخ</th><th>الشركة</th><th>المبلغ</th><th>الطريقة</th><th>المرجع</th></tr></thead>
+      <tbody>${payments.length?payments.map(p=>{const co=state.data.companies.find(c=>c.id===p.company_id);return `<tr><td><bdi>${fmtDate(p.paid_at||p.created_at)}</bdi></td><td>${esc(co?co.name:'—')}</td><td class="b700"><bdi>${fmt(p.amount)}</bdi></td><td>${esc(p.payment_method||'—')}</td><td>${esc(p.reference||'—')}</td></tr>`;}).join(''):'<tr><td colspan="5" class="muted" style="text-align:center">لا دفعات مسجّلة.</td></tr>'}</tbody>
+    </table></div></div>`;
+}
+function openPlanModal(id=''){
+  const p=id?planById(id):null;
+  openModal(p?`تعديل باقة ${p.name_ar}`:'باقة جديدة','',`<div class="card">
+    <div class="grid-2"><div class="field"><label>الاسم بالعربية</label><input class="input" id="plName" value="${esc(p?p.name_ar:'')}"></div><div class="field"><label>الرمز</label><input class="input ltr" id="plCode" value="${esc(p?p.code:'')}"></div></div>
+    <div class="grid-2"><div class="field"><label>السعر</label><input class="input ltr" type="number" step="0.01" id="plPrice" value="${p?p.price:0}"></div><div class="field"><label>أيام التجربة</label><input class="input ltr" type="number" id="plTrial" value="${p?p.trial_days:14}"></div></div>
+    <div class="grid-2"><div class="field"><label>أقصى مندوبين</label><input class="input ltr" type="number" id="plReps" value="${p?p.max_representatives:5}"></div><div class="field"><label>أقصى عملاء</label><input class="input ltr" type="number" id="plCusts" value="${p?p.max_customers:500}"></div></div>
+    <button class="btn primary full" onclick="savePlan('${p?p.id:''}')">حفظ الباقة</button></div>`);
+}
+async function savePlan(id){
+  const body={name_ar:document.getElementById('plName').value.trim(),code:document.getElementById('plCode').value.trim().toLowerCase(),price:parseFloat(document.getElementById('plPrice').value)||0,trial_days:parseInt(document.getElementById('plTrial').value,10)||14,max_representatives:parseInt(document.getElementById('plReps').value,10)||5,max_customers:parseInt(document.getElementById('plCusts').value,10)||500};
+  if(!body.name_ar||!body.code){ toast('أدخل الاسم والرمز'); return; }
+  try{ if(id) await api(`/rest/v1/subscription_plans?id=eq.${id}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body}); else await api('/rest/v1/subscription_plans',{method:'POST',headers:{Prefer:'return=minimal'},body}); toast('حُفظت الباقة'); closeModal(); await reloadData(); }catch(e){ toast(e.message); }
+}
+
+/* ==================== TICKETS ==================== */
 function renderTickets(){
   const { tickets, companies } = state.data;
-  return `
-    <div class="sec-title">تذاكر الدعم الفني (${fmt(tickets.length)})</div>
-    ${tickets.length ? tickets.map(t => {
-      const co = companies.find(c => c.id === t.company_id);
-      return `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <div class="grow">
-          <div class="b700">${esc(t.subject||'تذكرة دعم')}</div>
-          <div class="muted fs12">${esc(co?co.name:'—')} — <bdi>${fmtDate(t.created_at)}</bdi></div>
-        </div>
-        ${statusBadge(t.status)}
-        <button class="btn ghost sm" onclick="closeTicket('${t.id}','resolved')">إغلاق كـ تم الحل</button>
-      </div>`;
-    }).join('') : `<div class="empty">لا توجد تذاكر دعم فني حالياً.</div>`}`;
+  return `<div class="card"><div class="card-head"><h3 class="card-title">تذاكر الدعم الفني (${fmt(tickets.length)})</h3></div>
+    ${tickets.length?tickets.map(t=>{const co=companies.find(c=>c.id===t.company_id);return `<div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap"><div class="grow"><div class="b700">${esc(t.subject||'تذكرة دعم')}</div><div class="muted fs12">${esc(co?co.name:'—')} — <bdi>${fmtDate(t.created_at)}</bdi></div></div>${statusBadge(t.status)}<button class="btn ghost sm" onclick="closeTicket('${t.id}','resolved')">إغلاق كـ تم الحل</button></div>`;}).join(''):'<div class="empty">لا تذاكر دعم حالياً.</div>'}
+  </div>`;
 }
+async function closeTicket(id,st){ try{ await api(`/rest/v1/platform_support_tickets?id=eq.${id}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:{status:st}}); toast('حُدّثت التذكرة'); await reloadData(); }catch(e){ toast(e.message); } }
 
-async function closeTicket(id, status){
-  try{
-    await api(`/rest/v1/platform_support_tickets?id=eq.${id}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body:{ status } });
-    toast('حُدّثت حالة التذكرة'); await reloadData();
-  }catch(e){ toast('تعذّر التحديث: ' + e.message); }
-}
-
+/* ==================== RELEASES & SETTINGS (REAL SCHEMA) ==================== */
 function renderSettings(){
   const { releases, appSettings } = state.data;
+  const maint = (appSettings.find(s=>s.key==='maintenance_mode')||{}).value || { enabled:false, message_ar:'' };
+  const selfReg = (appSettings.find(s=>s.key==='self_registration_enabled')||{}).value;
+  const selfRegOn = selfReg === true || selfReg === 'true';
+
   return `
-    <div class="sec-title"><span>إصدارات التطبيق (<bdi>APK</bdi>)</span> <button class="btn amber sm" onclick="openReleaseModal()">+ إصدار جديد</button></div>
-    <div class="tbl"><table>
-      <thead><tr><th>الإصدار</th><th>المنصة</th><th>إلزامي؟</th><th>ملاحظات</th><th>التاريخ</th></tr></thead>
-      <tbody>
-        ${releases.length ? releases.map(r => `<tr>
-          <td class="b700"><bdi class="mono">${esc(r.version_name||r.version_code||'—')}</bdi></td>
-          <td>${esc(r.platform||'android')}</td>
-          <td>${r.is_mandatory ? '<span class="badge red">إلزامي</span>' : '<span class="badge green">اختياري</span>'}</td>
-          <td>${esc(r.release_notes||'—')}</td>
-          <td><bdi>${fmtDate(r.created_at)}</bdi></td>
-        </tr>`).join('') : `<tr><td colspan="5" class="muted" style="text-align:center">لا إصدارات مسجّلة بعد.</td></tr>`}
-      </tbody>
-    </table></div>
-    <div class="sec-title"><span>إعدادات التطبيق العامة (<bdi class="mono">app_settings</bdi>)</span></div>
-    <div class="tbl"><table>
-      <thead><tr><th>المفتاح</th><th>القيمة</th><th>عام؟</th></tr></thead>
-      <tbody>
-        ${appSettings.length ? appSettings.map(s => `<tr>
-          <td><bdi class="mono">${esc(s.key)}</bdi></td>
-          <td><bdi class="mono">${esc(JSON.stringify(s.value))}</bdi></td>
-          <td>${s.is_public ? 'نعم' : 'لا'}</td>
-        </tr>`).join('') : `<tr><td colspan="3" class="muted" style="text-align:center">لا توجد إعدادات عامة مسجّلة.</td></tr>`}
-      </tbody>
-    </table></div>`;
-}
-
-function openReleaseModal(){
-  openModal('تسجيل إصدار تطبيق جديد', '', `
     <div class="card">
+      <div class="card-head"><h3 class="card-title">إعدادات المنصة العامة الحية</h3></div>
       <div class="grid-2">
-        <div class="field"><label>اسم الإصدار</label><input class="input ltr" id="relName" placeholder="0.4.0"></div>
-        <div class="field"><label>رقم البناء</label><input class="input ltr" type="number" id="relCode" placeholder="4"></div>
+        <div class="toolbar-panel" style="margin:0">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer">
+            <input type="checkbox" id="stMaintOn" ${maint.enabled?'checked':''} style="width:18px;height:18px;accent-color:var(--red)">
+            <span>تفعيل وضع الصيانة (يُوقف دخول المستخدمين مؤقتاً)</span>
+          </label>
+          <input class="input" id="stMaintMsg" value="${esc(maint.message_ar||'')}" placeholder="رسالة الصيانة للمستخدمين...">
+          <button class="btn primary sm" onclick="saveMaintenanceSetting()">حفظ وضع الصيانة</button>
+        </div>
+        <div class="toolbar-panel" style="margin:0">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer">
+            <input type="checkbox" id="stSelfReg" ${selfRegOn?'checked':''} style="width:18px;height:18px;accent-color:var(--green)">
+            <span>السماح بالتسجيل الذاتي للشركات الجديدة (تجربة مجانية)</span>
+          </label>
+          <div class="muted fs12">يتحكم مباشرةً بقيمة <bdi class="mono">self_registration_enabled</bdi> في قاعدة البيانات.</div>
+          <button class="btn primary sm" onclick="saveSelfRegSetting()">حفظ خيار التسجيل</button>
+        </div>
       </div>
-      <div class="field"><label>رابط التحميل (<bdi>APK URL</bdi>)</label><input class="input ltr" id="relUrl" placeholder="https://..."></div>
-      <div class="field"><label>ملاحظات التحديث</label><textarea class="textarea" id="relNotes" placeholder="ما الجديد في هذا الإصدار..."></textarea></div>
-      <button class="btn primary full" onclick="saveRelease()">نشر الإصدار</button>
-    </div>`);
-}
+    </div>
 
-async function saveRelease(){
-  const body = {
-    version_name: document.getElementById('relName').value.trim(),
-    version_code: parseInt(document.getElementById('relCode').value,10) || 1,
-    platform: 'android',
-    download_url: document.getElementById('relUrl').value.trim() || null,
-    release_notes: document.getElementById('relNotes').value.trim() || null,
-    is_mandatory: false
+    <div class="card">
+      <div class="card-head"><h3 class="card-title">إصدارات التطبيق (<bdi>app_releases</bdi>)</h3><button class="btn amber sm" onclick="openReleaseModal()">+ نشر إصدار جديد</button></div>
+      <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
+        <thead><tr><th>الإصدار</th><th>رقم البناء</th><th>أدنى بناء مدعوم</th><th>إلزامي؟</th><th>الملاحظات</th><th>التاريخ</th><th>إجراء</th></tr></thead>
+        <tbody>${releases.length?releases.map(r=>`<tr>
+          <td class="b700"><bdi class="mono">${esc(r.version_name)}</bdi></td>
+          <td><bdi class="mono">${fmt(r.version_code)}</bdi></td>
+          <td><bdi class="mono">${fmt(r.min_supported_code)}</bdi></td>
+          <td>${r.force_update?'<span class="badge red">إلزامي</span>':'<span class="badge green">اختياري</span>'}</td>
+          <td>${esc(r.release_notes_ar||'—')}</td>
+          <td><bdi>${fmtDate(r.released_at)}</bdi></td>
+          <td><div class="btn-row">${r.store_url?`<a class="btn ghost sm" href="${esc(r.store_url)}" target="_blank">تحميل</a>`:''}<button class="btn ghost sm" onclick="openReleaseModal('${r.id}')">تعديل</button><button class="btn danger sm" onclick="deleteRelease('${r.id}')">حذف</button></div></td>
+        </tr>`).join(''):'<tr><td colspan="7" class="muted" style="text-align:center">لا إصدارات مسجّلة بعد.</td></tr>'}</tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3 class="card-title">جميع مفاتيح <bdi class="mono">app_settings</bdi></h3></div>
+      <div class="tbl-wrap" style="margin:0;box-shadow:none"><table>
+        <thead><tr><th>المفتاح</th><th>القيمة</th><th>عام؟</th><th>آخر تحديث</th></tr></thead>
+        <tbody>${appSettings.map(s=>`<tr><td><bdi class="mono">${esc(s.key)}</bdi></td><td><bdi class="mono fs12">${esc(JSON.stringify(s.value))}</bdi></td><td>${s.is_public?'نعم':'لا'}</td><td><bdi>${fmtDate(s.updated_at)}</bdi></td></tr>`).join('')}</tbody>
+      </table></div>
+    </div>`;
+}
+async function saveMaintenanceSetting(){
+  try{
+    const val={enabled:document.getElementById('stMaintOn').checked, message_ar:document.getElementById('stMaintMsg').value.trim()};
+    await api('/rest/v1/app_settings?on_conflict=key',{method:'POST',headers:{Prefer:'return=minimal,resolution=merge-duplicates'},body:{key:'maintenance_mode',value:val,is_public:true}});
+    toast('حُفظ وضع الصيانة'); await reloadData();
+  }catch(e){ toast(e.message); }
+}
+async function saveSelfRegSetting(){
+  try{
+    const val=document.getElementById('stSelfReg').checked;
+    await api('/rest/v1/app_settings?on_conflict=key',{method:'POST',headers:{Prefer:'return=minimal,resolution=merge-duplicates'},body:{key:'self_registration_enabled',value:val,is_public:false}});
+    toast('حُفظ إعداد التسجيل الذاتي'); await reloadData();
+  }catch(e){ toast(e.message); }
+}
+function openReleaseModal(id=''){
+  const r=id?state.data.releases.find(x=>x.id===id):null;
+  openModal(r?`تعديل الإصدار ${r.version_name}`:'نشر إصدار تطبيق جديد','',`<div class="card">
+    <div class="grid-3">
+      <div class="field"><label>اسم الإصدار</label><input class="input ltr" id="relName" value="${esc(r?r.version_name:'')}" placeholder="0.3.20"></div>
+      <div class="field"><label>رقم البناء</label><input class="input ltr" type="number" id="relCode" value="${r?r.version_code:''}" placeholder="120"></div>
+      <div class="field"><label>أدنى بناء مدعوم</label><input class="input ltr" type="number" id="relMin" value="${r?r.min_supported_code:''}" placeholder="115"></div>
+    </div>
+    <div class="field"><label>رابط التحميل (<bdi>APK / Store URL</bdi>)</label><input class="input ltr" id="relUrl" value="${esc(r?r.store_url||'':'https://github.com/aymanmreay-web/Captain/releases/latest')}" placeholder="https://..."></div>
+    <div class="field"><label>ملاحظات التحديث بالعربية</label><textarea class="textarea" id="relNotes">${esc(r?r.release_notes_ar||'':'')}</textarea></div>
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-weight:700"><input type="checkbox" id="relForce" ${r&&r.force_update?'checked':''}> تحديث إلزامي</label>
+    <button class="btn primary full" onclick="saveRelease('${r?r.id:''}')">حفظ الإصدار</button></div>`);
+}
+async function saveRelease(id){
+  const body={
+    platform:'android',
+    version_name:document.getElementById('relName').value.trim(),
+    version_code:parseInt(document.getElementById('relCode').value,10)||1,
+    min_supported_code:parseInt(document.getElementById('relMin').value,10)||1,
+    force_update:document.getElementById('relForce').checked,
+    store_url:document.getElementById('relUrl').value.trim()||null,
+    release_notes_ar:document.getElementById('relNotes').value.trim()||null
   };
   if(!body.version_name){ toast('أدخل اسم الإصدار'); return; }
   try{
-    await api('/rest/v1/app_releases', { method:'POST', headers:{Prefer:'return=minimal'}, body });
-    toast('نُشر الإصدار الجديد'); closeModal(); await reloadData();
-  }catch(e){ toast('تعذّر النشر: ' + e.message); }
+    if(id) await api(`/rest/v1/app_releases?id=eq.${id}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body});
+    else await api('/rest/v1/app_releases',{method:'POST',headers:{Prefer:'return=minimal'},body});
+    toast('حُفظ الإصدار'); closeModal(); await reloadData();
+  }catch(e){ toast(e.message); }
 }
+async function deleteRelease(id){ if(!confirm('حذف هذا الإصدار؟')) return; try{ await api(`/rest/v1/app_releases?id=eq.${id}`,{method:'DELETE',headers:{Prefer:'return=minimal'}}); toast('حُذف الإصدار'); await reloadData(); }catch(e){ toast(e.message); } }
 
-async function reloadData(){
-  toast('جارٍ التحديث...');
-  await loadAll();
-  renderApp();
-}
-
+/* ==================== SHELL ==================== */
 function renderApp(){
-  const pendingGeo = state.data.geoRequests.filter(r => r.status==='pending').length;
-  const openTickets = state.data.tickets.filter(t => t.status==='open').length;
-  let main = '';
-  if(state.tab==='companies') main = renderCompanies();
-  else if(state.tab==='plans') main = renderPlans();
-  else if(state.tab==='geo') main = renderGeo();
-  else if(state.tab==='tickets') main = renderTickets();
-  else main = renderSettings();
+  const pendingGeo=state.data.geoRequests.filter(r=>r.status==='pending').length;
+  const openTickets=state.data.tickets.filter(t=>t.status==='open').length;
+  const titles={
+    overview:['نظرة عامة','ملخص المنصة والمؤشرات الحية'],
+    companies:['الشركات والمستخدمون','تحكم كامل بإعدادات الشركات وحسابات موظفيها'],
+    geo:['الجغرافيا والخرائط','إدارة المحافظات والأقسام الأساسية والأحياء وحدودها'],
+    streets:['الشوارع','قسم مستقل مع جلب ذكي وتصنيف رئيسي / فرعي / ترابي'],
+    plans:['الباقات والمدفوعات','خطط الاشتراك وسجل الدفعات'],
+    tickets:['الدعم الفني','متابعة تذاكر الشركات'],
+    settings:['الإصدارات والإعدادات','إدارة إصدارات التطبيق وإعدادات المنصة الحية']
+  };
+  const [title,sub]=titles[state.tab]||titles.overview;
+  let main='';
+  if(state.tab==='overview') main=renderOverview();
+  else if(state.tab==='companies') main=renderCompanies();
+  else if(state.tab==='geo') main=renderGeo();
+  else if(state.tab==='streets') main=renderStreets();
+  else if(state.tab==='plans') main=renderPlans();
+  else if(state.tab==='tickets') main=renderTickets();
+  else main=renderSettings();
 
   document.getElementById('app').innerHTML = `
-    <header class="platform-head">
-      <div class="logo">C</div>
-      <div class="grow">
-        <h2>لوحة مالك المنصة — <bdi>Captain</bdi> كابتن</h2>
-        <div class="s">م. أيمن مريعي — إدارة الشركات والاشتراكات والجغرافيا وإصدارات التطبيق</div>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="side-brand">
+        <div class="logo">C</div>
+        <div><div class="t"><bdi>Captain</bdi> كابتن</div><div class="s">مركز إدارة المنصة</div></div>
       </div>
-      <span class="badge amber">${fmt(state.data.companies.length)} شركة</span>
-      <button class="btn ghost sm" onclick="doLogout()">تسجيل الخروج</button>
-    </header>
-    <div class="platform-layout">
-      <nav class="platform-nav" aria-label="أقسام لوحة مالك المنصة">
-        <button class="${state.tab==='companies'?'on':''}" onclick="setTab('companies')">الشركات المشتركة</button>
-        <button class="${state.tab==='plans'?'on':''}" onclick="setTab('plans')">الاشتراكات والباقات</button>
-        <button class="${state.tab==='geo'?'on':''}" onclick="setTab('geo')">الجغرافيا المرجعية${pendingGeo?` (${fmt(pendingGeo)})`:''}</button>
-        <button class="${state.tab==='tickets'?'on':''}" onclick="setTab('tickets')">الدعم الفني${openTickets?` (${fmt(openTickets)})`:''}</button>
-        <button class="${state.tab==='settings'?'on':''}" onclick="setTab('settings')">الإصدارات والإعدادات</button>
-        <div class="sign">جميع الحقوق محفوظة — م. أيمن مريعي</div>
-      </nav>
-      <main class="platform-main">${main}</main>
-    </div>`;
+      <div class="nav-group">
+        <div class="nav-label">الإدارة</div>
+        <button class="nav-btn ${state.tab==='overview'?'on':''}" onclick="setTab('overview')"><span>📊</span><span>نظرة عامة</span></button>
+        <button class="nav-btn ${state.tab==='companies'?'on':''}" onclick="setTab('companies')"><span>🏢</span><span>الشركات والمستخدمون</span><span class="pill">${fmt(state.data.companies.length)}</span></button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">الجغرافيا</div>
+        <button class="nav-btn ${state.tab==='geo'?'on':''}" onclick="setTab('geo')"><span>🗺</span><span>الجغرافيا والخرائط</span>${pendingGeo?`<span class="pill">${fmt(pendingGeo)}</span>`:''}</button>
+        <button class="nav-btn ${state.tab==='streets'?'on':''}" onclick="setTab('streets')"><span>🛣</span><span>الشوارع</span><span class="pill">${fmt(state.data.streets.length)}</span></button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">التشغيل</div>
+        <button class="nav-btn ${state.tab==='plans'?'on':''}" onclick="setTab('plans')"><span>💳</span><span>الباقات والمدفوعات</span></button>
+        <button class="nav-btn ${state.tab==='tickets'?'on':''}" onclick="setTab('tickets')"><span>🎧</span><span>الدعم الفني</span>${openTickets?`<span class="pill">${fmt(openTickets)}</span>`:''}</button>
+        <button class="nav-btn ${state.tab==='settings'?'on':''}" onclick="setTab('settings')"><span>⚙️</span><span>الإصدارات والإعدادات</span></button>
+      </div>
+      <div class="side-foot">جميع الحقوق محفوظة — م. أيمن مريعي</div>
+    </aside>
+    <div class="main-col">
+      <header class="topbar">
+        <div class="grow"><h2>${title}</h2><div class="sub">${sub}</div></div>
+        <span class="badge green">متصل بالقاعدة الحية</span>
+        <button class="btn ghost sm" onclick="reloadData()">تحديث</button>
+        <button class="btn danger sm" onclick="doLogout()">خروج</button>
+      </header>
+      <main class="content">${main}</main>
+    </div>
+  </div>`;
   if(state.tab==='geo') setTimeout(initGeoMap, 50);
 }
 
-// Boot
 (async function boot(){
-  const hp = new URLSearchParams(location.hash ? location.hash.slice(1) : '');
-  const qp = new URLSearchParams(location.search || '');
-  const oauthErr = hp.get('error_description') || qp.get('error_description') || hp.get('error') || qp.get('error');
-  if(oauthErr){
-    history.replaceState(null, '', location.pathname);
-    renderLogin('تعذّر الدخول عبر Google: ' + oauthErr);
-    return;
-  }
-  const access_token = hp.get('access_token');
-  if(access_token){
-    state.session = { access_token, refresh_token: hp.get('refresh_token'), expires_at: Date.now() + (Number(hp.get('expires_in'))||3600)*1000 };
-    saveLS('cap-admin-session', state.session);
-    history.replaceState(null, '', location.pathname);
-  }
-  if(state.session && state.session.access_token){
-    if(state.session.expires_at && state.session.expires_at < Date.now()) await refreshSession();
-    await enterAdmin();
-  } else {
-    renderLogin();
-  }
+  const hp=new URLSearchParams(location.hash?location.hash.slice(1):'');
+  const qp=new URLSearchParams(location.search||'');
+  const err=hp.get('error_description')||qp.get('error_description')||hp.get('error')||qp.get('error');
+  if(err){ history.replaceState(null,'',location.pathname); renderLogin('تعذّر الدخول عبر Google: '+err); return; }
+  const at=hp.get('access_token');
+  if(at){ state.session={access_token:at,refresh_token:hp.get('refresh_token'),expires_at:Date.now()+((Number(hp.get('expires_in'))||3600)*1000)}; saveLS('cap-admin-session',state.session); history.replaceState(null,'',location.pathname); }
+  if(state.session&&state.session.access_token){ if(state.session.expires_at&&state.session.expires_at<Date.now()) await refreshSession(); await enterAdmin(); }
+  else renderLogin();
 })();
 </script>
 </body>

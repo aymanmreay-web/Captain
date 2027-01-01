@@ -1,4 +1,8 @@
-ive_id]||{}).full_name||'':''};
+on(m,i){
+    var mat=matByUuid[m.item_id];
+    var veh=(DB.vehicles||[]).filter(function(v){return v.id===m.vehicle_id;})[0]||{};
+    return {id:i+1,_uuid:m.id,mat:mat?mat.id:'m1',qty:Number(m.quantity||0),when:timeLabel(m.created_at),
+      by:(profMap[m.created_by]||{}).full_name||'',rep:veh.representative_id?(profMap[veh.representative_id]||{}).full_name||'':''};
   });
   loadOrders=[];
   (DB.loadOrders||[]).forEach(function(o){
@@ -684,9 +688,4 @@ saveMaterial=function(){
     cat:document.getElementById('matCat').value,unit:unit,subUnit:subUnit,factor:factor,
     buy:num('matBuy'),wholesale:saleUnits[0].wholesale,half:saleUnits[0].half,consumer:saleUnits[0].consumer};
   var subRow=ensureUnitRow(subUnit);
-  var catRow=(DB.itemCats||[]).filter(function(c){return c.name_ar===data.cat;})[0];
-  var editing=state.matEditId?matById(state.matEditId):null;
-  var itemId=editing&&editing._uuid?editing._uuid:luuid();
-  if(editing&&editing._uuid){
-    enqueue('patch',{table:'items',filter:'id=eq.'+itemId,row:{name_ar:data.name,barcode:data.code||null,
-      item_categor
+  var catRow=(DB.itemCa

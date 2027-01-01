@@ -66,6 +66,7 @@ function isIdempotentConflict(item,err){
   return msg.indexOf('client_uuid')>=0||msg.indexOf('duplicate key')>=0&&item.payload&&item.payload.row&&item.payload.row.client_uuid;
 }
 var trackFlushing=false;
+var trackFailCount=0;
 async function flushTrackingPoints(){
   if(trackFlushing||!session||!navigator.onLine)return 0;
   var tq=trackQueueItems();
@@ -76,12 +77,21 @@ async function flushTrackingPoints(){
     var batch=tq.slice(0,25);
     await api('/rest/v1/tracking_points',{method:'POST',headers:{Prefer:'return=minimal,resolution=ignore-duplicates'},body:batch});
     sent=batch.length;
+    trackFailCount=0;
     trackQueueSave(tq.slice(batch.length));
   }catch(e){
-    if(e.status===409){trackQueueSave(tq.slice(25));}
+    if(e.status===409){trackFailCount=0;trackQueueSave(tq.slice(25));}
     else if(e.status>=400&&e.status<500&&e.status!==401&&e.status!==429){
-      /* drop malformed batch only after saving diagnostic */
-      trackState.lastError='خطأ إرسال التتبع: '+e.message;
+      trackFailCount++;
+      trackState.lastError='خطأ إرسال التتبع ('+trackFailCount+'): '+e.message;
+      toast('تعذّر إرسال دفعة نقاط التتبع: '+e.message);
+      refreshTrackingStatus();
+    }else{
+      trackFailCount++;
+      if(trackFailCount>=3){
+        trackState.lastError='تأخر إرسال '+fmt(tq.length)+' نقطة تتبع — سيتم إعادة المحاولة';
+        refreshTrackingStatus();
+      }
     }
   }finally{trackFlushing=false;}
   return sent;
@@ -2043,8 +2053,7 @@ codeSheet=async function(id){
 confirmCodeDelivery=function(id){
   var c=custById(id);
   c.code='delivered';
-  if(c._codeUuid)enqueue('patch',{table:'customer_visit_codes',filter:'id=eq.'+c._codeUuid,
-    row:{status:'delivered',delivered_by:ctx.profile_id,delivered_at:new Date().toISOString()}},'تسليم كود '+c.name);
+  if(c._codeUuid)enqueue('rpc',{name:'mark_visit_code_delivered',args:{p_code_id:c._codeUuid}},'تسليم كود '+c.name);
   closeSheet();afterSave('أُكّد تسليم ورقة الكود إلى '+c.name);
   renderScreen(state.screen);
 };

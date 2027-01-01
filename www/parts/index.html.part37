@@ -371,6 +371,7 @@ function isIdempotentConflict(item,err){
   return msg.indexOf('client_uuid')>=0||msg.indexOf('duplicate key')>=0&&item.payload&&item.payload.row&&item.payload.row.client_uuid;
 }
 var trackFlushing=false;
+var trackFailCount=0;
 async function flushTrackingPoints(){
   if(trackFlushing||!session||!navigator.onLine)return 0;
   var tq=trackQueueItems();
@@ -381,12 +382,21 @@ async function flushTrackingPoints(){
     var batch=tq.slice(0,25);
     await api('/rest/v1/tracking_points',{method:'POST',headers:{Prefer:'return=minimal,resolution=ignore-duplicates'},body:batch});
     sent=batch.length;
+    trackFailCount=0;
     trackQueueSave(tq.slice(batch.length));
   }catch(e){
-    if(e.status===409){trackQueueSave(tq.slice(25));}
+    if(e.status===409){trackFailCount=0;trackQueueSave(tq.slice(25));}
     else if(e.status>=400&&e.status<500&&e.status!==401&&e.status!==429){
-      /* drop malformed batch only after saving diagnostic */
-      trackState.lastError='خطأ إرسال التتبع: '+e.message;
+      trackFailCount++;
+      trackState.lastError='خطأ إرسال التتبع ('+trackFailCount+'): '+e.message;
+      toast('تعذّر إرسال دفعة نقاط التتبع: '+e.message);
+      refreshTrackingStatus();
+    }else{
+      trackFailCount++;
+      if(trackFailCount>=3){
+        trackState.lastError='تأخر إرسال '+fmt(tq.length)+' نقطة تتبع — سيتم إعادة المحاولة';
+        refreshTrackingStatus();
+      }
     }
   }finally{trackFlushing=false;}
   return sent;
@@ -662,12 +672,4 @@ function resumeTourIfAny(){
   trackState.points=saved.points||0;trackState.lastAt=saved.lastAt||0;
   startGPSWatch(onTrackPoint);
   refreshTrackingStatus();
-  toast('استُكملت جولتك الجارية — التتبع يعمل');
-  return true;
-}
-document.addEventListener('visibilitychange',function(){
-  if(document.visibilityState!=='visible')return;
-  if(state.tourOn&&!state.tourPaused){
-    if(trackState.bgId===null&&gpsWatchId===null)startGPSWatch(onTrackPoint);
-    getGPSOnce().then(onTrackPoint).catch(function(){});
-   
+  toast('استُكملت
