@@ -29,8 +29,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view debug-latest >/dev/null 2>&1; then
-            gh release upload debug-latest android/app/build/outputs/apk/debug/app-debug.apk --clobber
-          else
-            gh release create debug-latest android/app/build/outputs/apk/debug/app-debug.apk --title "Captain debug APK" --notes "Latest debug build"
-          fi
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
+            --title "Captain APK #$((${{ github.run_number }}))" \
+            --notes "Automated debug build from commit ${{ github.sha }}" \
+            --latest
