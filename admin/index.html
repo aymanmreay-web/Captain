@@ -317,7 +317,7 @@ async function doAdminLogin(){
 }
 
 function doGoogleLogin(){
-  const redirect = window.location.origin + window.location.pathname;
+  const redirect = window.location.origin;
   window.location.href = `${SB_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}`;
 }
 
@@ -333,8 +333,9 @@ async function enterAdmin(){
     const ctx = await rpc('my_context', {});
     state.ctx = Array.isArray(ctx) ? ctx[0] : ctx;
     if(!state.ctx || !state.ctx.is_platform_admin){
+      const who = (state.session && state.session.user && state.session.user.email) || (state.ctx && state.ctx.profile && state.ctx.profile.email) || '';
       state.session = null; saveLS('cap-admin-session', null);
-      renderLogin('هذا الحساب لا يملك صلاحية مالك المنصة.');
+      renderLogin('هذا الحساب لا يملك صلاحية مالك المنصة' + (who ? `: ${who}` : '.'));
       return;
     }
     await loadAll();
@@ -764,14 +765,19 @@ function renderApp(){
 
 // Boot
 (async function boot(){
-  if(location.hash && location.hash.includes('access_token')){
-    const p = new URLSearchParams(location.hash.slice(1));
-    const access_token = p.get('access_token');
-    if(access_token){
-      state.session = { access_token, refresh_token: p.get('refresh_token'), expires_at: Date.now() + (Number(p.get('expires_in'))||3600)*1000 };
-      saveLS('cap-admin-session', state.session);
-    }
-    history.replaceState(null, '', location.pathname + location.search);
+  const hp = new URLSearchParams(location.hash ? location.hash.slice(1) : '');
+  const qp = new URLSearchParams(location.search || '');
+  const oauthErr = hp.get('error_description') || qp.get('error_description') || hp.get('error') || qp.get('error');
+  if(oauthErr){
+    history.replaceState(null, '', location.pathname);
+    renderLogin('تعذّر الدخول عبر Google: ' + oauthErr);
+    return;
+  }
+  const access_token = hp.get('access_token');
+  if(access_token){
+    state.session = { access_token, refresh_token: hp.get('refresh_token'), expires_at: Date.now() + (Number(hp.get('expires_in'))||3600)*1000 };
+    saveLS('cap-admin-session', state.session);
+    history.replaceState(null, '', location.pathname);
   }
   if(state.session && state.session.access_token){
     if(state.session.expires_at && state.session.expires_at < Date.now()) await refreshSession();
