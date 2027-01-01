@@ -1,4 +1,21 @@
-length;ii++){
+[r]+' — '+c.name);
+  back();back();
+};
+openInvoice=function(){
+  if(!state.invCustomerId&&customers.length)state.invCustomerId=customers[0].id;
+  go('invoice');
+};
+saveInvoice=function(){
+  var c=state.invType==='customer'?custById(state.invCustomerId):null;
+  var total=invTotal();
+  if(total<=0){toast('أضف بندًا واحدًا على الأقل بكمية أكبر من صفر');return;}
+  if(state.invType!=='customer'){
+    toast('الفاتورة النقدية بلا عميل والحساب العام يحتاجان عميلًا مسجلًا في القاعدة — اختر عميلًا أو أنشئ حسابًا عامًا من العملاء');
+    return;
+  }
+  var paid=parseFloat((document.getElementById('invPaid')||{}).value)||0;
+  var seenInv={};
+  for(var ii=0;ii<state.invItems.length;ii++){
     var iit=state.invItems[ii];
     if(iit.qty<=0){toast('كمية كل بند أكبر من صفر');return;}
     var ik=iit.mat+'|'+(iit.unit||'');if(seenInv[ik]){toast('المادة مكررة بنفس الوحدة — اجمع كميتها في بند واحد');return;}
@@ -584,7 +601,14 @@ approveRequest=async function(id){
   var phone=normalizeSyPhone((document.getElementById('apPhone-'+id)||{}).value);
   if(!validSyPhone(phone)){toast('أدخل رقم جوال الموظف الصحيح قبل الموافقة — يبدأ بـ 09 ويتكون من 10 أرقام');return;}
   try{
-    await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section,p_phone:phone});
+    try{
+      await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section,p_phone:phone});
+    }catch(e4){
+      var msg=String((e4&&e4.rawMessage)||(e4&&e4.message)||'');
+      if(e4&&e4.status===404||msg.indexOf('PGRST202')>=0||msg.indexOf('schema cache')>=0){
+        await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section});
+      }else{throw e4;}
+    }
     toast('تمت الموافقة على الحساب');
     await loadAll(false);refreshRoleNumbers();renderEmployees();
   }catch(e){toast('تعذّرت الموافقة: '+e.message);}
@@ -606,23 +630,35 @@ saveAccount=async function(){
   var pass=document.getElementById('acctPass').value;
   if(pass.length<6){toast('كلمة المرور المؤقتة 6 أحرف فأكثر');return;}
   var phone=phoneValue('acctPhone');
-  var joinCode=(ctx&&ctx.company&&ctx.company.join_code)||'';
-  if(!joinCode){toast('فعّل أو أنشئ كود انضمام لشركتك أولاً من إعدادات الشركة');return;}
+  var joinCode=(COMPANY&&COMPANY.joinCode)||(ctx&&ctx.join_code)||(ctx&&ctx.company&&ctx.company.join_code)||'';
+  if(!joinCode){toast('فعّل أو أنشئ كود انضمام لشركتك أولاً من إعدادات الموظفين');return;}
   var managerSession=session;
   try{
     toast('جارٍ إنشاء حساب الموظف…');
-    var d=await authFetch('signup',{email:phoneToEmail(phone),password:pass,data:{full_name:name,phone:phone}});
-    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في الخادم — فعّل Edge Function أو عطّل التأكيد لإنشاء حساب مباشر، أو اطلب من الموظف التسجيل بكود الشركة');
+    var empEmail=phoneToEmail(phone);
+    var d=await authFetch('signup',{email:empEmail,password:pass,data:{full_name:name,phone:phone}});
+    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في Supabase — عطّل Confirm email أو اطلب من الموظف التسجيل بكود الشركة ('+joinCode+')');
     session=sessionFromAuth(d);
-    await rpc('request_account_by_code',{p_join_code:joinCode,p_full_name:name,p_phone:phone,p_email:phoneToEmail(phone),
+    var reqRes=await rpc('request_account_by_code',{p_join_code:joinCode,p_full_name:name,p_phone:phone,p_email:empEmail,
       p_requested_role:role==='supervisor'?'supervisor':'representative'});
     session=managerSession;saveSession(managerSession);
-    var reqs=await rest('account_requests','select=id&company_id=eq.'+ctx.company_id+'&status=eq.pending&order=created_at.desc&limit=5');
+    var reqId=reqRes&&reqRes.id;
+    if(!reqId){
+      var reqs=await rest('account_requests','select=id&company_id=eq.'+ctx.company_id+'&status=eq.pending&order=created_at.desc&limit=5');
+      reqId=reqs&&reqs[0]&&reqs[0].id;
+    }
     var secRow=SECTIONS.filter(function(s){return s.id===secId;})[0];
-    if(reqs&&reqs[0]){
-      await rpc('approve_account_request',{p_request:reqs[0].id,
-        p_role_code:role==='supervisor'?'supervisor':'representative',
-        p_section_id:secRow?secRow._uuid:null});
+    var appRole=role==='supervisor'?'supervisor':'representative';
+    var appSec=secRow?secRow._uuid:null;
+    if(reqId){
+      try{
+        await rpc('approve_account_request',{p_request:reqId,p_role_code:appRole,p_section_id:appSec,p_phone:phone});
+      }catch(e4){
+        var msg=String((e4&&e4.rawMessage)||(e4&&e4.message)||'');
+        if(e4&&e4.status===404||msg.indexOf('PGRST202')>=0||msg.indexOf('schema cache')>=0){
+          await rpc('approve_account_request',{p_request:reqId,p_role_code:appRole,p_section_id:appSec});
+        }else{throw e4;}
+      }
     }
     toast('أُنشئ حساب '+name+' — يدخل برقم جواله وكلمة المرور المؤقتة');
     await loadAll(false);refreshRoleNumbers();
@@ -644,29 +680,4 @@ toggleAccountActive=function(name){
 resetPasswordSheet=function(name){
   openSheet('إعادة تعيين كلمة المرور',esc(name),
     '<div class="card"><p class="para">كلمة مرور الموظف بيده وحده: يطلب استعادتها من شاشة الدخول «نسيت كلمة المرور» فتصله على إيميله، أو يغيرها من إعدادات حسابه. لا يطلع المدير على كلمات مرور موظفيه.</p></div>'
-    +'<button class="btn ghost" onclick="closeSheet()">فهمت</button>');
-};
-saveRepSettings=function(name){
-  var r=reps.filter(function(x){return x.name===name;})[0];
-  var secEl=document.getElementById('repSection'),modeEl=document.getElementById('repTourMode'),supEl=document.getElementById('repSupervisor');
-  if(r&&r._uuid){
-    var row={};
-    if(secEl){var secRow=SECTIONS.filter(function(s){return s.id===secEl.value;})[0];row.section_id=secRow?secRow._uuid:null;r.section=secEl.value;}
-    if(modeEl){row.tour_mode=modeEl.value==='plan'?'fixed_plans':'free_in_section';r.tourMode=modeEl.value;}
-    if(Object.keys(row).length)enqueue('patch',{table:'profiles',filter:'id=eq.'+r._uuid,row:row},'إعدادات '+name);
-    if(supEl&&supEl.value){
-      enqueue('insert',{table:'supervisor_representatives',row:{company_id:ctx.company_id,
-        supervisor_id:repUuidByName(supEl.value),representative_id:r._uuid,assigned_by:ctx.profile_id}},'إشراف '+name);
-      r.supervisor=supEl.value;
-    }
-  }
-  closeSheet();afterSave('حُفظت إعدادات '+name);renderScreen(state.screen);
-};
-togglePerm=function(id){
-  state.perms[state.permRole][id]=!state.perms[state.permRole][id];
-  var code=PERM_CODE_BY_MOCK[id];
-  var roleCode=state.permRole==='supervisor'?'supervisor':'representative';
-  var roleRow=(DB.roles||[]).filter(function(r){return r.code===roleCode;})[0];
-  var permRow=(DB.permissions||[]).filter(function(p){return p.code===code;})[0];
-  if(roleRow&&permRow){
-    enqueue('upsert',{table:'role_permissions',onConflict:'company_id,role_i
+    +'<button class="btn ghost" onclick="clos

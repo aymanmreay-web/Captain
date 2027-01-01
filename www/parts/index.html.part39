@@ -1,4 +1,14 @@
-Code[r.code]=r.id;});
+l,owner:ME});
+    });
+  }
+}
+var PERM_CODE_BY_MOCK={addCustomer:'customer.create',deleteCustomer:'customer.edit',editCustomer:'customer.edit',
+  editContacts:'customer.edit',addSubAccount:'customer.edit',recordVisit:'invoice.create',editCredit:'credit_ceiling.edit',
+  freeTour:'plan.manage',viewOthersBalances:'reports.view',createAccounts:'staff.manage',managePlans:'plan.manage',
+  manageCategories:'customer_categories.manage',manageMaterials:'items.manage',setPaymentRules:'company_settings.manage',
+  approveNoScan:'day_closure.confirm',rotateCode:'visit_code.rotate'};
+function applyRolePermissions(){
+  var roleByCode={};(DB.roles||[]).forEach(function(r){roleByCode[r.code]=r.id;});
   var permCodeById={};(DB.permissions||[]).forEach(function(p){permCodeById[p.id]=p.code;});
   ['supervisor','rep'].forEach(function(key){
     var roleId=roleByCode[key==='supervisor'?'supervisor':'representative'];
@@ -686,21 +696,4 @@ saveVisit=function(){
   c.status=r==='sold'||r==='noorder'?'done':r==='defer'?'waiting':'closed';
   c.lastDays=0;
   visitItems=null;state.proof=null;state.proofMatch=null;state.proofDistance=null;
-  afterSave('سُجلت الزيارة: '+labels[r]+' — '+c.name);
-  back();back();
-};
-openInvoice=function(){
-  if(!state.invCustomerId&&customers.length)state.invCustomerId=customers[0].id;
-  go('invoice');
-};
-saveInvoice=function(){
-  var c=state.invType==='customer'?custById(state.invCustomerId):null;
-  var total=invTotal();
-  if(total<=0){toast('أضف بندًا واحدًا على الأقل بكمية أكبر من صفر');return;}
-  if(state.invType!=='customer'){
-    toast('الفاتورة النقدية بلا عميل والحساب العام يحتاجان عميلًا مسجلًا في القاعدة — اختر عميلًا أو أنشئ حسابًا عامًا من العملاء');
-    return;
-  }
-  var paid=parseFloat((document.getElementById('invPaid')||{}).value)||0;
-  var seenInv={};
-  for(var ii=0;ii<state.invItems.
+  afterSave('سُجلت الزيارة: '+labels

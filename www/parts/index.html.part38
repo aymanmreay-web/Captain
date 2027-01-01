@@ -1,4 +1,18 @@
-Sheet('الموقع على الحد بين حيين','اختر الحي الصحيح لتثبيت الزبون',
+'+fmt(Math.round(p.acc))+' م وصُنّف ضمن '+districtLabel(dist));
+}
+useMyLocation=function(prefix){
+  prefix=prefix||'add';
+  var info=document.getElementById(prefix+'GpsInfo');
+  if(info)info.textContent='جارٍ التقاط موقعك الحالي…';
+  getGPSOnce().then(function(p){
+    state.addPos={lat:p.lat,lon:p.lng,acc:p.acc};
+    var dist=districtAtPoint(p.lat,p.lng);
+    var near=dist?nearbyBorderDistrict(p.lat,p.lng,dist,30):null;
+    if(dist&&near){
+      var planDist=(state.tourOn&&state.tourDistrict)?state.tourDistrict:null;
+      var suggested=(planDist===near.name)?near.name:dist;
+      window._borderPick={prefix:prefix,p:p,info:info,d1:dist,d2:near.name};
+      openSheet('الموقع على الحد بين حيين','اختر الحي الصحيح لتثبيت الزبون',
         '<div class="card" dir="rtl"><p class="para">موقعك الحالي داخل <b>'+esc(districtLabel(dist))+'</b> لكنه على مسافة <b>'+fmt(near.distance)+' مترًا</b> فقط من حد <b>'+esc(districtLabel(near.name))+'</b>.'
         +(planDist?'<br>حي خطتك الحالية: <b>'+esc(districtLabel(planDist))+'</b>':'')
         +'<br>إلى أي حي تريد تثبيت الزبون؟</p></div>'
@@ -540,14 +554,4 @@ function mapNotifications(){
     (DB.requests||[]).filter(function(r){return r.status==='pending';}).forEach(function(r){
       notifications.unshift({id:9000+notifications.length,_requestUuid:r.id,critical:true,icon:'users',
         title:'طلب حساب جديد',body:r.full_name+' — '+(r.requested_role==='supervisor'?'مشرف':'مندوب')+' بانتظار موافقتك',
-        when:timeLabel(r.created_at),read:false,target:'employees',customerId:null,owner:ME});
-    });
-  }
-}
-var PERM_CODE_BY_MOCK={addCustomer:'customer.create',deleteCustomer:'customer.edit',editCustomer:'customer.edit',
-  editContacts:'customer.edit',addSubAccount:'customer.edit',recordVisit:'invoice.create',editCredit:'credit_ceiling.edit',
-  freeTour:'plan.manage',viewOthersBalances:'reports.view',createAccounts:'staff.manage',managePlans:'plan.manage',
-  manageCategories:'customer_categories.manage',manageMaterials:'items.manage',setPaymentRules:'company_settings.manage',
-  approveNoScan:'day_closure.confirm',rotateCode:'visit_code.rotate'};
-function applyRolePermissions(){
-  var roleByCode={};(DB.roles||[]).forEach(function(r){roleBy
+        when:timeLabel(r.created_at),read:false,target:'employees',customerId:nul

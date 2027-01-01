@@ -52,6 +52,7 @@ begin
 end $$;
 
 -- الموافقة: المدير يكمل الجوال الناقص من بطاقة الطلب، ولا انهيار null
+drop function if exists public.approve_account_request(uuid, text, uuid);
 create or replace function public.approve_account_request(
   p_request uuid, p_role_code text, p_section_id uuid default null, p_phone text default null)
 returns jsonb language plpgsql security definer set search_path to 'public','private' as $$

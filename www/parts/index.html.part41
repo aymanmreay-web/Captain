@@ -1,4 +1,29 @@
-d,permission_id',
+eSheet()">فهمت</button>');
+};
+saveRepSettings=function(name){
+  var r=reps.filter(function(x){return x.name===name;})[0];
+  var secEl=document.getElementById('repSection'),modeEl=document.getElementById('repTourMode'),supEl=document.getElementById('repSupervisor');
+  if(r&&r._uuid){
+    var row={};
+    if(secEl){var secRow=SECTIONS.filter(function(s){return s.id===secEl.value;})[0];row.section_id=secRow?secRow._uuid:null;r.section=secEl.value;}
+    if(modeEl){row.tour_mode=modeEl.value==='plan'?'fixed_plans':'free_in_section';r.tourMode=modeEl.value;}
+    if(Object.keys(row).length)enqueue('patch',{table:'profiles',filter:'id=eq.'+r._uuid,row:row},'إعدادات '+name);
+    if(supEl&&supEl.value){
+      enqueue('insert',{table:'supervisor_representatives',row:{company_id:ctx.company_id,
+        supervisor_id:repUuidByName(supEl.value),representative_id:r._uuid,assigned_by:ctx.profile_id}},'إشراف '+name);
+      r.supervisor=supEl.value;
+    }
+  }
+  closeSheet();afterSave('حُفظت إعدادات '+name);renderScreen(state.screen);
+};
+togglePerm=function(id){
+  state.perms[state.permRole][id]=!state.perms[state.permRole][id];
+  var code=PERM_CODE_BY_MOCK[id];
+  var roleCode=state.permRole==='supervisor'?'supervisor':'representative';
+  var roleRow=(DB.roles||[]).filter(function(r){return r.code===roleCode;})[0];
+  var permRow=(DB.permissions||[]).filter(function(p){return p.code===code;})[0];
+  if(roleRow&&permRow){
+    enqueue('upsert',{table:'role_permissions',onConflict:'company_id,role_id,permission_id',
       row:{company_id:ctx.company_id,role_id:roleRow.id,permission_id:permRow.id,
         is_granted:state.perms[state.permRole][id],updated_by:ctx.profile_id}},'صلاحية '+permById(id).name);
   }
@@ -344,11 +369,19 @@ companyCities=function(){
 function planCitySections(city){
   return SECTIONS.filter(function(s){return s.city===city&&s._uuid;});
 }
+function planNbTreeIds(nbId){
+  var ids=[nbId];
+  (DB.neighborhoods||[]).forEach(function(n){if(n.parent_neighborhood_id===nbId&&ids.indexOf(n.id)<0)ids.push(n.id);});
+  return ids;
+}
 function planDistrictRows(secUuid){
   var counts={};
   (DB.customers||[]).forEach(function(c){if(c.neighborhood_id)counts[c.neighborhood_id]=(counts[c.neighborhood_id]||0)+1;});
   return (DB.neighborhoods||[]).filter(function(n){return n.section_id===secUuid&&!n.parent_neighborhood_id;})
-    .map(function(n){return {id:n.id,name:n.name_ar,count:counts[n.id]||0};});
+    .map(function(n){
+      var total=planNbTreeIds(n.id).reduce(function(a,id){return a+(counts[id]||0);},0);
+      return {id:n.id,name:n.name_ar,count:total};
+    });
 }
 function planDistrictsLiveHtml(secUuid){
   var rows=planDistrictRows(secUuid);
@@ -383,7 +416,7 @@ createPlanSheet=function(){
     +'<div id="planDistricts">'+(secs.length?planDistrictsLiveHtml(secs[0]._uuid):'<div class="card">لا أقسام حقيقية في هذه المدينة بعد.</div>')+'</div>'
     +'<button class="btn primary" onclick="savePlan()">حفظ الخطة</button>');
 };
-savePlan=function(){
+savePlan=async function(){
   var name=document.getElementById('planName').value.trim();
   if(!name){toast('أدخل اسم الخطة');return;}
   var secUuid=document.getElementById('planSection').value;
@@ -394,17 +427,57 @@ savePlan=function(){
     .map(function(el){return {id:el.getAttribute('data-nb'),name:el.getAttribute('data-district')};});
   if(!picked.length){toast('اختر حيًا واحدًا على الأقل للخطة');return;}
   var dayName=document.getElementById('planDay').value;
+  var weekday=WEEK_DAYS.indexOf(dayName);
+  if(weekday<0)weekday=new Date().getDay();
   var planId=luuid();
-  var custCount=(DB.customers||[]).filter(function(c){return picked.some(function(p){return p.id===c.neighborhood_id;});}).length;
-  enqueue('rpc',{name:'create_distribution_plan',args:{p_name:name,p_representative_id:repUuid,
-    p_section_id:secUuid,p_weekday:WEEK_DAYS.indexOf(dayName),
-    p_neighborhood_ids:picked.map(function(p){return p.id;})}},'خطة '+name);
+  var planRow={id:planId,company_id:ctx.company_id,name:name,
+    representative_id:repUuid,section_id:secUuid,
+    weekday:weekday,status:'approved',created_by:ctx.profile_id};
+  var nbRows=picked.map(function(p,i){
+    return {company_id:ctx.company_id,plan_id:planId,neighborhood_id:p.id,sort_order:i+1};
+  });
+  var seenCust={};
+  var custRows=[];
+  picked.forEach(function(p){
+    var nbIds=planNbTreeIds(p.id);
+    (DB.customers||[]).filter(function(c){return nbIds.indexOf(c.neighborhood_id)>=0;}).forEach(function(c){
+      if(seenCust[c.id])return;
+      seenCust[c.id]=true;
+      custRows.push({company_id:ctx.company_id,plan_id:planId,
+        customer_id:c.id,sort_order:(custRows.length+1)*10,added_by:ctx.profile_id});
+    });
+  });
+  var custCount=custRows.length;
+  var savedDirect=false;
+  if(navigator.onLine){
+    try{
+      toast('جارٍ حفظ الخطة…');
+      await api('/rest/v1/distribution_plans',{method:'POST',headers:{Prefer:'return=minimal'},body:planRow});
+      if(nbRows.length)await api('/rest/v1/plan_neighborhoods',{method:'POST',headers:{Prefer:'return=minimal'},body:nbRows});
+      if(custRows.length)await api('/rest/v1/plan_customers',{method:'POST',headers:{Prefer:'return=minimal'},body:custRows});
+      savedDirect=true;
+    }catch(e){
+      if(e&&e.status>=400&&e.status<500){
+        toast('تعذّر حفظ الخطة: '+e.message);
+        return;
+      }
+    }
+  }
+  if(!savedDirect){
+    enqueue('insert',{table:'distribution_plans',row:planRow},'خطة '+name);
+    nbRows.forEach(function(r,i){enqueue('insert',{table:'plan_neighborhoods',row:r},'حي خطة '+(picked[i]?picked[i].name:''));});
+    custRows.forEach(function(r){enqueue('insert',{table:'plan_customers',row:r},'عميل خطة');});
+  }
+  if(DB.plans)DB.plans.unshift(planRow);
+  if(DB.planNb)nbRows.forEach(function(r){DB.planNb.push(r);});
+  if(DB.planCust)custRows.forEach(function(r){DB.planCust.push(r);});
   var secRow=SECTIONS.filter(function(s){return s._uuid===secUuid;})[0]||{};
   var repRow=reps.filter(function(r){return r._uuid===repUuid;})[0]||{};
   plans.unshift({id:plans.length+1,_uuid:planId,name:name,day:dayName,rep:repRow.name||ME,
     section:secRow.id||'',districts:picked.map(function(p){return p.name;}),customers:custCount,done:0,status:'مجدولة'});
   closeSheet();
-  afterSave('حُفظت الخطة: '+fmt(picked.length)+' حي و'+fmt(custCount)+' عميلًا');
+  if(savedDirect)toast('حُفظت الخطة: '+fmt(picked.length)+' حي و'+fmt(custCount)+' عميلًا');
+  else afterSave('حُفظت الخطة في طابور المزامنة: '+fmt(picked.length)+' حي و'+fmt(custCount)+' عميلًا');
   renderPlans();
 };
 
@@ -423,6 +496,7 @@ savePlan=function(){
   ].join('\n');
   document.head.appendChild(css);
 })();
+
 </script>
 </body>
 </html>
