@@ -191,6 +191,12 @@ function humanizeError(err){
   if(low.indexOf('company_and_manager_name_required')>=0)return'أدخل اسم الشركة واسم المدير العام';
   if(low.indexOf('full_name_required')>=0)return'أدخل الاسم الكامل';
   if(low.indexOf('already_active')>=0)return'حسابك مفعّل مسبقاً في شركة';
+  if(low.indexOf('phone_required')>=0)return'رقم جوال الموظف مفقود — أدخله في بطاقة الطلب ثم وافق';
+  if(low.indexOf('phone_already_used')>=0)return'رقم الجوال مستخدم لحساب آخر في الشركة';
+  if(low.indexOf('contact_role')>=0)return'تعذّر حفظ مسؤول المحل — اختر صفته ثم أعد المحاولة';
+  if(low.indexOf('null value in column')>=0||low.indexOf('violates not-null')>=0)return'بيانات ناقصة — أكمل الحقول المطلوبة ثم أعد المحاولة';
+  if(low.indexOf('duplicate key')>=0)return'هذا السجل موجود مسبقاً';
+  if(low.indexOf('foreign key')>=0)return'مرجع مرتبط غير موجود — حدّث البيانات ثم أعد المحاولة';
   return raw||'حدث خطأ غير متوقع — أعد المحاولة';
 }
 async function authFetch(path,body,method,token){
@@ -299,6 +305,16 @@ function dropFailedSyncItem(key){
 }
 setTimeout(function(){try{updateFailedSyncBanner();}catch(e){}},400);
 function trackQueueItems(){return lstore('captain-track-queue')||[];}
+function buildSyncItems(){
+  var items=syncQueueItems().map(function(q,i){
+    return {id:i+1,type:q.label||q.kind,title:q.label||q.kind,when:timeLabel(q.created_at),
+      reason:q.last_error?humanizeError(q.last_error):(navigator.onLine?'جارٍ الإرسال الآن':'بانتظار عودة الشبكة'),tries:q.attempts||0};
+  });
+  var tq=trackQueueItems();
+  if(tq.length)items.push({id:items.length+1,type:'نقاط تتبع',title:fmt(tq.length)+' نقطة تتبع',when:timeLabel(tq[0].recorded_at),
+    reason:trackState.lastError?humanizeError(trackState.lastError):(navigator.onLine?'جارٍ إرسالها الآن':'بانتظار عودة الشبكة'),tries:trackFailCount||0});
+  return items;
+}
 function trackQueueSave(arr){lstore('captain-track-queue',arr);state.syncQueue=syncQueueItems().length+arr.length;}
 function isUserEditingInput(){
   var ae=document.activeElement;
@@ -397,6 +413,7 @@ async function syncQueueNow(manual){
   return {done:done,failed:failed,dead:movedDead};
 }
 window.addEventListener('online',function(){state.offline=false;toast('عاد الاتصال — جارٍ مزامنة الطابور');syncQueueNow(false);});
+setInterval(function(){if(session&&navigator.onLine&&(trackQueueItems().length||syncQueueItems().length))syncQueueNow(false);},30000);
 window.addEventListener('offline',function(){state.offline=true;toast('انقطع الاتصال — الحفظ محلي في طابور المزامنة');});
 /* queueSync في التخيلية كانت عدّادًا تجريبيًا؛ الآن الطابور الحقيقي وحده */
 queueSync=function(){state.syncQueue=syncQueueItems().length;};
@@ -692,20 +709,4 @@ useMyLocation=function(prefix){
       var planDist=(state.tourOn&&state.tourDistrict)?state.tourDistrict:null;
       var suggested=(planDist===near.name)?near.name:dist;
       window._borderPick={prefix:prefix,p:p,info:info,d1:dist,d2:near.name};
-      openSheet('الموقع على الحد بين حيين','اختر الحي الصحيح لتثبيت الزبون',
-        '<div class="card" dir="rtl"><p class="para">موقعك الحالي داخل <b>'+esc(districtLabel(dist))+'</b> لكنه على مسافة <b>'+fmt(near.distance)+' مترًا</b> فقط من حد <b>'+esc(districtLabel(near.name))+'</b>.'
-        +(planDist?'<br>حي خطتك الحالية: <b>'+esc(districtLabel(planDist))+'</b>':'')
-        +'<br>إلى أي حي تريد تثبيت الزبون؟</p></div>'
-        +'<div class="menu-list">'
-        +'<button class="btn '+(suggested===near.name?'amber':'ghost')+'" onclick="closeSheet();applyPickedDistrict(window._borderPick.prefix,window._borderPick.d2,window._borderPick.p,window._borderPick.info,true)">تثبيت في '+esc(districtLabel(near.name))+' (تعديل الحد تلقائيًا)</button>'
-        +'<button class="btn '+(suggested===dist?'primary':'ghost')+'" onclick="closeSheet();applyPickedDistrict(window._borderPick.prefix,window._borderPick.d1,window._borderPick.p,window._borderPick.info,false)">تثبيت في '+esc(districtLabel(dist))+' (إبقاء الحدود كما هي)</button>'
-        +'</div>');
-      return;
-    }
-    if(dist){
-      applyPickedDistrict(prefix,dist,p,info,false);
-    }else{
-      if(info)info.innerHTML='الإحداثيات: <span class="ltr">'+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م';
-      toast('التُقط موقعك الحالي بدقة '+fmt(Math.round(p.acc))+' م');
-    }
- 
+      open
