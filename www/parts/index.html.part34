@@ -1,4 +1,4 @@
-n('')
+        }).join('')
         +'<div class="sec-title">مواد سيارة '+esc(state.vanPick)+'</div>'
         +vanDetailHtml(state.vanPick)+exportBar('report');
     }
@@ -595,4 +595,4 @@ function savePlatformCompany(id){
   if(newLimit&&co.repsUsed>newLimit){platformToast('لا يمكن خفض الخطة: الشركة تستخدم '+fmt(co.repsUsed)+' مقعد مندوب والخطة الجديدة حدها '+fmt(newLimit));return;}
   if(!checkPhone('pCoPhone','هاتف الشركة',true))return;
   co.name=document.getElementById('pCoName').value.trim()||co.name;
-  co.sector=document.getElementById('pCoSector').value.trim()||co.sect
+  co.sector=document.getElementById('pCoSector').value.t

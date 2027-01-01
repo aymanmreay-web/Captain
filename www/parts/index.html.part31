@@ -1,4 +1,4 @@
-eturn [c.name,districtLabel(c.district),
+ame,districtLabel(c.district),
         {done:'مزار اليوم',closed:'مغلق — غير موجود',waiting:'بانتظار الزيارة',order:'طلب جديد',unvisited:'لم يُزر بعد'}[c.status]||c.status,
         gregDate(c.lastDays)];}),
       totals:[['زيارات الفترة',d.visits+' زيارة',1]],long:list.length>12};
@@ -628,4 +628,4 @@ function saveReturnFromInvoice(no){
   var m=matById(document.getElementById('retInvMat').value);
   var qty=parseInt(document.getElementById('retInvQty').value,10)||0;
   if(qty<=0){toast('أدخل كمية أكبر من صفر');return;}
-  var line=(inv.lineItems||[]).filter
+  var line=(inv.lineItems||[]).filter(function(

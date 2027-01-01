@@ -1,4 +1,11 @@
-'+fmt(Math.round(p.acc))+' م وصُنّف ضمن '+districtLabel(dist));
+ي '+districtLabel(dist)+' وعُدّل الحد ('+fmt(res.distance_m)+' م)');
+          else if(res&&res.queued_request)toast('ثُبّت الزبون في '+districtLabel(dist)+' وأُرسل طلب تعديل الحد للمدير');
+          else toast('ثُبّت الزبون في '+districtLabel(dist));
+        }).catch(function(){toast('ثُبّت الزبون في '+districtLabel(dist));});
+      return;
+    }
+  }
+  toast('التُقط موقعك الحالي بدقة '+fmt(Math.round(p.acc))+' م وصُنّف ضمن '+districtLabel(dist));
 }
 useMyLocation=function(prefix){
   prefix=prefix||'add';
@@ -551,7 +558,4 @@ function mapNotifications(){
   });
   /* طلبات الحسابات المعلقة تصل المدير كإشعار وإدارة من قسم الإدارة */
   if(state.viewRole==='manager'){
-    (DB.requests||[]).filter(function(r){return r.status==='pending';}).forEach(function(r){
-      notifications.unshift({id:9000+notifications.length,_requestUuid:r.id,critical:true,icon:'users',
-        title:'طلب حساب جديد',body:r.full_name+' — '+(r.requested_role==='supervisor'?'مشرف':'مندوب')+' بانتظار موافقتك',
-        when:timeLabel(r.created_at),read:false,target:'employees',customerId:nul
+    (DB.requ

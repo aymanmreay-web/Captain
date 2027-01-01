@@ -1,4 +1,4 @@
-(function(it){return it.mat===m.id;})[0];
+it){return it.mat===m.id;})[0];
   var price=line?line.price:m.consumer;
   var value=qty*price;
   inv.returnsValue=(inv.returnsValue||0)+value;
@@ -159,7 +159,7 @@ function visibleExceptions(){
 function renderPlans(){
   var h=tabsHtml([['template','قالب أسبوعي'],['dated','تنفيذ مؤرخ'],['exceptions','استثناءات العطل']],state.planTab,'setPlanTab');
   var planList=visiblePlans().filter(function(pl){return !state.planRepF||state.planRepF==='all'||pl.rep===state.planRepF;});
-  if(state.viewRole!=='rep')h+=field('المندوب',sel('planRepF',[['all','كل المندوبين في نطاقي']].concat(scopeRepNames().filter(function(n){return n!=='عمار';})),state.planRepF||'all',"state.planRepF=this.value;renderPlans()"));
+  if(state.viewRole!=='rep')h+=field('المندوب',sel('planRepF',[['all','كل المندوبين في نطاقي']].concat(scopeRepNames().filter(function(n){return !(state.viewRole==='supervisor'&&n===ME);})),state.planRepF||'all',"state.planRepF=this.value;renderPlans()"));
   if(state.planTab==='template'){
     h+=(planList.length?planList.map(function(pl){return planCard(pl);}).join(''):emptyState('plan','لا خطط لهذا المندوب بعد.'))
       +(can('managePlans')?'<button class="btn amber" onclick="createPlanSheet()">'+ic('plus',20)+' بناء خطة أسبوعية</button>'
@@ -501,7 +501,7 @@ function approveDayClose(){
 }
 /* معالج إغلاق اليوم للمندوب: عدّ نقد، تسليم عهدة، جرد سيارة سريع، تأكيد مزامنة، ملخص */
 function openDayCloseWizard(){
-  state.dayCloseWizard={step:1,counted:'',receiver:'عمار — المشرف',handed:false,van:{},syncOk:state.syncQueue===0&&!state.offline};
+  state.dayCloseWizard={step:1,counted:'',receiver:'المشرف',handed:false,van:{},syncOk:state.syncQueue===0&&!state.offline};
   renderDayCloseStep();
 }
 function dcNav(step,lastLabel){
@@ -526,7 +526,7 @@ function renderDayCloseStep(){
   }else if(w.step===2){
     h+='<div class="card">'+kv('المبلغ المسلم — النقد المعدود',money(Number(w.counted)||0))
       +kv('فرق العهدة المعلن',dayCloseVarianceBadge({variance:(Number(w.counted)||0)-d.expectedCash}))+'</div>'
-      +field('المستلم',sel('dcReceiver',['عمار — المشرف','أمين الصندوق','المدير العام'],w.receiver))
+      +field('المستلم',sel('dcReceiver',['المشرف','أمين الصندوق','المدير العام'],w.receiver))
       +'<div class="card">'+switchRow('تأكيد تسليم العهدة','سلّمت النقد المعدود للمستلم المحدد',w.handed,'toggleDayCloseHanded()')+'</div>'
       +dcNav(2,'التالي — جرد السيارة');
   }else if(w.step===3){
@@ -649,4 +649,4 @@ function agingBucketOf(c){
   }
   return AGING_BUCKETS[0];
 }
-function setAgingBucket(id){state.agingBucket=id;renderReports(
+function setAgingBucket(id){state.agingBucket=id;renderRe

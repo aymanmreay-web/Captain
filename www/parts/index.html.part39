@@ -1,4 +1,7 @@
-l,owner:ME});
+ests||[]).filter(function(r){return r.status==='pending';}).forEach(function(r){
+      notifications.unshift({id:9000+notifications.length,_requestUuid:r.id,critical:true,icon:'users',
+        title:'طلب حساب جديد',body:r.full_name+' — '+(r.requested_role==='supervisor'?'مشرف':'مندوب')+' بانتظار موافقتك',
+        when:timeLabel(r.created_at),read:false,target:'employees',customerId:null,owner:ME});
     });
   }
 }
@@ -142,11 +145,8 @@ renderLogin=function(){
     h+='<div dir="rtl" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
       +'<b style="font-size:15px">تسجيل الدخول</b>'
       +'<button class="linkbtn" onclick="state.authStep=\'welcome\';renderLogin()">رجوع</button></div>'
-      +'<div class="tabs compact" role="tablist">'
-      +'<button role="tab" class="'+(state.loginBy==='phone'?'on':'')+'" onclick="state.loginBy=\'phone\';renderLogin()">رقم الجوال</button>'
-      +'<button role="tab" class="'+(state.loginBy==='email'?'on':'')+'" onclick="state.loginBy=\'email\';renderLogin()">الإيميل</button></div>';
-    if(state.loginBy==='phone')h+=field('رقم الجوال',phoneInputHtml('loginPhone',''));
-    else h+=field('الإيميل','<input class="input ltr" id="loginEmail" type="email" autocomplete="email" placeholder="name@example.com">');
+      +'';
+    h+=field('الإيميل','<input class="input ltr" id="loginEmail" type="email" autocomplete="email" placeholder="name@example.com">');
     h+=field('كلمة المرور','<div class="rel"><input class="input" id="loginPass" type="password" autocomplete="current-password" aria-label="كلمة المرور"><button class="iconbtn light pass-eye" onclick="togglePass(\'loginPass\',this)" aria-label="إظهار كلمة المرور">'+ic('eye',20)+'</button></div>')
       +'<div class="switch-row"><div class="grow b700">تذكرني</div>'+switchHtml(state.remember!==false,'state.remember=!state.remember;this.classList.toggle(\'on\',state.remember)','تذكرني')+'</div>'
       +'<button class="btn amber" onclick="doLogin()">دخول</button>'
@@ -248,14 +248,10 @@ function validSyPhone(v){return /^09\d{8}$/.test(normalizeSyPhone(v));}
 doLogin=async function(){
   var pass=document.getElementById('loginPass').value;
   if(!pass){toast('أدخل كلمة المرور');return;}
-  var email;
-  if(state.loginBy==='phone'){
-    if(!checkPhone('loginPhone','رقم الجوال',true))return;
-    email=phoneToEmail(phoneValue('loginPhone'));
-  }else{
-    email=(document.getElementById('loginEmail').value||'').trim();
-    if(!email){toast('أدخل الإيميل');return;}
-  }
+  var email=(document.getElementById('loginEmail').value||'').trim();
+  /* انتقالي: حسابات الجوال القديمة لا تُقفل قبل ربط إيميل */
+  if(validSyPhone(email))email=phoneToEmail(normalizeSyPhone(email));
+  if(email.indexOf('@')<0){toast('أدخل إيميلًا صحيحًا');return;}
   try{
     toast('جارٍ تسجيل الدخول…');
     var d=await authFetch('token?grant_type=password',{email:email,password:pass});
@@ -677,13 +673,9 @@ saveVisit=function(){
     }
     enqueue('insert',{table:'visits',row:row},'زيارة '+c.name);
     var invUuid=luuid();
-    enqueue('rpc',{name:'create_invoice',onResult:'invoiceNumber',args:{p_customer:c._uuid,
+    enqueue('rpc',{name:'create_sale',onResult:'invoiceNumber',args:{p_customer:c._uuid,
       p_items:visitItems.map(function(it){var m=matById(it.mat);var u=unitOf(m,it.unit);return {item_id:m._uuid,item_unit_id:u._itemUnitUuid||null,quantity:it.qty,price_level:tierForCustomer(c)==='half'?'half_wholesale':tierForCustomer(c)};}),
-      p_client_uuid:invUuid,p_discount:0}},'فاتورة '+c.name);
-    if(pay!=='credit'){
-      enqueue('rpc',{name:'record_payment',onResult:'receiptNumber',args:{p_customer:c._uuid,p_amount:total,
-        p_method:pay==='cheque'?'check':pay,p_client_uuid:luuid()}},'قبض '+c.name);
-    }
+      p_client_uuid:invUuid,p_payment_uuid:luuid(),p_method:(pay==='credit'||pay==='cheque')?null:pay,p_paid:null}},'فاتورة '+c.name);
     visitItems.forEach(function(it){var m=matById(it.mat);m.van=Math.max(0,m.van-it.qty*unitFactorFor(m,it.unit));});
     note=note||'فاتورة بقيمة '+moneyText(total)+' — '+payById(pay).name;
   }else{
@@ -696,4 +688,12 @@ saveVisit=function(){
   c.status=r==='sold'||r==='noorder'?'done':r==='defer'?'waiting':'closed';
   c.lastDays=0;
   visitItems=null;state.proof=null;state.proofMatch=null;state.proofDistance=null;
-  afterSave('سُجلت الزيارة: '+labels
+  afterSave('سُجلت الزيارة: '+labels[r]+' — '+c.name);
+  back();back();
+};
+openInvoice=function(){
+  if(!state.invCustomerId&&customers.length)state.invCustomerId=customers[0].id;
+  go('invoice');
+};
+saveInvoice=function(){
+  var c=st

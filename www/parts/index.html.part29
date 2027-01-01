@@ -1,4 +1,4 @@
-l','طبقة الخريطة');
+قة الخريطة');
   function syncLayersBtn(){
     var sat=tileKind==='satellite';
     el.classList.toggle('tiles-sat',sat);
@@ -683,4 +683,5 @@ function renderProfile(){
     +kv('صاحب المحل',esc(c.owner))
     +kv('رقم الجوال','<span class="ltr">'+fmtPhone(c.phone)+'</span>')
     +kv('الإحداثيات','<span class="ltr">'+c.lat.toFixed(5)+', '+c.lon.toFixed(5)+'</span>')
-    +kv('يوم الزيارة المفضل',c.visitDa
+    +kv('يوم الزيارة المفضل',c.visitDay)
+   

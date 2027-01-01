@@ -171,12 +171,12 @@ function isUserEditingInput(){
 }
 function enqueue(kind,payload,label){
   var q=syncQueueItems();
-  var item={client_uuid:payload.client_uuid||(payload.row&&payload.row.client_uuid)||luuid(),kind:kind,payload:payload,label:label||kind,created_at:new Date().toISOString(),attempts:0,last_error:null};
+  var item={qid:luuid(),client_uuid:payload.client_uuid||(payload.row&&payload.row.client_uuid)||luuid(),kind:kind,payload:payload,label:label||kind,created_at:new Date().toISOString(),attempts:0,last_error:null};
   q.push(item);syncQueueSave(q);return item;
 }
 function isIdempotentConflict(item,err){
   if(!err||err.status!==409)return false;
-  if(item.kind==='rpc')return true;
+  if(item.kind==='rpc')return false;
   var msg=String((err.data&&(err.data.message||err.data.details))||err.message||'').toLowerCase();
   return msg.indexOf('client_uuid')>=0||msg.indexOf('duplicate key')>=0&&item.payload&&item.payload.row&&item.payload.row.client_uuid;
 }
@@ -220,7 +220,9 @@ async function syncQueueNow(manual){
   try{
     await flushTrackingPoints();
     var q=syncQueueItems();
+    q.forEach(function(x){if(!x.qid)x.qid=luuid();});syncQueueSave(q);
     var i=0;
+    var drop=function(id){q=syncQueueItems().filter(function(x){return x.qid!==id;});syncQueueSave(q);};
     while(i<q.length){
       var item=q[i];
       try{
@@ -233,28 +235,29 @@ async function syncQueueNow(manual){
           if(item.payload.onResult==='invoiceNumber'&&res&&res.invoice_number)state.lastInvoiceNumber=res.invoice_number;
           if(item.payload.onResult==='receiptNumber'&&res&&res.receipt_number)state.lastReceiptNumber=res.receipt_number;
         }
-        q.splice(i,1);done++;syncQueueSave(q);
+        drop(item.qid);done++;
       }catch(e){
-        if(isIdempotentConflict(item,e)){q.splice(i,1);done++;syncQueueSave(q);continue;}
+        if(isIdempotentConflict(item,e)){drop(item.qid);done++;continue;}
         item.attempts=(item.attempts||0)+1;item.last_error=e.message;
-        var fatal=(e.status>=400&&e.status<500&&e.status!==401&&e.status!==408&&e.status!==429)||item.attempts>=3;
+        var fatal=(e.status>=400&&e.status<500&&e.status!==401&&e.status!==408&&e.status!==429);
         if(fatal){
-          var dead=syncFailedItems();dead.unshift(item);syncFailedSave(dead.slice(0,50));
-          q.splice(i,1);movedDead++;syncQueueSave(q);
+          var dead=syncFailedItems();dead.unshift(item);syncFailedSave(dead);
+          drop(item.qid);movedDead++;
         }else{
-          syncQueueSave(q);failed++;i++;
+          q=syncQueueItems().map(function(x){return x.qid===item.qid?item:x;});syncQueueSave(q);failed++;break;
         }
       }
     }
   }finally{syncing=false;}
   state.offline=!navigator.onLine;
   if(done){state.lastSync='اليوم '+new Date().toTimeString().slice(0,5);lstore('captain-last-sync',state.lastSync);}
+  if(movedDead&&!manual)toast('رفض الخادم '+fmt(movedDead)+' عملية — راجع سجل الأخطاء');
   if(manual){
     if(movedDead)toast('تُركت '+fmt(movedDead)+' عملية فاشلة في سجل الأخطاء واستُمِرّ بالباقي');
     else toast(failed?('تعذّرت مزامنة عملية: '+((syncQueueItems()[0]||{}).last_error||'')):(done?('تمت مزامنة '+fmt(done)+' عملية'):'طابور المزامنة فارغ'));
   }
   /* لا نعيد تحميل القاعدة كاملة بسبب نقاط التتبع فقط، ولا نقطع الكتابة في النماذج */
-  if(done&&ctx&&liveReady&&!isUserEditingInput()){
+  if((done||movedDead)&&ctx&&liveReady&&!isUserEditingInput()){
     loadAll(false).then(function(){if(!isUserEditingInput()&&state.screen!=='tour'&&state.screen!=='map')renderScreen(state.screen);}).catch(function(){});
   }
   return {done:done,failed:failed,dead:movedDead};
@@ -1242,11 +1245,8 @@ renderLogin=function(){
     h+='<div dir="rtl" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
       +'<b style="font-size:15px">تسجيل الدخول</b>'
       +'<button class="linkbtn" onclick="state.authStep=\'welcome\';renderLogin()">رجوع</button></div>'
-      +'<div class="tabs compact" role="tablist">'
-      +'<button role="tab" class="'+(state.loginBy==='phone'?'on':'')+'" onclick="state.loginBy=\'phone\';renderLogin()">رقم الجوال</button>'
-      +'<button role="tab" class="'+(state.loginBy==='email'?'on':'')+'" onclick="state.loginBy=\'email\';renderLogin()">الإيميل</button></div>';
-    if(state.loginBy==='phone')h+=field('رقم الجوال',phoneInputHtml('loginPhone',''));
-    else h+=field('الإيميل','<input class="input ltr" id="loginEmail" type="email" autocomplete="email" placeholder="name@example.com">');
+      +'';
+    h+=field('الإيميل','<input class="input ltr" id="loginEmail" type="email" autocomplete="email" placeholder="name@example.com">');
     h+=field('كلمة المرور','<div class="rel"><input class="input" id="loginPass" type="password" autocomplete="current-password" aria-label="كلمة المرور"><button class="iconbtn light pass-eye" onclick="togglePass(\'loginPass\',this)" aria-label="إظهار كلمة المرور">'+ic('eye',20)+'</button></div>')
       +'<div class="switch-row"><div class="grow b700">تذكرني</div>'+switchHtml(state.remember!==false,'state.remember=!state.remember;this.classList.toggle(\'on\',state.remember)','تذكرني')+'</div>'
       +'<button class="btn amber" onclick="doLogin()">دخول</button>'
@@ -1348,14 +1348,10 @@ function validSyPhone(v){return /^09\d{8}$/.test(normalizeSyPhone(v));}
 doLogin=async function(){
   var pass=document.getElementById('loginPass').value;
   if(!pass){toast('أدخل كلمة المرور');return;}
-  var email;
-  if(state.loginBy==='phone'){
-    if(!checkPhone('loginPhone','رقم الجوال',true))return;
-    email=phoneToEmail(phoneValue('loginPhone'));
-  }else{
-    email=(document.getElementById('loginEmail').value||'').trim();
-    if(!email){toast('أدخل الإيميل');return;}
-  }
+  var email=(document.getElementById('loginEmail').value||'').trim();
+  /* انتقالي: حسابات الجوال القديمة لا تُقفل قبل ربط إيميل */
+  if(validSyPhone(email))email=phoneToEmail(normalizeSyPhone(email));
+  if(email.indexOf('@')<0){toast('أدخل إيميلًا صحيحًا');return;}
   try{
     toast('جارٍ تسجيل الدخول…');
     var d=await authFetch('token?grant_type=password',{email:email,password:pass});
@@ -1777,13 +1773,9 @@ saveVisit=function(){
     }
     enqueue('insert',{table:'visits',row:row},'زيارة '+c.name);
     var invUuid=luuid();
-    enqueue('rpc',{name:'create_invoice',onResult:'invoiceNumber',args:{p_customer:c._uuid,
+    enqueue('rpc',{name:'create_sale',onResult:'invoiceNumber',args:{p_customer:c._uuid,
       p_items:visitItems.map(function(it){var m=matById(it.mat);var u=unitOf(m,it.unit);return {item_id:m._uuid,item_unit_id:u._itemUnitUuid||null,quantity:it.qty,price_level:tierForCustomer(c)==='half'?'half_wholesale':tierForCustomer(c)};}),
-      p_client_uuid:invUuid,p_discount:0}},'فاتورة '+c.name);
-    if(pay!=='credit'){
-      enqueue('rpc',{name:'record_payment',onResult:'receiptNumber',args:{p_customer:c._uuid,p_amount:total,
-        p_method:pay==='cheque'?'check':pay,p_client_uuid:luuid()}},'قبض '+c.name);
-    }
+      p_client_uuid:invUuid,p_payment_uuid:luuid(),p_method:(pay==='credit'||pay==='cheque')?null:pay,p_paid:null}},'فاتورة '+c.name);
     visitItems.forEach(function(it){var m=matById(it.mat);m.van=Math.max(0,m.van-it.qty*unitFactorFor(m,it.unit));});
     note=note||'فاتورة بقيمة '+moneyText(total)+' — '+payById(pay).name;
   }else{
@@ -1823,18 +1815,14 @@ saveInvoice=function(){
     toast('هذه الفاتورة تتجاوز سقف دين العميل — السقف '+moneyText(c.credit)+' والرصيد بعدها '+moneyText(totalBalance(c)+(total-paid)));
     return;
   }
-  enqueue('rpc',{name:'create_invoice',onResult:'invoiceNumber',args:{p_customer:c._uuid,
+  enqueue('rpc',{name:'create_sale',onResult:'invoiceNumber',args:{p_customer:c._uuid,
     p_items:state.invItems.map(function(it){var m=matById(it.mat);var u=unitOf(m,it.unit);return {item_id:m._uuid,item_unit_id:u._itemUnitUuid||null,quantity:it.qty,price_level:tierForCustomer(c)==='half'?'half_wholesale':tierForCustomer(c)};}),
-    p_client_uuid:luuid(),p_discount:0}},'فاتورة '+c.name);
-  if(paid>0&&state.invPay!=='credit'){
-    enqueue('rpc',{name:'record_payment',onResult:'receiptNumber',args:{p_customer:c._uuid,p_amount:paid,
-      p_method:state.invPay==='cheque'?'check':state.invPay,p_client_uuid:luuid()}},'قبض '+c.name);
-  }
+    p_client_uuid:luuid(),p_payment_uuid:luuid(),p_method:(state.invPay==='credit'||state.invPay==='cheque'||paid<=0)?null:state.invPay,p_paid:paid}},'فاتورة '+c.name);
   state.invItems.forEach(function(it){var m=matById(it.mat);m.van=Math.max(0,m.van-it.qty*unitFactorFor(m,it.unit));});
   var itemsCopy=state.invItems.slice();
   state.invItems=null;
   afterSave(null);
-  openSheet('حُفظت الفاتورة',esc(c.name),
+  openSheet('الفاتورة بانتظار تأكيد الخادم',esc(c.name),
     '<div class="card">'+kv('الإجمالي',money(total))+kv('المدفوع',money(paid))+kv('المتبقي',money(total-paid))
     +kv('طريقة الدفع',payById(state.invPay).name)
     +kv('رقم الفاتورة',state.lastInvoiceNumber?'<span class="ltr">'+state.lastInvoiceNumber+'</span>':'يُمنح من الخادم عند المزامنة')+'</div>'
@@ -1846,6 +1834,7 @@ saveCollect=function(no){
   var amount=parseFloat((document.getElementById('collectAmount')||{}).value)||0;
   var method=(document.getElementById('collectMethod')||{}).value||'cash';
   if(!inv||amount<=0){toast('أدخل مبلغ القبض');return;}
+  if(method==='cheque'){toast('سجّل الشيك من شاشة الشيكات، ويُخصم عند تحصيله');return;}
   enqueue('rpc',{name:'record_payment',onResult:'receiptNumber',args:{p_customer:inv._customerUuid,
     p_amount:amount,p_method:method==='cheque'?'check':method,p_client_uuid:luuid(),p_invoice_id:inv._uuid||null}},'قبض '+inv.who);
   inv.paid=(inv.paid||0)+amount;
@@ -1859,7 +1848,7 @@ doCancelInvoice=function(no){
   var reason=(document.getElementById('cancelReason')||{}).value||'';
   if(inv&&inv._uuid)enqueue('rpc',{name:'cancel_invoice',args:{p_invoice:inv._uuid,p_reason:reason||null}},'إلغاء فاتورة '+no);
   if(inv){inv.status='cancelled';inv.cancelledBy=ME;inv.cancelReason=reason;}
-  closeSheet();afterSave('أُلغيت الفاتورة '+fmt(no)+' وعُكس أثرها المخزني والمالي');
+  closeSheet();afterSave('أُرسل إلغاء الفاتورة '+fmt(no)+' — بانتظار تأكيد الخادم');
   renderScreen(state.screen);
 };
 saveReturnFromInvoice=function(no){
@@ -1870,7 +1859,7 @@ saveReturnFromInvoice=function(no){
   var docId=luuid();
   if(m)enqueue('rpc',{name:'create_customer_return',args:{p_customer:inv._customerUuid,p_invoice:inv._uuid,
     p_items:[{item_id:m._uuid,quantity:qty,unit_price:m.half,condition:'good'}],p_note:'مرتجع من فاتورة',p_client_uuid:docId}},'مرتجع '+inv.who);
-  closeSheet();afterSave('سُجل المرتجع من فاتورة '+inv.who);
+  closeSheet();afterSave('أُرسل مرتجع '+inv.who+' — بانتظار تأكيد الخادم');
   renderScreen(state.screen);
 };
 function ensureUnitRow(name){
@@ -2420,52 +2409,10 @@ rejectRequest=async function(id){
 };
 saveAccount=async function(){
   if(!can('createAccounts')){denyPerm('createAccounts');return;}
-  var name=document.getElementById('acctName').value.trim();
-  if(!name){toast('أدخل الاسم الكامل');return;}
-  if(!checkPhone('acctPhone','رقم الجوال',true))return;
-  var role=document.getElementById('acctRole').value;
-  var secId=document.getElementById('acctSection').value;
-  var pass=document.getElementById('acctPass').value;
-  if(pass.length<6){toast('كلمة المرور المؤقتة 6 أحرف فأكثر');return;}
-  var phone=phoneValue('acctPhone');
-  var joinCode=(COMPANY&&COMPANY.joinCode)||(ctx&&ctx.join_code)||(ctx&&ctx.company&&ctx.company.join_code)||'';
-  if(!joinCode){toast('فعّل أو أنشئ كود انضمام لشركتك أولاً من إعدادات الموظفين');return;}
-  var managerSession=session;
-  try{
-    toast('جارٍ إنشاء حساب الموظف…');
-    var empEmail=phoneToEmail(phone);
-    var d=await authFetch('signup',{email:empEmail,password:pass,data:{full_name:name,phone:phone}});
-    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في Supabase — عطّل Confirm email أو اطلب من الموظف التسجيل بكود الشركة ('+joinCode+')');
-    session=sessionFromAuth(d);
-    var reqRes=await rpc('request_account_by_code',{p_join_code:joinCode,p_full_name:name,p_phone:phone,p_email:empEmail,
-      p_requested_role:role==='supervisor'?'supervisor':'representative'});
-    session=managerSession;saveSession(managerSession);
-    var reqId=reqRes&&reqRes.id;
-    if(!reqId){
-      var reqs=await rest('account_requests','select=id&company_id=eq.'+ctx.company_id+'&status=eq.pending&order=created_at.desc&limit=5');
-      reqId=reqs&&reqs[0]&&reqs[0].id;
-    }
-    var secRow=SECTIONS.filter(function(s){return s.id===secId;})[0];
-    var appRole=role==='supervisor'?'supervisor':'representative';
-    var appSec=secRow?secRow._uuid:null;
-    if(reqId){
-      try{
-        await rpc('approve_account_request',{p_request:reqId,p_role_code:appRole,p_section_id:appSec,p_phone:phone});
-      }catch(e4){
-        var msg=String((e4&&e4.rawMessage)||(e4&&e4.message)||'');
-        if(e4&&e4.status===404||msg.indexOf('PGRST202')>=0||msg.indexOf('schema cache')>=0){
-          await rpc('approve_account_request',{p_request:reqId,p_role_code:appRole,p_section_id:appSec});
-        }else{throw e4;}
-      }
-    }
-    toast('أُنشئ حساب '+name+' — يدخل برقم جواله وكلمة المرور المؤقتة');
-    await loadAll(false);refreshRoleNumbers();
-    back();
-  }catch(e){
-    toast('تعذّر إنشاء الحساب: '+e.message);
-  }finally{
-    session=managerSession;saveSession(managerSession);
-  }
+  var code=(COMPANY&&COMPANY.joinCode)||(ctx&&ctx.join_code)||(ctx&&ctx.company&&ctx.company.join_code)||'';
+  if(!code){toast('فعّل كود انضمام لشركتك أولاً من إعدادات الموظفين');return;}
+  openSheet('دعوة موظف','',
+    '<div dir="rtl" class="card"><p class="para">أرسل هذا الكود للموظف: <b class="ltr">'+esc(code)+'</b><br>يسجّل بإيميله أو بحساب <bdi>Google</bdi> ويختار «الانضمام بكود الشركة»، ثم توافق على طلبه وتحدد دوره وقسمه.</p></div>');
 };
 toggleAccountActive=function(name){
   var r=reps.filter(function(x){return x.name===name;})[0];
@@ -2984,3 +2931,49 @@ visibleCustomers=function(list){
   ].join('\n');
   document.head.appendChild(css);
 })();
+
+/* ===== تنقل ورئيسية بحسب مهمة كل دور ===== */
+navItems=function(){
+  var r=state.viewRole;
+  function n(id,label,icon,fn,center){return {id:id,label:label,icon:icon,fn:fn,center:center};}
+  var home=n('home',r==='manager'?'الملخص':'يومي','home',"goRoot('home')");
+  var cust=n('customers','العملاء','users',"goRoot('customers')");
+  var map=n('map','الخريطة','map',"goRoot('map')",true);
+  var more=n('more','المزيد','more',"goRoot('more')");
+  NAV_PARENT.fin=NAV_PARENT.wh=NAV_PARENT.stock='more';
+  if(r==='manager'){
+    delete NAV_PARENT.fin;delete NAV_PARENT.wh;NAV_PARENT.stock='wh';
+    return [home,n('fin','المبيعات','wallet',"go('fin')"),n('mgmt','الإدارة','building',"go('mgmt')",true),n('wh','المخزون','box',"go('wh')"),more];
+  }
+  if(r==='supervisor')return [home,n('reps','فريقي','users',"openReps('team')"),map,cust,more];
+  delete NAV_PARENT.stock;
+  return [home,cust,map,n('stock','سيارتي','truck',"openStock('van')"),more];
+};
+var _roleHome=renderHome;
+renderHome=function(){
+  _roleHome();
+  var body=document.getElementById('homeBody');if(!body)return;
+  var grid=body.querySelector('.action-grid');
+  if(grid){var t=grid.previousElementSibling;if(t&&t.classList.contains('sec-title'))t.remove();grid.remove();}
+  var tasks={
+    rep:[['route','ابدأ جولتي','خطة اليوم والتتبع',"go('tour')"],['receipt','فاتورة جديدة','بيع وقبض',"openInvoice()"],['wallet','إغلاق يومي','النقد والجرد والمزامنة',"openDayCloseWizard()"]],
+    supervisor:[['users','متابعة فريقي','من في جولة ومن لم يبدأ',"openReps('follow')"],['plan','خطط التوزيع','خطة كل مندوب',"go('plans')"],['truck','طلبيات التحميل','سيارات فريقي',"openStock('orders')"]],
+    manager:[['users','طلبات الانضمام والموظفون','الموافقة وتحديد الدور',"go('employees')"],['truck','طلبيات التحميل','اعتماد أو رفض',"openStock('orders')"],['plan','خطط التوزيع','الأحياء والمندوبون',"go('plans')"],['shield','البيع بالسالب','سماح أو منع',"stockRuleSheet()"]]
+  }[state.viewRole]||[];
+  body.insertAdjacentHTML('afterbegin','<div class="sec-title">مهامي</div><div class="action-grid">'+tasks.map(function(x){
+    return '<button class="action-tile" onclick="'+x[3]+'"><span class="tile-icon">'+ic(x[0],22)+'</span><span class="grow"><span class="t">'+x[1]+'</span><span class="s">'+x[2]+'</span></span></button>';
+  }).join('')+'</div>');
+};
+async function stockRuleSheet(){
+  try{
+    var r=await rest('company_settings','select=block_negative_stock&company_id=eq.'+ctx.company_id);
+    var on=!!(r&&r[0]&&r[0].block_negative_stock);
+    openSheet('البيع بالسالب','',
+      '<div dir="rtl" class="card"><p class="para">الحالة: <b>'+(on?'ممنوع':'مسموح')+'</b><br>قبل المنع اجرد المستودع والسيارات، وإلا سيُرفض بيع المواد التي رصيدها المسجل لا يكفي.</p></div>'
+      +'<button class="btn primary" onclick="setStockRule('+(!on)+')">'+(on?'السماح بالسالب':'منع السالب')+'</button>');
+  }catch(e){toast('تعذّر قراءة الإعداد: '+e.message);}
+}
+async function setStockRule(on){
+  try{await rpc('set_block_negative_stock',{p_on:on});closeSheet();toast(on?'مُنع البيع بالسالب':'سُمح بالبيع بالسالب');}
+  catch(e){toast('تعذّر الحفظ: '+e.message);}
+}

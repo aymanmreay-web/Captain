@@ -1,4 +1,4 @@
-visor'?teamRepNames().concat(['عمار']):[ME];
+mes().concat([ME]):[ME];
   return expensesLog.filter(function(e){return names.indexOf(e.by)>-1;});
 }
 function renderMore(){
@@ -33,7 +33,7 @@ function renderDist(){
   document.getElementById('distBody').innerHTML=
     deptGroup('map','الميدان والخرائط',[
       deptItem('map','الخريطة','شوارع وقمر صناعي وحدود الحي وعملاؤه وتغطيته',"goRoot('map')"),
-      deptItem('pin','الأحياء والمناطق','أقسام المدينة وأحياؤها وحمص القديمة',"go('districts')"),
+      role==='rep'?null:deptItem('pin','الأحياء والمناطق','أقسام المدينة وأحياؤها وحمص القديمة',"go('districts')"),
       deptItem('plan','خطط التوزيع',role==='rep'?'خطتي الأسبوعية وتنفيذها المؤرخ':'قالب أسبوعي وتنفيذ مؤرخ واستثناءات عطل',"go('plans')"),
       deptItem('route',role==='rep'?'جولتي والتتبع':'الجولات والتتبع','تتبع لحظي وتغطية شوارع وتلوين تلقائي ويدوي',"go('tour')")
     ])
@@ -285,7 +285,7 @@ function renderMgmt(){
 }
 function scopedEmployees(){
   if(state.viewRole==='manager')return reps.slice();
-  if(state.viewRole==='supervisor')return reps.filter(function(r){return r.name==='عمار'||teamRepNames().indexOf(r.name)>-1;});
+  if(state.viewRole==='supervisor')return reps.filter(function(r){return r.name===ME||teamRepNames().indexOf(r.name)>-1;});
   return [];
 }
 function renderEmployees(){
@@ -656,4 +656,4 @@ function drawMap(elId,district,opts){
   var layersBtn=document.createElement('button');
   layersBtn.type='button';
   layersBtn.className='map-layers-btn';
-  layersBtn.setAttribute('aria-labe
+  layersBtn.setAttribute('aria-label','طب

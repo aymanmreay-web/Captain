@@ -1,5 +1,4 @@
-y)
-    +kv('آخر زيارة',gregDate(c.lastDays))
+ +kv('آخر زيارة',gregDate(c.lastDays))
     +kv('أُنشئ بواسطة',personRoleLabel(c.createdBy)+' '+esc(c.createdBy))
     +'</div>'
     +'<div class="btn-row"><a class="btn ghost" href="tel:+963'+phoneDigits(c.phone).slice(1)+'">'+ic('phone',18)+' اتصال</a>'
@@ -234,7 +233,7 @@ function scanException(kind){
   }else if(kind==='approved'){
     openSheet('زيارة بلا مسح','تتطلب موافقة مشرف وسببًا مكتوبًا',
       field('سبب عدم المسح','<input class="input" id="noScanReason" placeholder="مثال: الكاميرا معطلة">')
-      +field('المشرف الموافق',sel('noScanApprover',reps.filter(function(r){return r.role==='supervisor'||r.role==='manager';}).map(function(r){return r.name;}),'عمار'))
+      +field('المشرف الموافق',sel('noScanApprover',reps.filter(function(r){return r.role==='supervisor'||r.role==='manager';}).map(function(r){return r.name;}),ME))
       +'<button class="btn primary" onclick="approveNoScan()">طلب الموافقة والمتابعة</button>');
   }else if(kind==='closed'){
     state.visitResult='closed';
@@ -609,4 +608,4 @@ function reportDocData(tab){
     return {title:'الزيارات',period:period,scope:scope,
       inds:[[d.visits,'زيارة منجزة في النطاق'],[fmt(list.filter(function(c){return c.status==='done';}).length),'عميلًا مزارًا اليوم'],[fmt(list.length),'عميلًا في النطاق']],
       cols:[{t:'العميل'},{t:'الحي'},{t:'الحالة'},{t:'آخر زيارة'}],
-      rows:list.map(function(c){r
+      rows:list.map(function(c){return [c.n

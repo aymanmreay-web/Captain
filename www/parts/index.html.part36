@@ -1,4 +1,5 @@
-+'،\nفاتورتكم رقم '+inv.no+' من '+COMPANY.name+' بتاريخ '+inv.date+':\n'+lines
+.qty)+' '+m.unit+' = '+moneyText(it.qty*it.price);}).join('\n');
+ var text='مرحبًا '+(c?c.owner:inv.who)+'،\nفاتورتكم رقم '+inv.no+' من '+COMPANY.name+' بتاريخ '+inv.date+':\n'+lines
   +'\nالإجمالي: '+moneyText(inv.total)+'\nالمدفوع: '+moneyText(inv.paid||0)+'\nالمتبقي: '+moneyText(invRemaining(inv))
   +'\nشكرًا لتعاملكم معنا.\n'+COMPANY.name;
  waShareSheet('مشاركة الفاتورة واتساب',inv.who,c?c.phone:'',text);
@@ -707,5 +708,4 @@ function auditReportHtml(){
  var h=scopeLine()
   +'<div class="flt-grid">'
   +field('نوع التغيير',sel('auditFilter2',[['all','كل التغييرات'],['price','الأسعار'],['credit','سقوف الدين'],['perm','الصلاحيات'],['invoice','الفواتير']],state.auditFilter,"state.auditFilter=this.value;renderReports()"))
-  +field('الفاعل',sel('auditActor',[['all','كل الفاعلين']].concat(actors),state.auditActor,"state.auditActor=this.value;renderReports()"))
-  +field('الشدة',sel('auditSev',[['all','كل الشدات'],['
+  +field('الفاعل',sel('auditActor',[['all','كل الفاعلين']].concat(actors),state.auditActor

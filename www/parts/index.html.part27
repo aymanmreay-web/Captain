@@ -54,7 +54,7 @@ var proofLog={noProof:[],far:[]};
 var notifications=[];
 function visibleNotifications(){
   if(state.viewRole==='manager')return notifications.slice();
-  var names=state.viewRole==='supervisor'?teamRepNames().concat(['عمار']):[ME];
+  var names=state.viewRole==='supervisor'?teamRepNames().concat([ME]):[ME];
   return notifications.filter(function(n){return names.indexOf(n.owner)>-1;});
 }
 var PERMISSIONS=[
@@ -122,10 +122,10 @@ function can(perm){
 }
 function denyPerm(perm){toast('لا تملك صلاحية «'+permById(perm).name+'» — تُفعَّل من جدول الصلاحيات في إدارة الشركة');}
 /* نطاق كل دور داخل الشركة الواحدة: المدير الشركة كاملة، المشرف فريقه، المندوب نفسه */
-function teamRepNames(){return reps.filter(function(r){return r.supervisor==='عمار'&&r.role==='rep';}).map(function(r){return r.name;});}
+function teamRepNames(){return reps.filter(function(r){return r.supervisor===ME&&r.role==='rep';}).map(function(r){return r.name;});}
 function scopeRepNames(){
   if(state.viewRole==='manager')return reps.filter(function(r){return r.role==='rep';}).map(function(r){return r.name;});
-  if(state.viewRole==='supervisor')return teamRepNames().concat(['عمار']);
+  if(state.viewRole==='supervisor')return teamRepNames().concat([ME]);
   return [ME];
 }
 function scopeLabel(){
@@ -434,7 +434,7 @@ function sendReset(){
 /* ===== الرئيسية ===== */
 function identity(){
   if(state.viewRole==='manager')return {name:'أيمن',role:'manager',sub:'الشركة كاملة — '+COMPANY.city};
-  if(state.viewRole==='supervisor')return {name:'عمار',role:'supervisor',sub:'فريقي في '+COMPANY.city};
+  if(state.viewRole==='supervisor')return {name:ME,role:'supervisor',sub:'فريقي في '+COMPANY.city};
   return {name:ME,role:'rep',sub:secById('east').name};
 }
 function roleNumbers(){return ROLE_NUMBERS[state.viewRole].today;}
@@ -638,4 +638,4 @@ function scopedOrders(){
 }
 function visibleExpenses(){
   if(state.viewRole==='manager')return expensesLog.slice();
-  var names=state.viewRole==='super
+  var names=state.viewRole==='supervisor'?teamRepNa

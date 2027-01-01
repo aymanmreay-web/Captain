@@ -1,45 +1,4 @@
-eSheet()">فهمت</button>');
-};
-saveRepSettings=function(name){
-  var r=reps.filter(function(x){return x.name===name;})[0];
-  var secEl=document.getElementById('repSection'),modeEl=document.getElementById('repTourMode'),supEl=document.getElementById('repSupervisor');
-  if(r&&r._uuid){
-    var row={};
-    if(secEl){var secRow=SECTIONS.filter(function(s){return s.id===secEl.value;})[0];row.section_id=secRow?secRow._uuid:null;r.section=secEl.value;}
-    if(modeEl){row.tour_mode=modeEl.value==='plan'?'fixed_plans':'free_in_section';r.tourMode=modeEl.value;}
-    if(Object.keys(row).length)enqueue('patch',{table:'profiles',filter:'id=eq.'+r._uuid,row:row},'إعدادات '+name);
-    if(supEl&&supEl.value){
-      enqueue('insert',{table:'supervisor_representatives',row:{company_id:ctx.company_id,
-        supervisor_id:repUuidByName(supEl.value),representative_id:r._uuid,assigned_by:ctx.profile_id}},'إشراف '+name);
-      r.supervisor=supEl.value;
-    }
-  }
-  closeSheet();afterSave('حُفظت إعدادات '+name);renderScreen(state.screen);
-};
-togglePerm=function(id){
-  state.perms[state.permRole][id]=!state.perms[state.permRole][id];
-  var code=PERM_CODE_BY_MOCK[id];
-  var roleCode=state.permRole==='supervisor'?'supervisor':'representative';
-  var roleRow=(DB.roles||[]).filter(function(r){return r.code===roleCode;})[0];
-  var permRow=(DB.permissions||[]).filter(function(p){return p.code===code;})[0];
-  if(roleRow&&permRow){
-    enqueue('upsert',{table:'role_permissions',onConflict:'company_id,role_id,permission_id',
-      row:{company_id:ctx.company_id,role_id:roleRow.id,permission_id:permRow.id,
-        is_granted:state.perms[state.permRole][id],updated_by:ctx.profile_id}},'صلاحية '+permById(id).name);
-  }
-  afterSave(null);
-  renderScreen(state.screen);
-};
-toggleSection=function(id){
-  state.enabledSections[id]=state.enabledSections[id]===false?true:false;
-  lstore('captain-enabled-sections',state.enabledSections);
-  renderScreen(state.screen);
-};
-saveCompanySettings=function(){
-  var name=document.getElementById('coName').value.trim()||COMPANY.name;
-  var sector=document.getElementById('coSector').value.trim();
-  var address=document.getElementById('coAddress').value.trim();
-  var prefix=document.getElementById('coPrefix').value.trim()||COMPANY.invPrefix;
+tElementById('coPrefix').value.trim()||COMPANY.invPrefix;
   enqueue('patch',{table:'companies',filter:'id=eq.'+ctx.company_id,row:{name:name,address:address||null}},'بيانات الشركة');
   enqueue('upsert',{table:'company_settings',onConflict:'company_id',
     row:{company_id:ctx.company_id,invoice_number_prefix:prefix,updated_by:ctx.profile_id}},'إعدادات الشركة');
@@ -505,6 +464,51 @@ visibleCustomers=function(list){
   document.head.appendChild(css);
 })();
 
+/* ===== تنقل ورئيسية بحسب مهمة كل دور ===== */
+navItems=function(){
+  var r=state.viewRole;
+  function n(id,label,icon,fn,center){return {id:id,label:label,icon:icon,fn:fn,center:center};}
+  var home=n('home',r==='manager'?'الملخص':'يومي','home',"goRoot('home')");
+  var cust=n('customers','العملاء','users',"goRoot('customers')");
+  var map=n('map','الخريطة','map',"goRoot('map')",true);
+  var more=n('more','المزيد','more',"goRoot('more')");
+  NAV_PARENT.fin=NAV_PARENT.wh=NAV_PARENT.stock='more';
+  if(r==='manager'){
+    delete NAV_PARENT.fin;delete NAV_PARENT.wh;NAV_PARENT.stock='wh';
+    return [home,n('fin','المبيعات','wallet',"go('fin')"),n('mgmt','الإدارة','building',"go('mgmt')",true),n('wh','المخزون','box',"go('wh')"),more];
+  }
+  if(r==='supervisor')return [home,n('reps','فريقي','users',"openReps('team')"),map,cust,more];
+  delete NAV_PARENT.stock;
+  return [home,cust,map,n('stock','سيارتي','truck',"openStock('van')"),more];
+};
+var _roleHome=renderHome;
+renderHome=function(){
+  _roleHome();
+  var body=document.getElementById('homeBody');if(!body)return;
+  var grid=body.querySelector('.action-grid');
+  if(grid){var t=grid.previousElementSibling;if(t&&t.classList.contains('sec-title'))t.remove();grid.remove();}
+  var tasks={
+    rep:[['route','ابدأ جولتي','خطة اليوم والتتبع',"go('tour')"],['receipt','فاتورة جديدة','بيع وقبض',"openInvoice()"],['wallet','إغلاق يومي','النقد والجرد والمزامنة',"openDayCloseWizard()"]],
+    supervisor:[['users','متابعة فريقي','من في جولة ومن لم يبدأ',"openReps('follow')"],['plan','خطط التوزيع','خطة كل مندوب',"go('plans')"],['truck','طلبيات التحميل','سيارات فريقي',"openStock('orders')"]],
+    manager:[['users','طلبات الانضمام والموظفون','الموافقة وتحديد الدور',"go('employees')"],['truck','طلبيات التحميل','اعتماد أو رفض',"openStock('orders')"],['plan','خطط التوزيع','الأحياء والمندوبون',"go('plans')"],['shield','البيع بالسالب','سماح أو منع',"stockRuleSheet()"]]
+  }[state.viewRole]||[];
+  body.insertAdjacentHTML('afterbegin','<div class="sec-title">مهامي</div><div class="action-grid">'+tasks.map(function(x){
+    return '<button class="action-tile" onclick="'+x[3]+'"><span class="tile-icon">'+ic(x[0],22)+'</span><span class="grow"><span class="t">'+x[1]+'</span><span class="s">'+x[2]+'</span></span></button>';
+  }).join('')+'</div>');
+};
+async function stockRuleSheet(){
+  try{
+    var r=await rest('company_settings','select=block_negative_stock&company_id=eq.'+ctx.company_id);
+    var on=!!(r&&r[0]&&r[0].block_negative_stock);
+    openSheet('البيع بالسالب','',
+      '<div dir="rtl" class="card"><p class="para">الحالة: <b>'+(on?'ممنوع':'مسموح')+'</b><br>قبل المنع اجرد المستودع والسيارات، وإلا سيُرفض بيع المواد التي رصيدها المسجل لا يكفي.</p></div>'
+      +'<button class="btn primary" onclick="setStockRule('+(!on)+')">'+(on?'السماح بالسالب':'منع السالب')+'</button>');
+  }catch(e){toast('تعذّر قراءة الإعداد: '+e.message);}
+}
+async function setStockRule(on){
+  try{await rpc('set_block_negative_stock',{p_on:on});closeSheet();toast(on?'مُنع البيع بالسالب':'سُمح بالبيع بالسالب');}
+  catch(e){toast('تعذّر الحفظ: '+e.message);}
+}
 </script>
 </body>
 </html>

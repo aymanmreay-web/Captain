@@ -1,4 +1,4 @@
-);}
+ports();}
 function agingReportHtml(){
   var debtors=agingDebtors();
   var total=debtors.reduce(function(a,c){return a+(viewBalance(c)||0);},0);
@@ -353,8 +353,8 @@ function renderReps(){
   if(subEl)subEl.textContent=teamMode?'تعيينات الأقسام ونقل الإشراف ووضع الجولة':'حالة الجولات والمواقع والزيارات والمبيعات اليوم';
   var q=state.repQuery.trim();
   var list=reps.filter(function(r){
-    if(state.viewRole==='rep'&&r.name!==ME&&r.name!=='عمار')return false;
-    if(state.viewRole==='supervisor'&&r.name!=='عمار'&&teamRepNames().indexOf(r.name)<0)return false;
+    if(state.viewRole==='rep'&&r.name!==ME&&r.role!=='supervisor')return false;
+    if(state.viewRole==='supervisor'&&r.role!=='supervisor'&&teamRepNames().indexOf(r.name)<0)return false;
     if(state.repTab==='tour'&&r.status.indexOf('جولة')<0)return false;
     if(state.repTab==='idle'&&r.status.indexOf('لم يبدأ')<0)return false;
     if(q&&r.name.indexOf(q)<0)return false;
@@ -439,7 +439,7 @@ function saveAccount(){
   var secId=document.getElementById('acctSection').value;
   reps.push({name:name,section:role==='rep'?secId:'all',
     tourMode:document.getElementById('acctTourMode').value,role:role,status:'لم يبدأ اليوم',online:false,
-    visits:'0 / 0',sales:0,loc:'المستودع',supervisor:role==='supervisor'?'أيمن':(secId==='rnorth'||secId==='rsouth'?'محمد العلي':'عمار'),since:'منذ '+gregDate(0),active:true,phone:phoneValue('acctPhone')});
+    visits:'0 / 0',sales:0,loc:'المستودع',supervisor:role==='supervisor'?'أيمن':(secId==='rnorth'||secId==='rsouth'?'محمد العلي':ME),since:'منذ '+gregDate(0),active:true,phone:phoneValue('acctPhone')});
   if(role==='rep')COMPANY.repsUsed++;
   PEOPLE[name]={role:role};
   queueSync(1);
@@ -492,4 +492,3 @@ function renderStock(){
             +'<span class="grow"><span class="t sm">سيارة '+esc(r)+'</span>'
             +'<span class="s">'+fmt(vanUnits(r))+' وحدة — قيمتها '+moneyText(vanValueOf(r))+'<br>حُمّل عليها اليوم '+fmt(todayQty)+' وحدة</span></span>'
             +(state.vanPick===r?badge('معروضة','amber'):ic('chev',20))+'</button>';
-        }).joi

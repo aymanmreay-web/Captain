@@ -1,4 +1,4 @@
-or;
+rim()||co.sector;
   co.city=document.getElementById('pCoCity').value;
   co.address=document.getElementById('pCoAddress').value.trim()||co.address;
   co.manager=document.getElementById('pCoManager').value.trim()||co.manager;
@@ -144,7 +144,7 @@ function reportHeaderHtml(branch){
 }
 /* اتجاه أسباب لم يطلب عبر الزمن والحي والمندوب */
 function noorderData(){
- var repsScope=state.viewRole==='rep'?[ME]:scopeRepNames().filter(function(n){return n!=='عمار';});
+ var repsScope=state.viewRole==='rep'?[ME]:scopeRepNames().filter(function(n){return !(state.viewRole==='supervisor'&&n===ME);});
  var rep=state.noorderRep!=='all'&&repsScope.indexOf(state.noorderRep)>-1?state.noorderRep:'all';
  var dist=state.noorderDistrict;
  var periods=state.noorderPeriod==='months'?4:6;
@@ -158,7 +158,7 @@ function noorderData(){
  }).sort(function(a,b){return b.total-a.total;});
 }
 function noorderReportHtml(){
- var repsScope=state.viewRole==='rep'?[ME]:scopeRepNames().filter(function(n){return n!=='عمار';});
+ var repsScope=state.viewRole==='rep'?[ME]:scopeRepNames().filter(function(n){return !(state.viewRole==='supervisor'&&n===ME);});
  var data=noorderData();
  var total=data.reduce(function(a,d){return a+d.vals[d.vals.length-1];},0);
  var top=data[0];
@@ -405,7 +405,7 @@ function coverageTrendHtml(){
 }
 /* أداء مندوب مقارن بعدل */
 function fairRows(){
- var names=state.viewRole==='rep'?[ME]:scopeRepNames().filter(function(n){return n!=='عمار';});
+ var names=state.viewRole==='rep'?[ME]:scopeRepNames().filter(function(n){return !(state.viewRole==='supervisor'&&n===ME);});
  var mult=state.fairPeriod==='month'?4:1;
  return names.map(function(name){
    var r=reps.filter(function(x){return x.name===name;})[0]||{};
@@ -548,5 +548,4 @@ function copyWaText(){
 function whatsappInvoice(no){
  var inv=invByNo(no);if(!inv)return;
  var c=inv.customerId?custById(inv.customerId):null;
- var lines=(inv.lineItems||[]).map(function(it){var m=matById(it.mat);return '- '+m.name+' × '+fmt(it.qty)+' '+m.unit+' = '+moneyText(it.qty*it.price);}).join('\n');
- var text='مرحبًا '+(c?c.owner:inv.who)
+ var lines=(inv.lineItems||[]).map(function(it){var m=matById(it.mat);return '- '+m.name+' × '+fmt(it
