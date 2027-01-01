@@ -2873,19 +2873,10 @@ savePlan=function(){
   if(!picked.length){toast('اختر حيًا واحدًا على الأقل للخطة');return;}
   var dayName=document.getElementById('planDay').value;
   var planId=luuid();
-  enqueue('insert',{table:'distribution_plans',row:{id:planId,company_id:ctx.company_id,name:name,
-    representative_id:repUuid,section_id:secUuid,
-    weekday:WEEK_DAYS.indexOf(dayName),status:'approved',created_by:ctx.profile_id}},'خطة '+name);
-  var custCount=0;
-  picked.forEach(function(p,i){
-    enqueue('insert',{table:'plan_neighborhoods',row:{company_id:ctx.company_id,plan_id:planId,
-      neighborhood_id:p.id,sort_order:i+1}},'حي خطة '+p.name);
-    (DB.customers||[]).filter(function(c){return c.neighborhood_id===p.id;}).forEach(function(c,j){
-      custCount++;
-      enqueue('insert',{table:'plan_customers',row:{company_id:ctx.company_id,plan_id:planId,
-        customer_id:c.id,sort_order:(j+1)*10,added_by:ctx.profile_id}},'عميل خطة '+c.name);
-    });
-  });
+  var custCount=(DB.customers||[]).filter(function(c){return picked.some(function(p){return p.id===c.neighborhood_id;});}).length;
+  enqueue('rpc',{name:'create_distribution_plan',args:{p_name:name,p_representative_id:repUuid,
+    p_section_id:secUuid,p_weekday:WEEK_DAYS.indexOf(dayName),
+    p_neighborhood_ids:picked.map(function(p){return p.id;})}},'خطة '+name);
   var secRow=SECTIONS.filter(function(s){return s._uuid===secUuid;})[0]||{};
   var repRow=reps.filter(function(r){return r._uuid===repUuid;})[0]||{};
   plans.unshift({id:plans.length+1,_uuid:planId,name:name,day:dayName,rep:repRow.name||ME,
