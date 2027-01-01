@@ -593,9 +593,9 @@ function mapLiveData(){
     'الرقة':[35.9528,39.0088],'الحسكة':[36.5025,40.7477],'درعا':[32.6253,36.1051],
     'السويداء':[32.7089,36.5695],'القنيطرة':[33.1256,35.8241]
   };
-  var allowedGovs=opCities.length?opCities:Object.keys(GOV_CENTERS);
+  var allowedGovs=opCities.length?opCities:(cityName?[cityName]:[]);
   CITIES=allowedGovs.filter(function(g){return GOV_CENTERS[g];}).map(function(g){return [g,GOV_CENTERS[g][0],GOV_CENTERS[g][1]];});
-  if(!CITIES.length)CITIES=Object.keys(GOV_CENTERS).map(function(g){return [g,GOV_CENTERS[g][0],GOV_CENTERS[g][1]];});
+  if(!CITIES.length&&cityName&&GOV_CENTERS[cityName])CITIES=[[cityName,GOV_CENTERS[cityName][0],GOV_CENTERS[cityName][1]]];
 
   var secRows=(DB.sections||[]).filter(function(s){return !s.company_id||s.company_id===ctx.company_id;});
   var secKey={}; /* uuid -> east/west/rural/... */
@@ -616,7 +616,7 @@ function mapLiveData(){
       if(!COORDS[gov])COORDS[gov]=GOV_CENTERS[gov];
     }
   });
-  if(!SECTIONS.length)SECTIONS=[{id:'gov-'+(CITIES[0][0]),city:CITIES[0][0],name:'مناطق '+CITIES[0][0],dir:[0,0],districts:[CITIES[0][0]]}];
+  if(!SECTIONS.length&&CITIES.length)SECTIONS=[{id:'gov-'+(CITIES[0][0]),city:CITIES[0][0],name:'مناطق '+CITIES[0][0],dir:[0,0],districts:[CITIES[0][0]]}];
   DB._secKey=secKey;
   var nbMap={};
   (DB.neighborhoods||[]).forEach(function(n){
@@ -1350,6 +1350,16 @@ doSignupRequest=async function(){
 async function completePendingOnboarding(pending){
   var p=pending||lstore('captain-pending-onboarding');
   if(!p)return false;
+  var curUid=session&&session.user&&session.user.id||null;
+  var curEmail=((session&&session.user&&session.user.email)||'').toLowerCase();
+  if(p.user_id&&curUid&&p.user_id!==curUid){
+    lstore('captain-pending-onboarding',null);
+    return false;
+  }
+  if(p.email&&curEmail&&p.email.toLowerCase()!==curEmail){
+    lstore('captain-pending-onboarding',null);
+    return false;
+  }
   try{
     if(p.mode==='company'){
       await rpc('register_company',{p_company_name:p.company_name,p_manager_name:p.full_name,p_phone:p.phone});
@@ -1360,10 +1370,8 @@ async function completePendingOnboarding(pending){
         p_phone:p.phone||'',p_email:p.email||(session&&session.user&&session.user.email)||'',
         p_requested_role:p.role_code||'representative'
       });
-    }else if(p.company_id){
-      await rpc('request_account',{p_full_name:p.full_name,p_phone:p.phone,p_email:p.email,
-        p_requested_role:p.role_code,p_company_id:p.company_id});
     }else{
+      lstore('captain-pending-onboarding',null);
       return false;
     }
     lstore('captain-pending-onboarding',null);
@@ -2267,14 +2275,16 @@ saveAccount=async function(){
   var pass=document.getElementById('acctPass').value;
   if(pass.length<6){toast('كلمة المرور المؤقتة 6 أحرف فأكثر');return;}
   var phone=phoneValue('acctPhone');
+  var joinCode=(ctx&&ctx.company&&ctx.company.join_code)||'';
+  if(!joinCode){toast('فعّل أو أنشئ كود انضمام لشركتك أولاً من إعدادات الشركة');return;}
   var managerSession=session;
   try{
     toast('جارٍ إنشاء حساب الموظف…');
     var d=await authFetch('signup',{email:phoneToEmail(phone),password:pass,data:{full_name:name,phone:phone}});
-    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في الخادم — فعّل Edge Function أو عطّل التأكيد لإنشاء حساب مباشر، أو اطلب من الموظف التسجيل وطلب الانضمام');
+    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في الخادم — فعّل Edge Function أو عطّل التأكيد لإنشاء حساب مباشر، أو اطلب من الموظف التسجيل بكود الشركة');
     session=sessionFromAuth(d);
-    await rpc('request_account',{p_full_name:name,p_phone:phone,p_email:phoneToEmail(phone),
-      p_requested_role:role==='supervisor'?'supervisor':'representative',p_company_id:ctx.company_id});
+    await rpc('request_account_by_code',{p_join_code:joinCode,p_full_name:name,p_phone:phone,p_email:phoneToEmail(phone),
+      p_requested_role:role==='supervisor'?'supervisor':'representative'});
     session=managerSession;saveSession(managerSession);
     var reqs=await rest('account_requests','select=id&company_id=eq.'+ctx.company_id+'&status=eq.pending&order=created_at.desc&limit=5');
     var secRow=SECTIONS.filter(function(s){return s.id===secId;})[0];

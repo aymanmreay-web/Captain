@@ -1,4 +1,4 @@
-ethod:e.payment_method||'cash',
+umber(e.amount||0),method:e.payment_method||'cash',
       when:whenLabel(e.expense_date),by:(profMap[e.created_by]||{}).full_name||'',status:e.status};
   });
   var matByUuid={};MATERIALS.forEach(function(m){matByUuid[m._uuid]=m;});
@@ -411,6 +411,16 @@ doSignupRequest=async function(){
 async function completePendingOnboarding(pending){
   var p=pending||lstore('captain-pending-onboarding');
   if(!p)return false;
+  var curUid=session&&session.user&&session.user.id||null;
+  var curEmail=((session&&session.user&&session.user.email)||'').toLowerCase();
+  if(p.user_id&&curUid&&p.user_id!==curUid){
+    lstore('captain-pending-onboarding',null);
+    return false;
+  }
+  if(p.email&&curEmail&&p.email.toLowerCase()!==curEmail){
+    lstore('captain-pending-onboarding',null);
+    return false;
+  }
   try{
     if(p.mode==='company'){
       await rpc('register_company',{p_company_name:p.company_name,p_manager_name:p.full_name,p_phone:p.phone});
@@ -421,10 +431,8 @@ async function completePendingOnboarding(pending){
         p_phone:p.phone||'',p_email:p.email||(session&&session.user&&session.user.email)||'',
         p_requested_role:p.role_code||'representative'
       });
-    }else if(p.company_id){
-      await rpc('request_account',{p_full_name:p.full_name,p_phone:p.phone,p_email:p.email,
-        p_requested_role:p.role_code,p_company_id:p.company_id});
     }else{
+      lstore('captain-pending-onboarding',null);
       return false;
     }
     lstore('captain-pending-onboarding',null);
@@ -670,9 +678,4 @@ saveVisit=function(){
     visited_at:new Date().toISOString(),client_uuid:visitUuid,created_by:ctx.profile_id,
     proof_method:state.proof&&state.proof.indexOf('مسح الكود')===0?'qr_scan':state.proof&&state.proof.indexOf('رقم مرجعي')===0?'manual_reference':state.proof?'exception_approved':null,
     match_status:state.proofMatch||null,
-    match_distance_m:state.proofDistance!=null?Math.round(state.proofDistance):null};
-  if(r==='sold'){
-    var total=roundMoney(visitTotal(c));
-    var pay=document.getElementById('visitPay').value;
-    if(pay==='credit'&&totalBalance(c)+total>c.credit){
-      toast('هذه الفاتورة تتجاوز سقف دين الع
+    match_distance_m:state.proofD

@@ -10212,6 +10212,7 @@ function normCtx(d){
     role_code:d.role_code||ro.code||(typeof d.role==='string'?d.role:'')||'',
     section_id:d.section_id||pr.section_id||null,section_name:d.section_name||'',
     status:d.status||((d.company_id||co.id)?'active':'none'),
+    join_code:co.join_code||'',
     is_platform_admin:!!d.is_platform_admin};
 }
 async function loadContext(){var d=await rpc('my_context',{});ctx=normCtx(d);return ctx;}
@@ -10229,8 +10230,9 @@ async function loadAll(rerender){
     settings:safeRest('company_settings','select=*&company_id=eq.'+cid),
     profiles:safeRest('profiles','select=id,company_id,role_id,full_name,phone,email,section_id,tour_mode,is_active,last_login_at,created_at&company_id=eq.'+cid+'&deleted_at=is.null&order=full_name.asc'),
     roles:safeRest('roles','select=id,code,name_ar&order=sort_order.asc'),
+    cities:safeRest('cities','select=id,name_ar&order=name_ar.asc'),
     sections:safeRest('sections','select=id,company_id,city_id,name_ar,sort_order&order=sort_order.asc'),
-    neighborhoods:safeRest('neighborhoods_geo','select=id,section_id,name_ar,center_lat,center_lng,boundary_geojson,boundary_source,sort_order&order=sort_order.asc,name_ar.asc&limit=500'),
+    neighborhoods:safeRest('neighborhoods_geo','select=id,section_id,parent_neighborhood_id,name_ar,center_lat,center_lng,boundary_geojson,boundary_source,sort_order,is_branching&order=sort_order.asc,name_ar.asc&limit=3000'),
     categories:safeRest('customer_categories','select=id,name_ar,color,icon,default_price_level,sort_order,is_active&company_id=eq.'+cid+'&deleted_at=is.null&order=sort_order.asc'),
     customers:safeRest('customers','select=id,name,owner_name,category_id,main_phone,neighborhood_id,street_address,nearest_landmark,lat,lng,location_accuracy_m,preferred_visit_weekday,preferred_delivery_type,delivery_from,delivery_to,notes,is_general_account,is_active,created_by,created_at&company_id=eq.'+cid+'&deleted_at=is.null&order=name.asc&limit=2000'),
     contacts:safeRest('customer_contacts','select=id,customer_id,contact_role_id,full_name,personal_phone,same_as_main_phone,is_primary,sort_order&company_id=eq.'+cid+'&deleted_at=is.null&order=sort_order.asc&limit=4000'),
@@ -10304,17 +10306,13 @@ function mapLiveData(){
   var sub=(DB.subscriptions||[])[0]||{};
   var subPlan=(DB.subPlans||[]).filter(function(p){return p.id===sub.plan_id;})[0]||{};
   var cityName=st.default_city_name||'';
-  var savedOp=lstore('captain-operating-cities');
-  var opCities=(Array.isArray(st.operating_cities)&&st.operating_cities.length)?st.operating_cities:((Array.isArray(savedOp)&&savedOp.length)?savedOp:(cityName?[cityName]:[]));
-  var secRows=(DB.sections||[]).filter(function(s){return !s.company_id||s.company_id===ctx.company_id;});
-  var secKey={}; /* uuid -> east/west/rural */
-  SECTIONS=secRows.map(function(s){
-    var key=SECTION_KEY_BY_NAME[s.name_ar]||('sec-'+String(s.id).slice(0,8));
-    secKey[s.id]=key;
-    return {id:key,_uuid:s.id,city:'حمص',name:s.name_ar,dir:[0,0],districts:[]};
-  });
-  if(!SECTIONS.length)SECTIONS=[{id:'east',city:'حمص',name:'أحياء حمص الشرقية',dir:[0,0],districts:[]}];
-  /* ضمان وجود كل محافظة اختارتها الشركة في قائمة المدن بالخريطة (بما فيها طرطوس وغيرها) */
+  /* الاعتماد الحصري على القاعدة الحية (operating_cities من الإعداد الأولي أو لوحة إدارة الشركات) */
+  var opCities=(Array.isArray(st.operating_cities)&&st.operating_cities.length)
+    ?st.operating_cities.filter(Boolean)
+    :(cityName?[cityName]:[]);
+  if(opCities.length)lstore('captain-operating-cities',opCities);
+  var cityNameById={};
+  (DB.cities||[]).forEach(function(c){cityNameById[c.id]=c.name_ar;});
   var GOV_CENTERS={
     'دمشق':[33.5138,36.2765],'ريف دمشق':[33.4800,36.3200],'حلب':[36.2021,37.1343],
     'حمص':[34.7324,36.7137],'حماة':[35.1318,36.7578],'اللاذقية':[35.5317,35.7901],
@@ -10322,29 +10320,49 @@ function mapLiveData(){
     'الرقة':[35.9528,39.0088],'الحسكة':[36.5025,40.7477],'درعا':[32.6253,36.1051],
     'السويداء':[32.7089,36.5695],'القنيطرة':[33.1256,35.8241]
   };
-  CITIES=Object.keys(GOV_CENTERS).map(function(g){return [g,GOV_CENTERS[g][0],GOV_CENTERS[g][1]];});
+  var allowedGovs=opCities.length?opCities:(cityName?[cityName]:[]);
+  CITIES=allowedGovs.filter(function(g){return GOV_CENTERS[g];}).map(function(g){return [g,GOV_CENTERS[g][0],GOV_CENTERS[g][1]];});
+  if(!CITIES.length&&cityName&&GOV_CENTERS[cityName])CITIES=[[cityName,GOV_CENTERS[cityName][0],GOV_CENTERS[cityName][1]]];
+
+  var secRows=(DB.sections||[]).filter(function(s){return !s.company_id||s.company_id===ctx.company_id;});
+  var secKey={}; /* uuid -> east/west/rural/... */
+  SECTIONS=[];
+  secRows.forEach(function(s){
+    var realCity=cityNameById[s.city_id]||'حمص';
+    /* عرض أقسام المحافظات المسموحة للشركة فقط */
+    if(opCities.length&&opCities.indexOf(realCity)<0)return;
+    var key=SECTION_KEY_BY_NAME[s.name_ar]||('sec-'+String(s.id).slice(0,8));
+    secKey[s.id]=key;
+    SECTIONS.push({id:key,_uuid:s.id,city:realCity,name:s.name_ar,dir:[0,0],districts:[]});
+  });
   opCities.forEach(function(gov){
     if(!gov)return;
-    var hasSec=SECTIONS.some(function(s){return (s.city||'حمص')===gov;});
+    var hasSec=SECTIONS.some(function(s){return s.city===gov;});
     if(!hasSec&&GOV_CENTERS[gov]){
       SECTIONS.push({id:'gov-'+gov,city:gov,name:'مناطق '+gov,dir:[0,0],districts:[gov]});
       if(!COORDS[gov])COORDS[gov]=GOV_CENTERS[gov];
     }
   });
+  if(!SECTIONS.length&&CITIES.length)SECTIONS=[{id:'gov-'+(CITIES[0][0]),city:CITIES[0][0],name:'مناطق '+CITIES[0][0],dir:[0,0],districts:[CITIES[0][0]]}];
   DB._secKey=secKey;
   var nbMap={};
   (DB.neighborhoods||[]).forEach(function(n){
     nbMap[n.id]=n;
     var key=secKey[n.section_id];
+    if(!key)return;
     var sec=SECTIONS.filter(function(s){return s.id===key;})[0];
-    if(sec&&sec.districts.indexOf(n.name_ar)<0)sec.districts.push(n.name_ar);
+    if(sec&&!n.parent_neighborhood_id&&sec.districts.indexOf(n.name_ar)<0)sec.districts.push(n.name_ar);
     if(n.center_lat!=null&&n.center_lng!=null)COORDS[n.name_ar]=[Number(n.center_lat),Number(n.center_lng)];
     var ring=ringFromGeoJSON(n.boundary_geojson);
     if(ring)DISTRICT_GEO[n.name_ar]={s:n.boundary_source==='osm'?'osm':'approx',r:ring};
-    n._sectionKey=key||'east';
+    n._sectionKey=key;
   });
   DB._nb=nbMap;
-  if(!SECTIONS.some(function(s){return s.id===state.section;}))state.section=SECTIONS[0].id;
+  if(!CITIES.some(function(c){return c[0]===state.city;}))state.city=CITIES[0][0];
+  var citySecs=SECTIONS.filter(function(s){return s.city===state.city;});
+  if(!citySecs.some(function(s){return s.id===state.section;})){
+    state.section=citySecs.length?citySecs[0].id:SECTIONS[0].id;
+  }
   var curSec=secById(state.section);
   if(allDistricts(curSec).indexOf(state.district)<0){
     var withBoundary=allDistricts(curSec).filter(function(d){return DISTRICT_GEO[d];});
@@ -10354,6 +10372,7 @@ function mapLiveData(){
   var co=(DB.company||[])[0]||{};
   COMPANY={id:co.id||ctx.company_id,_uuid:co.id||ctx.company_id,name:co.name||ctx.company_name||'',sector:'',city:cityName,operatingCities:opCities,
     phone:co.phone||'',address:co.address||'',invPrefix:st.invoice_number_prefix||'INV',
+    joinCode:co.join_code||(ctx&&ctx.join_code)||'',
     manager:'',plan:subPlan.name_ar||'',planLimit:subPlan.max_representatives||0,repsUsed:0,
     status:co.status==='active'?'مفعلة':(co.status||''),renewal:sub.ends_at?String(sub.ends_at).slice(0,10):'',since:co.created_at?String(co.created_at).slice(0,4):'',
     currencyCode:co.currency_code||'',setupCompleted:st.setup_completed!==false};
@@ -10809,15 +10828,34 @@ catById=function(id){
   for(var i=0;i<CATS.length;i++)if(CATS[i].id===id)return CATS[i];
   return CATS[0]||{id:'mini',name:'بقالية',color:'#0B3B4D',icon:'building',n:0};
 };
-/* ===== الدخول الحقيقي بهوية التخيلية: هاتف/إيميل وكلمة مرور، Google، إنشاء شركة، طلب حساب ===== */
+/* ===== الدخول وإعداد الحساب المُهيكل: خطوة واحدة واضحة بلا خلط خيارات ===== */
+state.authStep=state.authStep||'welcome'; /* welcome | signin | signup_choice | join_company | new_company */
 state.loginBy=state.loginBy||'phone';
-state.signupMode=state.signupMode||'company';
 state.remember=true;
+state.verifiedJoinCo=null; /* {id,name,code} */
+
+function loginStatusFooter(){
+  return '<div class="login-status"><div class="ls"><b>'+(navigator.onLine?'متصل':'لا اتصال')+'</b>حالة الاتصال</div>'
+    +'<div class="ls"><b>'+esc(lstore('captain-last-sync')||'—')+'</b>آخر مزامنة</div>'
+    +'<div class="ls"><b>'+fmt(syncQueueItems().length)+' عملية</b>طابور معلق</div></div>';
+}
+
 renderLogin=function(){
-  var t=state.loginTab;
-  var h=tabsHtml([['data','بياناتك'],['google','Google'],['signup','حساب جديد']],t,'loginTab');
-  if(t==='data'){
-    h+='<div class="tabs compact" role="tablist">'
+  var step=state.authStep||'welcome';
+  var h='';
+  if(step==='welcome'){
+    h+='<div dir="rtl" class="card" style="text-align:center;margin-bottom:12px">'
+      +'<div class="b700" style="font-size:16px;margin-bottom:4px">مرحباً بك في <bdi>Captain</bdi> كابتن</div>'
+      +'<div class="muted fs12">اختر ما يناسبك للمتابعة</div></div>'
+      +'<div class="menu-list">'
+      +'<button class="btn amber" onclick="state.authStep=\'signin\';renderLogin()">لدي حساب — تسجيل الدخول</button>'
+      +'<button class="btn primary" onclick="state.authStep=\'signup_choice\';renderLogin()">حساب جديد (شركة أو موظف)</button>'
+      +'</div>';
+  }else if(step==='signin'){
+    h+='<div dir="rtl" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
+      +'<b style="font-size:15px">تسجيل الدخول</b>'
+      +'<button class="linkbtn" onclick="state.authStep=\'welcome\';renderLogin()">رجوع</button></div>'
+      +'<div class="tabs compact" role="tablist">'
       +'<button role="tab" class="'+(state.loginBy==='phone'?'on':'')+'" onclick="state.loginBy=\'phone\';renderLogin()">رقم الجوال</button>'
       +'<button role="tab" class="'+(state.loginBy==='email'?'on':'')+'" onclick="state.loginBy=\'email\';renderLogin()">الإيميل</button></div>';
     if(state.loginBy==='phone')h+=field('رقم الجوال',phoneInputHtml('loginPhone',''));
@@ -10825,41 +10863,92 @@ renderLogin=function(){
     h+=field('كلمة المرور','<div class="rel"><input class="input" id="loginPass" type="password" autocomplete="current-password" aria-label="كلمة المرور"><button class="iconbtn light pass-eye" onclick="togglePass(\'loginPass\',this)" aria-label="إظهار كلمة المرور">'+ic('eye',20)+'</button></div>')
       +'<div class="switch-row"><div class="grow b700">تذكرني</div>'+switchHtml(state.remember!==false,'state.remember=!state.remember;this.classList.toggle(\'on\',state.remember)','تذكرني')+'</div>'
       +'<button class="btn amber" onclick="doLogin()">دخول</button>'
+      +'<div class="sp12"></div>'
+      +'<button class="btn ghost" onclick="googleSheet()">'+googleIcon(20)+' متابعة بحساب <bdi>Google</bdi></button>'
       +'<div class="center"><button class="linkbtn" onclick="forgotSheet()">نسيت كلمة المرور</button></div>';
-  }else if(t==='google'){
-    h+='<div class="empty"><div class="tile-icon amber">'+googleIcon(26)+'</div><p>الدخول بحساب Google المرتبط بحسابك في الشركة</p>'
-      +'<button class="btn ghost" onclick="googleSheet()">'+googleIcon(20)+' متابعة بحساب Google</button></div>';
-  }else{
-    h+='<div class="tabs compact" role="tablist">'
-      +'<button role="tab" class="'+(state.signupMode==='company'?'on':'')+'" onclick="state.signupMode=\'company\';renderLogin()">إنشاء شركة</button>'
-      +'<button role="tab" class="'+(state.signupMode==='request'?'on':'')+'" onclick="state.signupMode=\'request\';renderLogin()">طلب حساب</button></div>';
-    if(state.signupMode==='company'){
-      h+=field('اسم الشركة','<input class="input" id="suCompany" placeholder="اسم شركتك">')
-        +field('اسم المدير العام','<input class="input" id="suName" placeholder="الاسم الكامل">')
-        +field('رقم الجوال',phoneInputHtml('suPhone',''))
-        +field('الإيميل','<input class="input ltr" id="suEmail" type="email" autocomplete="email" placeholder="name@example.com">')
-        +field('كلمة المرور','<input class="input" id="suPass" type="password" autocomplete="new-password">')
-        +'<button class="btn amber" onclick="doSignupCompany()">إنشاء الشركة والدخول مديرًا عامًا</button>';
-    }else{
-      h+=field('الاسم الكامل','<input class="input" id="rqName" placeholder="الاسم الكامل">')
+  }else if(step==='signup_choice'){
+    h+='<div dir="rtl" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
+      +'<b style="font-size:15px">إنشاء حساب جديد</b>'
+      +'<button class="linkbtn" onclick="state.authStep=\'welcome\';renderLogin()">رجوع</button></div>'
+      +'<div dir="rtl" class="card" style="margin-bottom:10px">'
+      +'<div class="b700">1) موظف تابع لشركة</div>'
+      +'<div class="muted fs12 mt4">تحتاج كود الشركة من مديرك. بعد التسجيل يبقى حسابك بانتظار موافقة مدير شركتك.</div>'
+      +'<button class="btn primary mt8" onclick="state.authStep=\'join_company\';renderLogin()">الانضمام بكود الشركة</button></div>'
+      +'<div dir="rtl" class="card">'
+      +'<div class="b700">2) صاحب شركة جديدة</div>'
+      +'<div class="muted fs12 mt4">ينشئ شركتك الخاصة ويدخلك كمدير عام بتجربة مجانية.</div>'
+      +'<button class="btn amber mt8" onclick="state.authStep=\'new_company\';renderLogin()">إنشاء شركة جديدة</button></div>';
+  }else if(step==='join_company'){
+    var vco=state.verifiedJoinCo;
+    h+='<div dir="rtl" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
+      +'<b style="font-size:15px">انضمام موظف بكود الشركة</b>'
+      +'<button class="linkbtn" onclick="state.authStep=\'signup_choice\';renderLogin()">رجوع</button></div>'
+      +field('كود الشركة (من مدير شركتك)','<div style="display:flex;gap:8px"><input class="input ltr" id="joinCodeInput" value="'+esc(vco?vco.code:'')+'" placeholder="ABC-123" style="text-transform:uppercase"><button class="btn primary sm" style="width:auto;white-space:nowrap" onclick="verifyJoinCode()">تحقق</button></div>');
+    if(vco){
+      h+='<div dir="rtl" class="card" style="border-color:var(--cap-green,#16794B);margin-bottom:10px">'
+        +'<div class="b700" style="color:var(--cap-green,#16794B)">الشركة: '+esc(vco.name)+'</div>'
+        +'<div class="muted fs12">الكود صحيح — أكمل بيانات حسابك أدناه</div></div>'
+        +field('الاسم الكامل','<input class="input text-right" dir="rtl" id="rqName" placeholder="الاسم الكامل">')
         +field('رقم الجوال',phoneInputHtml('rqPhone',''))
-        +field('الإيميل','<input class="input ltr" id="rqEmail" type="email" autocomplete="email" placeholder="name@example.com">')
         +field('الدور المطلوب',sel('rqRole',[['representative','مندوب'],['supervisor','مشرف']],'representative'))
-        +field('الشركة',sel('rqCompany',state.companiesForRequest||[],''))
+        +field('الإيميل','<input class="input ltr" id="rqEmail" type="email" autocomplete="email" placeholder="name@example.com">')
         +field('كلمة المرور','<input class="input" id="rqPass" type="password" autocomplete="new-password">')
-        +'<button class="btn amber" onclick="doSignupRequest()">إرسال طلب الحساب</button>'
-        +'<div class="note12 mt8">يصل طلبك إلى مدير الشركة، ولا تدخل التطبيق قبل موافقته.</div>';
-      if(!state.companiesForRequest)loadCompaniesForRequest();
+        +'<button class="btn amber" onclick="doSignupRequest()">إنشاء الحساب وإرساله لمدير الشركة</button>'
+        +'<div class="sp12"></div>'
+        +'<button class="btn ghost" onclick="doGoogleJoinCompany()">'+googleIcon(20)+' متابعة بحساب <bdi>Google</bdi> لهذه الشركة</button>'
+        +'<div class="note12 mt8" dir="rtl">يصل طلبك إلى مدير شركة <b>'+esc(vco.name)+'</b> مباشرةً، ولا تدخل قبل موافقته.</div>';
     }
+  }else if(step==='new_company'){
+    h+='<div dir="rtl" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
+      +'<b style="font-size:15px">إنشاء شركة جديدة</b>'
+      +'<button class="linkbtn" onclick="state.authStep=\'signup_choice\';renderLogin()">رجوع</button></div>'
+      +field('اسم الشركة','<input class="input text-right" dir="rtl" id="suCompany" placeholder="اسم شركتك">')
+      +field('اسم المدير العام','<input class="input text-right" dir="rtl" id="suName" placeholder="الاسم الكامل">')
+      +field('رقم الجوال',phoneInputHtml('suPhone',''))
+      +field('الإيميل','<input class="input ltr" id="suEmail" type="email" autocomplete="email" placeholder="name@example.com">')
+      +field('كلمة المرور','<input class="input" id="suPass" type="password" autocomplete="new-password">')
+      +'<button class="btn amber" onclick="doSignupCompany()">إنشاء الشركة والدخول مديرًا عامًا</button>'
+      +'<div class="sp12"></div>'
+      +'<button class="btn ghost" onclick="doGoogleNewCompany()">'+googleIcon(20)+' إنشاء الشركة بحساب <bdi>Google</bdi></button>';
   }
-  h+='<div class="login-status"><div class="ls"><b>'+(navigator.onLine?'متصل':'لا اتصال')+'</b>حالة الاتصال</div>'
-    +'<div class="ls"><b>'+esc(lstore('captain-last-sync')||'—')+'</b>آخر مزامنة</div>'
-    +'<div class="ls"><b>'+fmt(syncQueueItems().length)+' عملية</b>طابور معلق</div></div>';
+  h+=loginStatusFooter();
   document.getElementById('loginCard').innerHTML=h;
 };
-async function loadCompaniesForRequest(){
-  /* قائمة الشركات تتطلب جلسة؛ قبلها تظهر فارغة ويُستكمل الطلب بعد إنشاء الحساب */
-  state.companiesForRequest=[];
+
+async function verifyJoinCode(){
+  var code=(document.getElementById('joinCodeInput').value||'').trim().toUpperCase();
+  if(!code){toast('أدخل كود الشركة أولاً');return;}
+  try{
+    toast('جارٍ التحقق من كود الشركة…');
+    var res=await rpc('lookup_company_by_code',{p_code:code});
+    if(!res||!res.found){
+      state.verifiedJoinCo=null;
+      toast('كود الشركة غير صحيح أو الشركة غير نشطة');
+      renderLogin();return;
+    }
+    state.verifiedJoinCo={id:res.id,name:res.name,code:code};
+    toast('تم التحقق: '+res.name);
+    renderLogin();
+  }catch(e){toast('تعذّر التحقق من الكود: '+e.message);}
+}
+
+function doGoogleJoinCompany(){
+  if(!state.verifiedJoinCo){toast('تحقق من كود الشركة أولاً');return;}
+  var name=(document.getElementById('rqName')&&document.getElementById('rqName').value||'').trim();
+  var phone=document.getElementById('rqPhone')?phoneValue('rqPhone'):'';
+  var role=(document.getElementById('rqRole')&&document.getElementById('rqRole').value)||'representative';
+  lstore('captain-pending-onboarding',{mode:'request_code',join_code:state.verifiedJoinCo.code,company_name:state.verifiedJoinCo.name,full_name:name,phone:phone,role_code:role});
+  googleSheet();
+}
+
+function doGoogleNewCompany(){
+  var company=(document.getElementById('suCompany')&&document.getElementById('suCompany').value||'').trim();
+  var name=(document.getElementById('suName')&&document.getElementById('suName').value||'').trim();
+  var phone=document.getElementById('suPhone')?phoneValue('suPhone'):'';
+  if(!company||!name){toast('أدخل اسم الشركة واسم المدير أولاً');return;}
+  if(!checkPhone('suPhone','رقم الجوال',true))return;
+  lstore('captain-pending-onboarding',{mode:'company',company_name:company,full_name:name,phone:phone});
+  googleSheet();
 }
 function phoneToEmail(phone){return phone.replace(/\D/g,'')+'@phone.captain.local';}
 doLogin=async function(){
@@ -10964,6 +11053,7 @@ doSignupCompany=async function(){
   }catch(e){toast('تعذّر إنشاء الشركة: '+e.message);}
 };
 doSignupRequest=async function(){
+  if(!state.verifiedJoinCo){toast('تحقق من كود الشركة أولاً');return;}
   var name=document.getElementById('rqName').value.trim();
   var email=document.getElementById('rqEmail').value.trim();
   var pass=document.getElementById('rqPass').value;
@@ -10974,31 +11064,88 @@ doSignupRequest=async function(){
   var phone=phoneValue('rqPhone');
   try{
     var hasSession=await signupAuth(email,pass,{full_name:name,phone:phone});
+    var payload={mode:'request_code',join_code:state.verifiedJoinCo.code,company_name:state.verifiedJoinCo.name,full_name:name,phone:phone,email:email,role_code:role};
     if(!hasSession){
-      lstore('captain-pending-onboarding',{mode:'request',full_name:name,phone:phone,email:email,role_code:role});
-      toast('أُنشئ حسابك — أكّد إيميلك ثم سجّل الدخول ليُرسل طلبك إلى مدير الشركة');
-      state.loginTab='data';state.loginBy='email';renderLogin();return;
+      lstore('captain-pending-onboarding',payload);
+      toast('أُنشئ حسابك — أكّد إيميلك ثم سجّل الدخول ليُرسل طلبك إلى مدير '+state.verifiedJoinCo.name);
+      state.authStep='signin';state.loginBy='email';renderLogin();return;
     }
-    await completePendingOnboarding({mode:'request',full_name:name,phone:phone,email:email,role_code:role});
+    await completePendingOnboarding(payload);
     await afterLogin();
   }catch(e){toast('تعذّر إرسال الطلب: '+e.message);}
 };
 async function completePendingOnboarding(pending){
   var p=pending||lstore('captain-pending-onboarding');
   if(!p)return false;
+  var curUid=session&&session.user&&session.user.id||null;
+  var curEmail=((session&&session.user&&session.user.email)||'').toLowerCase();
+  if(p.user_id&&curUid&&p.user_id!==curUid){
+    lstore('captain-pending-onboarding',null);
+    return false;
+  }
+  if(p.email&&curEmail&&p.email.toLowerCase()!==curEmail){
+    lstore('captain-pending-onboarding',null);
+    return false;
+  }
   try{
     if(p.mode==='company'){
       await rpc('register_company',{p_company_name:p.company_name,p_manager_name:p.full_name,p_phone:p.phone});
+    }else if(p.mode==='request_code'&&p.join_code){
+      var fallbackName=p.full_name||(session&&session.user&&session.user.user_metadata&&session.user.user_metadata.full_name)||'موظف جديد';
+      await rpc('request_account_by_code',{
+        p_join_code:p.join_code,p_full_name:fallbackName,
+        p_phone:p.phone||'',p_email:p.email||(session&&session.user&&session.user.email)||'',
+        p_requested_role:p.role_code||'representative'
+      });
     }else{
-      var companies=await rpc('list_companies_for_request',{});
-      var companyId=p.company_id||(companies&&companies[0]&&companies[0].id);
-      if(!companyId)throw new Error('لا شركة متاحة لطلب الحساب بعد');
-      await rpc('request_account',{p_full_name:p.full_name,p_phone:p.phone,p_email:p.email,
-        p_requested_role:p.role_code,p_company_id:companyId});
+      lstore('captain-pending-onboarding',null);
+      return false;
     }
     lstore('captain-pending-onboarding',null);
     return true;
-  }catch(e){return false;}
+  }catch(e){toast('تعذّر إكمال الربط: '+e.message);return false;}
+}
+function openPostAuthOnboardingSheet(){
+  openSheet('أكمل إعداد حسابك','اختر نوع حسابك للمتابعة',
+    '<div dir="rtl" class="card" style="margin-bottom:10px">'
+    +'<div class="b700">1) موظف تابع لشركة</div>'
+    +'<div class="muted fs12 mt4">أدخل كود الشركة الذي أعطاك إياه مديرك لإرسال طلب الانضمام إليه.</div>'
+    +field('كود الشركة','<input class="input ltr" id="poJoinCode" placeholder="ABC-123" style="text-transform:uppercase">')
+    +field('الاسم الكامل','<input class="input text-right" dir="rtl" id="poEmpName" placeholder="اسمك الكامل">')
+    +field('رقم الجوال','<input class="input ltr" id="poEmpPhone" placeholder="09XXXXXXXX">')
+    +field('الدور المطلوب',sel('poEmpRole',[['representative','مندوب'],['supervisor','مشرف']],'representative'))
+    +'<button class="btn primary" onclick="submitPostAuthJoin()">إرسال الطلب لمدير الشركة</button></div>'
+    +'<div dir="rtl" class="card">'
+    +'<div class="b700">2) إنشاء شركة جديدة</div>'
+    +'<div class="muted fs12 mt4">تبدأ فوراً كمدير عام لشركتك الجديدة.</div>'
+    +field('اسم الشركة','<input class="input text-right" dir="rtl" id="poCoName" placeholder="اسم شركتك">')
+    +field('اسم المدير العام','<input class="input text-right" dir="rtl" id="poMgrName" placeholder="الاسم الكامل">')
+    +field('رقم الجوال','<input class="input ltr" id="poMgrPhone" placeholder="09XXXXXXXX">')
+    +'<button class="btn amber" onclick="submitPostAuthCompany()">إنشاء الشركة</button></div>'
+    +'<div class="sp12"></div><button class="btn ghost" onclick="closeSheet();logout()">تسجيل الخروج</button>');
+}
+async function submitPostAuthJoin(){
+  var code=(document.getElementById('poJoinCode').value||'').trim().toUpperCase();
+  var name=(document.getElementById('poEmpName').value||'').trim();
+  var phone=(document.getElementById('poEmpPhone').value||'').trim();
+  var role=(document.getElementById('poEmpRole').value)||'representative';
+  if(!code||!name){toast('أدخل كود الشركة واسمك الكامل');return;}
+  try{
+    await rpc('request_account_by_code',{p_join_code:code,p_full_name:name,p_phone:phone,p_requested_role:role});
+    closeSheet();
+    await afterLogin();
+  }catch(e){toast('تعذّر إرسال الطلب: '+e.message);}
+}
+async function submitPostAuthCompany(){
+  var company=(document.getElementById('poCoName').value||'').trim();
+  var name=(document.getElementById('poMgrName').value||'').trim();
+  var phone=(document.getElementById('poMgrPhone').value||'').trim();
+  if(!company||!name||!phone){toast('أدخل اسم الشركة واسم المدير ورقم الجوال');return;}
+  try{
+    await rpc('register_company',{p_company_name:company,p_manager_name:name,p_phone:phone});
+    closeSheet();
+    await afterLogin();
+  }catch(e){toast('تعذّر إنشاء الشركة: '+e.message);}
 }
 async function afterLogin(){
   try{await loadContext();}catch(e){ctx=null;}
@@ -11015,21 +11162,19 @@ async function afterLogin(){
     state.stack=['home'];showScreen('home');
     toast('أهلًا بك، '+ME);
     syncQueueNow(false);
-    /* إعدادات الشركة العامة لأول مرة فقط للمدير الذي أنشأ الشركة */
     if(state.viewRole==='manager'&&COMPANY.setupCompleted===false){
       setTimeout(openFirstTimeSetup,200);
     }
     if(!resumeTourIfAny())getGPSOnce().then(updateGpsMarkers).catch(function(){});
   }else if(ctx&&ctx.status==='pending'){
-    openSheet('طلبك قيد المراجعة','',
-      '<div class="card"><p class="para">وصل طلب حسابك إلى مدير الشركة. ستدخل التطبيق فور موافقته على دورك وقسمك.</p></div>'
+    openSheet('حسابك بانتظار موافقة مدير شركتك','',
+      '<div dir="rtl" class="card"><p class="para">وصل طلب انضمامك إلى مدير الشركة. حالة حسابك الآن: <b>في الانتظار</b>.<br>ستدخل التطبيق تلقائياً فور موافقة مديرك وتحديد دورك وقسمك.</p></div>'
       +'<button class="btn ghost" onclick="closeSheet();logout()">تسجيل الخروج</button>');
     state.stack=['login'];showScreen('login');
+  }else if(session&&session.access_token){
+    state.stack=['login'];showScreen('login');
+    openPostAuthOnboardingSheet();
   }else{
-    openSheet('أكمل إعداد حسابك','',
-      '<div class="card"><p class="para">حسابك لا ينتمي إلى شركة بعد. أنشئ شركتك أو أرسل طلب حساب إلى مدير شركتك.</p></div>'
-      +'<button class="btn amber" onclick="closeSheet();state.loginTab=\'signup\';renderLogin()">إنشاء شركة أو طلب حساب</button>'
-      +'<button class="btn ghost" onclick="closeSheet();logout()">تسجيل الخروج</button>');
     state.stack=['login'];showScreen('login');
   }
 }
@@ -11799,7 +11944,15 @@ renderEmployees=function(){
   var pending=(DB.requests||[]).filter(function(r){return r.status==='pending';});
   var body=document.getElementById('employeesBody');
   if(!body)return;
-  var h='<div class="sec-title">طلبات الحسابات المعلقة — '+fmt(pending.length)+'</div>';
+  var h='<div class="card" dir="rtl" style="margin-bottom:10px">'
+    +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+    +'<div><div class="b700">كود انضمام الموظفين لشركتك</div><div class="muted fs12">أعطِ هذا الكود للموظف ليطلب الانضمام إلى شركتك</div></div>'
+    +'<bdi class="ltr" style="font-family:monospace;font-size:18px;font-weight:900;background:#FFF4DB;padding:4px 12px;border-radius:8px;color:#0B3B4D">'+esc(COMPANY.joinCode||'—')+'</bdi>'
+    +'</div>'
+    +'<div style="display:flex;gap:8px;margin-top:8px">'
+    +'<input class="input ltr" id="mgrJoinCodeEdit" value="'+esc(COMPANY.joinCode||'')+'" placeholder="مثال: Homs-01" style="text-transform:uppercase">'
+    +'<button class="btn primary sm" style="width:auto;white-space:nowrap" onclick="saveManagerJoinCode()">تحديث الكود</button></div></div>'
+    +'<div class="sec-title">طلبات الحسابات المعلقة — '+fmt(pending.length)+'</div>';
   if(!pending.length)h+='<div class="card">'+emptyState('users','لا طلبات حسابات معلقة.')+'</div>';
   h+=pending.map(function(r){
     return '<div class="card"><div class="flex-c"><span class="tile-icon amber">'+ic('users',22)+'</span>'
@@ -11813,6 +11966,16 @@ renderEmployees=function(){
   body.innerHTML=h+body.innerHTML;
 };
 RENDERERS.employees=renderEmployees;
+async function saveManagerJoinCode(){
+  var val=(document.getElementById('mgrJoinCodeEdit').value||'').trim().toUpperCase();
+  if(!val||val.length<4){toast('أدخل كوداً من 4 أحرف/أرقام على الأقل');return;}
+  try{
+    var res=await rpc('set_company_join_code',{p_new_code:val});
+    COMPANY.joinCode=res.join_code||val;
+    toast('تم تحديث كود الشركة: '+COMPANY.joinCode);
+    renderEmployees();
+  }catch(e){toast('تعذّر تحديث الكود: '+e.message);}
+}
 approveRequest=async function(id){
   var role=document.getElementById('apRole-'+id).value;
   var section=document.getElementById('apSection-'+id).value||null;
@@ -11839,14 +12002,16 @@ saveAccount=async function(){
   var pass=document.getElementById('acctPass').value;
   if(pass.length<6){toast('كلمة المرور المؤقتة 6 أحرف فأكثر');return;}
   var phone=phoneValue('acctPhone');
+  var joinCode=(ctx&&ctx.company&&ctx.company.join_code)||'';
+  if(!joinCode){toast('فعّل أو أنشئ كود انضمام لشركتك أولاً من إعدادات الشركة');return;}
   var managerSession=session;
   try{
     toast('جارٍ إنشاء حساب الموظف…');
     var d=await authFetch('signup',{email:phoneToEmail(phone),password:pass,data:{full_name:name,phone:phone}});
-    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في الخادم — فعّل Edge Function أو عطّل التأكيد لإنشاء حساب مباشر، أو اطلب من الموظف التسجيل وطلب الانضمام');
+    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في الخادم — فعّل Edge Function أو عطّل التأكيد لإنشاء حساب مباشر، أو اطلب من الموظف التسجيل بكود الشركة');
     session=sessionFromAuth(d);
-    await rpc('request_account',{p_full_name:name,p_phone:phone,p_email:phoneToEmail(phone),
-      p_requested_role:role==='supervisor'?'supervisor':'representative',p_company_id:ctx.company_id});
+    await rpc('request_account_by_code',{p_join_code:joinCode,p_full_name:name,p_phone:phone,p_email:phoneToEmail(phone),
+      p_requested_role:role==='supervisor'?'supervisor':'representative'});
     session=managerSession;saveSession(managerSession);
     var reqs=await rest('account_requests','select=id&company_id=eq.'+ctx.company_id+'&status=eq.pending&order=created_at.desc&limit=5');
     var secRow=SECTIONS.filter(function(s){return s.id===secId;})[0];

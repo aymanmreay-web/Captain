@@ -15,6 +15,26 @@ jobs:
         run: |
           cat www/parts/index.html.part* > www/index.html
           cat vendor/parts/leaflet.js.part* > vendor/leaflet.js
+      - name: Verify live.js and admin script syntax and sync
+        run: |
+          node --check tools/live.js
+          node -e "
+            const fs = require('fs');
+            const h = fs.readFileSync('admin/index.html', 'utf8');
+            new Function(h.match(/<script>([\s\S]*)<\/script>/)[1]);
+            const live = fs.readFileSync('tools/live.js', 'utf8').replace(/\r\n/g, '\n').trim();
+            const idx = fs.readFileSync('www/index.html', 'utf8').replace(/\r\n/g, '\n');
+            const marker = '/* ===== Captain كابتن — طبقة الربط الحية =====';
+            const pos = idx.indexOf(marker);
+            if (pos < 0) { console.error('ERROR: live.js marker not found in www/index.html'); process.exit(1); }
+            const endPos = idx.indexOf('</script>', pos);
+            const embedded = idx.slice(pos, endPos).trim();
+            if (embedded !== live) {
+              console.error('ERROR: tools/live.js is out of sync with www/parts/index.html.part*');
+              process.exit(1);
+            }
+            console.log('OK: live.js synced & syntax verified');
+          "
       - run: npm install
       - run: rm -rf android && npx cap add android
       - run: node tools/inject-permissions.js
@@ -39,7 +59,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: node tools/configure-android-build.js
       - run: npx cap sync android
-      - name: Build signed Release APK (or Debug fallback)
+      - name: Build signed Release APK (strict on push)
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -49,8 +69,12 @@ jobs:
           cd android
           if [ "${{ steps.ver.outputs.build_mode }}" = "release" ]; then
             ./gradlew assembleRelease
-          else
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "::warning::Signing secrets missing — building Debug APK for manual dispatch only (will NOT publish as Release)."
             ./gradlew assembleDebug
+          else
+            echo "::error::Missing Android signing secrets (ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD). Refusing to publish a Debug APK as a Release."
+            exit 1
           fi
       - name: Rename APK with exact version
         run: |
@@ -67,15 +91,54 @@ jobs:
           path: android/${{ steps.ver.outputs.apk_name }}
           if-no-files-found: error
       - name: Publish versioned APK to release
+        if: steps.ver.outputs.build_mode == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${{ steps.ver.outputs.version_name }}"
-          NOTES="Captain v${{ steps.ver.outputs.version_name }} (${{ steps.ver.outputs.build_mode }}, versionCode ${{ steps.ver.outputs.version_code }}) — commit ${{ github.sha }}"
-          if [ "${{ steps.ver.outputs.build_mode }}" = "release" ]; then
-            NOTES="$NOTES — signed Release APK (supports in-place updates without uninstalling)."
-          fi
+          NOTES="Captain v${{ steps.ver.outputs.version_name }} (${{ steps.ver.outputs.build_mode }}, versionCode ${{ steps.ver.outputs.version_code }}) — commit ${{ github.sha }} — signed Release APK (supports in-place updates without uninstalling)."
           gh release create "$TAG" "android/${{ steps.ver.outputs.apk_name }}" \
             --title "Captain v${{ steps.ver.outputs.version_name }}" \
             --notes "$NOTES" \
             --latest
+      - name: Register release in Supabase app_releases (if configured)
+        if: steps.ver.outputs.build_mode == 'release'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VERSION_NAME: ${{ steps.ver.outputs.version_name }}
+          VERSION_CODE: ${{ steps.ver.outputs.version_code }}
+          APK_NAME: ${{ steps.ver.outputs.apk_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY secret not set; use 'مزامنة من GitHub Releases' in the Admin panel."
+            exit 0
+          fi
+          DOWNLOAD_URL="https://github.com/${REPO}/releases/download/v${VERSION_NAME}/${APK_NAME}"
+          node -e "
+            const url = process.env.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/app_releases?on_conflict=platform,version_code';
+            const body = {
+              platform: 'android',
+              version_name: process.env.VERSION_NAME,
+              version_code: parseInt(process.env.VERSION_CODE, 10) || 1,
+              min_supported_code: 1,
+              force_update: false,
+              store_url: '${DOWNLOAD_URL}',
+              release_notes_ar: 'إصدار ' + process.env.VERSION_NAME + ' — بناء موقّع تلقائي (' + process.env.COMMIT_SHA.slice(0,7) + ')'
+            };
+            fetch(url, {
+              method: 'POST',
+              headers: {
+                apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+                Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY,
+                'Content-Type': 'application/json',
+                Prefer: 'resolution=merge-duplicates,return=minimal'
+              },
+              body: JSON.stringify(body)
+            }).then(async r => {
+              if (!r.ok) { console.error('Supabase sync failed:', r.status, await r.text()); process.exit(1); }
+              console.log('Synced release to Supabase app_releases:', body.version_name);
+            }).catch(e => { console.error(e); process.exit(1); });
+          "

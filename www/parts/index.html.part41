@@ -1,4 +1,8 @@
-;
+{p_join_code:joinCode,p_full_name:name,p_phone:phone,p_email:phoneToEmail(phone),
+      p_requested_role:role==='supervisor'?'supervisor':'representative'});
+    session=managerSession;saveSession(managerSession);
+    var reqs=await rest('account_requests','select=id&company_id=eq.'+ctx.company_id+'&status=eq.pending&order=created_at.desc&limit=5');
+    var secRow=SECTIONS.filter(function(s){return s.id===secId;})[0];
     if(reqs&&reqs[0]){
       await rpc('approve_account_request',{p_request:reqs[0].id,
         p_role_code:role==='supervisor'?'supervisor':'representative',

@@ -1,4 +1,9 @@
-ميل — السقف '+moneyText(c.credit)+' والرصيد بعدها '+moneyText(totalBalance(c)+total));
+istance!=null?Math.round(state.proofDistance):null};
+  if(r==='sold'){
+    var total=roundMoney(visitTotal(c));
+    var pay=document.getElementById('visitPay').value;
+    if(pay==='credit'&&totalBalance(c)+total>c.credit){
+      toast('هذه الفاتورة تتجاوز سقف دين العميل — السقف '+moneyText(c.credit)+' والرصيد بعدها '+moneyText(totalBalance(c)+total));
       return;
     }
     var seenMats={};
@@ -651,14 +656,12 @@ saveAccount=async function(){
   var pass=document.getElementById('acctPass').value;
   if(pass.length<6){toast('كلمة المرور المؤقتة 6 أحرف فأكثر');return;}
   var phone=phoneValue('acctPhone');
+  var joinCode=(ctx&&ctx.company&&ctx.company.join_code)||'';
+  if(!joinCode){toast('فعّل أو أنشئ كود انضمام لشركتك أولاً من إعدادات الشركة');return;}
   var managerSession=session;
   try{
     toast('جارٍ إنشاء حساب الموظف…');
     var d=await authFetch('signup',{email:phoneToEmail(phone),password:pass,data:{full_name:name,phone:phone}});
-    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في الخادم — فعّل Edge Function أو عطّل التأكيد لإنشاء حساب مباشر، أو اطلب من الموظف التسجيل وطلب الانضمام');
+    if(!d||!d.access_token)throw new Error('تأكيد الإيميل مفعّل في الخادم — فعّل Edge Function أو عطّل التأكيد لإنشاء حساب مباشر، أو اطلب من الموظف التسجيل بكود الشركة');
     session=sessionFromAuth(d);
-    await rpc('request_account',{p_full_name:name,p_phone:phone,p_email:phoneToEmail(phone),
-      p_requested_role:role==='supervisor'?'supervisor':'representative',p_company_id:ctx.company_id});
-    session=managerSession;saveSession(managerSession);
-    var reqs=await rest('account_requests','select=id&company_id=eq.'+ctx.company_id+'&status=eq.pending&order=created_at.desc&limit=5');
-    var secRow=SECTIONS.filter(function(s){return s.id===secId;})[0]
+    await rpc('request_account_by_code',
