@@ -1806,25 +1806,11 @@ function renderSettings(){
           <td><bdi class="mono">${fmt(r.version_code)}</bdi></td>
           <td><bdi class="mono">${fmt(r.min_supported_code)}</bdi></td>
           <td style="white-space:nowrap">${r.force_update?'<span class="badge red">إلزامي</span>':'<span class="badge green">اختياري</span>'}</td>
-          <td>${esc(r.release_notes_ar||'—')}</td>
+          <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.release_notes_ar||'—')}">${esc(r.release_notes_ar||'—')}</td>
           <td style="white-space:nowrap"><bdi>${fmtDate(r.released_at)}</bdi></td>
-          <td style="white-space:nowrap"><div class="btn-row" style="gap:6px;flex-wrap:nowrap">${r.store_url?`<a class="btn primary sm" href="${esc(r.store_url)}" target="_blank" rel="noopener">تحميل التطبيق</a>`:''}<button class="btn ghost sm" onclick="openReleaseModal('${r.id}')">تعديل</button><button class="btn danger sm" onclick="deleteRelease('${r.id}')">حذف</button></div></td>
+          <td style="white-space:nowrap"><div class="btn-row" style="gap:6px;flex-wrap:nowrap">${r.store_url?`<a class="btn primary sm" href="${esc(r.store_url)}" target="_blank" rel="noopener">تحميل</a>`:''}<button class="btn ghost sm" onclick="openReleaseModal('${r.id}')">تعديل</button><button class="btn danger sm" onclick="deleteRelease('${r.id}')">حذف</button></div></td>
         </tr>`).join(''):'<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">لا إصدارات مسجّلة بعد — اضغط «مزامنة الإصدارات» لجلب أحدث ملفات التثبيت تلقائياً.</td></tr>'}</tbody>
       </table></div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <div>
-          <h3 class="card-title">حزم التثبيت المباشرة</h3>
-          <div class="muted fs12" style="margin-top:2px">استعراض أحدث الحزم المبنية تلقائياً وربطها بإصدارات التطبيق</div>
-        </div>
-        <div class="btn-row" style="gap:6px">
-          <button class="btn ghost sm" onclick="loadGithubReleases(true)">تحديث القائمة</button>
-          <a class="btn ghost sm" href="https://github.com/aymanmreay-web/Captain/releases" target="_blank" rel="noopener">فتح المستودع ↗</a>
-        </div>
-      </div>
-      <div id="ghReleasesBox" class="muted fs12" style="padding:8px 0">اضغط «تحديث القائمة» لعرض الحزم الجاهزة للربط والتحميل المباشر.</div>
     </div>`;
 }
 async function saveMaintenanceSetting(){
