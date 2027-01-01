@@ -80,11 +80,21 @@ begin
     where table_schema='public' and table_name='neighborhoods' and column_name='boundary'
   ) then
     update public.streets s
-    set geometry = ST_Snap(
-      ST_CollectionExtract(ST_Intersection(s.geometry::geometry, nb.boundary::geometry), 2),
-      nb.boundary::geometry,
-      1e-7
-    )::geography
+    set geometry = (
+      select d.geom::geography
+      from ST_Dump(
+        ST_LineMerge(
+          ST_Snap(
+            ST_CollectionExtract(ST_Intersection(s.geometry::geometry, nb.boundary::geometry), 2),
+            nb.boundary::geometry,
+            1e-7
+          )
+        )
+      ) as d(path, geom)
+      where GeometryType(d.geom) = 'LINESTRING'
+      order by ST_Length(d.geom) desc
+      limit 1
+    )
     from public.neighborhoods nb
     where s.neighborhood_id = nb.id
       and nb.boundary is not null
