@@ -1,4 +1,81 @@
-=='defer'?'waiting':'closed';
+count=function(id){
+  var c=custById(id);
+  var repName=document.getElementById('subRep').value;
+  var credit=parseInt(document.getElementById('subCredit').value,10)||5000;
+  enqueue('insert',{table:'customer_rep_accounts',row:{company_id:ctx.company_id,customer_id:c._uuid,
+    representative_id:repUuidByName(repName),credit_ceiling:credit,created_by:ctx.profile_id}},'حساب فرعي '+c.name);
+  c.repAccounts.push({rep:repName,_repUuid:repUuidByName(repName),balance:0,credit:credit});
+  closeSheet();afterSave('أُنشئ الحساب الفرعي');renderProfile();
+};
+saveCategory=function(){
+  var name=(document.getElementById('catName')||{}).value;
+  if(name)name=name.trim();
+  if(!name){toast('أدخل اسم التصنيف');return;}
+  var color=(document.getElementById('catColor')||{}).value||'#0B3B4D';
+  var id=luuid();
+  enqueue('insert',{table:'customer_categories',row:{id:id,company_id:ctx.company_id,name_ar:name,color:color,
+    sort_order:CATS.length+1,created_by:ctx.profile_id}},'تصنيف '+name);
+  CATS.push({id:'cat-'+String(id).slice(0,8),_uuid:id,n:0,name:name,color:color,icon:'tag',active:true});
+  closeSheet();afterSave('حُفظ التصنيف');renderCategories();
+};
+confirmDeleteCategory=function(id){
+  var cat=catById(id);
+  if(cat._uuid)enqueue('patch',{table:'customer_categories',filter:'id=eq.'+cat._uuid,row:{deleted_at:new Date().toISOString(),is_active:false}},'حذف تصنيف '+cat.name);
+  CATS=CATS.filter(function(x){return x.id!==id;});
+  closeSheet();afterSave('حُذف التصنيف');renderCategories();
+};
+function visitOutcomeCode(r){return {sold:'sold',noorder:'no_order',defer:'postponed',closed:'closed'}[r];}
+saveVisit=function(){
+  var c=custById(state.visitCustomerId);ensureDetails(c);
+  var r=state.visitResult;
+  if(!r){toast('اختر نتيجة الزيارة أولًا');return;}
+  if(r!=='sold'&&state.visitReason<0){toast('اختر السبب أولًا');return;}
+  if(!state.proof&&r!=='closed'){toast('امسح كود العميل أولًا لإثبات الحضور، أو اختر مسار استثناء من شاشة المسح');go('scan');return;}
+  var labels={sold:'تم البيع',noorder:'لم يطلب',defer:'طلب تأجيل',closed:'محل مغلق'};
+  var note=(document.getElementById('visitNote')||{}).value||'';
+  var visitUuid=luuid();
+  var reasonName=r==='noorder'&&NO_ORDER_REASONS[state.visitReason]?NO_ORDER_REASONS[state.visitReason][0]:null;
+  var row={id:visitUuid,company_id:ctx.company_id,customer_id:c._uuid,representative_id:ctx.profile_id,
+    tour_id:state.tourUuid||null,outcome_code:visitOutcomeCode(r),
+    no_order_reason_id:reasonName&&(DB._reasonUuidByName||{})[reasonName]||null,
+    postponed_to:r==='defer'?(document.getElementById('deferDate')||{}).value||null:null,
+    closed_reason:r==='closed'&&CLOSED_REASONS[state.visitReason]?CLOSED_REASONS[state.visitReason][0]:null,
+    note:note||reasonName||null,
+    lat:realGPS?realGPS.lat:null,lng:realGPS?realGPS.lng:null,
+    accuracy_m:realGPS?Math.round(realGPS.acc):null,
+    visited_at:new Date().toISOString(),client_uuid:visitUuid,created_by:ctx.profile_id,
+    proof_method:state.proof&&state.proof.indexOf('مسح الكود')===0?'qr_scan':state.proof&&state.proof.indexOf('رقم مرجعي')===0?'manual_reference':state.proof?'exception_approved':null,
+    match_status:state.proofMatch||null,
+    match_distance_m:state.proofDistance!=null?Math.round(state.proofDistance):null};
+  if(r==='sold'){
+    var total=roundMoney(visitTotal(c));
+    var pay=document.getElementById('visitPay').value;
+    if(pay==='credit'&&totalBalance(c)+total>c.credit){
+      toast('هذه الفاتورة تتجاوز سقف دين العميل — السقف '+moneyText(c.credit)+' والرصيد بعدها '+moneyText(totalBalance(c)+total));
+      return;
+    }
+    var seenMats={};
+    for(var vi=0;vi<visitItems.length;vi++){
+      var vit=visitItems[vi];
+      if(vit.qty<=0){toast('كمية كل مادة أكبر من صفر');return;}
+      var vk=vit.mat+'|'+(vit.unit||'');if(seenMats[vk]){toast('المادة مكررة بنفس الوحدة — اجمع كميتها في بند واحد');return;}
+      seenMats[vk]=1;
+    }
+    enqueue('insert',{table:'visits',row:row},'زيارة '+c.name);
+    var invUuid=luuid();
+    enqueue('rpc',{name:'create_sale',onResult:'invoiceNumber',args:{p_customer:c._uuid,
+      p_items:visitItems.map(function(it){var m=matById(it.mat);var u=unitOf(m,it.unit);return {item_id:m._uuid,item_unit_id:u._itemUnitUuid||null,quantity:it.qty,price_level:tierForCustomer(c)==='half'?'half_wholesale':tierForCustomer(c)};}),
+      p_client_uuid:invUuid,p_payment_uuid:luuid(),p_method:(pay==='credit'||pay==='cheque')?null:pay,p_paid:null}},'فاتورة '+c.name);
+    visitItems.forEach(function(it){var m=matById(it.mat);m.van=Math.max(0,m.van-it.qty*unitFactorFor(m,it.unit));});
+    note=note||'فاتورة بقيمة '+moneyText(total)+' — '+payById(pay).name;
+  }else{
+    enqueue('insert',{table:'visits',row:row},'زيارة '+c.name);
+    if(r==='noorder')note=note||reasonName;
+    else if(r==='defer')note=note||DEFER_REASONS[state.visitReason][0];
+    else note=note||CLOSED_REASONS[state.visitReason][0];
+  }
+  c.visits.unshift({result:labels[r],when:gregDate(0),by:ME,proof:state.proof||'بلا إثبات',note:note});
+  c.status=r==='sold'||r==='noorder'?'done':r==='defer'?'waiting':'closed';
   c.lastDays=0;
   visitItems=null;state.proof=null;state.proofMatch=null;state.proofDistance=null;
   afterSave('سُجلت الزيارة: '+labels[r]+' — '+c.name);
@@ -311,7 +388,7 @@ saveCount=function(rep){
     var system=vanQty(rep,m.id);
     enqueue('insert',{table:'inventory_count_items',row:{company_id:ctx.company_id,
       inventory_count_id:countId,item_id:m._uuid,system_quantity:system,counted_quantity:counted,
-      difference_quantity:counted-system}},'بند جرد '+m.name);
+}},'بند جرد '+m.name);
     if(counted!==system)diffs.push(m.name+': مسجل '+fmt(system)+' ومعدود '+fmt(counted));
     if(rep===ME)m.van=counted;
     else{VAN_STOCK[rep]=VAN_STOCK[rep]||{};VAN_STOCK[rep][m.id]=counted;}
@@ -328,13 +405,14 @@ saveOrder=function(){
   if(qty<=0){toast('أدخل كمية الطلبية');return;}
   var veh=vehicleForRepName(rep);
   var wh=(DB.warehouses||[])[0];
-  if(!veh||!wh){toast('لا يمكن إرسال الطلبية: لا توجد سيارة للمندوب أو مستودع — راجع المدير');return;}
+  var repUuid=repUuidByName(rep);
+  if(!repUuid||!veh||!wh){toast('لا يمكن إرسال الطلبية: المندوب أو سيارته أو المستودع غير محدد — راجع المدير');return;}
   var orderId=luuid();
-  enqueue('insert',{table:'loading_orders',row:{id:orderId,company_id:ctx.company_id,
-    representative_id:repUuidByName(rep),vehicle_id:veh?veh.id:null,warehouse_id:wh?wh.id:null,
-    status:'requested',client_uuid:orderId}},'طلبية تحميل '+rep);
-  enqueue('insert',{table:'loading_order_items',row:{company_id:ctx.company_id,loading_order_id:orderId,
-    item_id:m._uuid,unit_id:m._unitUuid||null,requested_quantity:qty}},'بند طلبية '+m.name);
+  enqueue('rpc',{name:'create_loading_order',args:{
+    p_order:{id:orderId,company_id:ctx.company_id,representative_id:repUuid,
+      vehicle_id:veh.id,warehouse_id:wh.id,status:'requested',client_uuid:orderId},
+    p_items:[{company_id:ctx.company_id,loading_order_id:orderId,item_id:m._uuid,
+      unit_id:m._unitUuid||null,requested_quantity:qty}]}},'طلبية تحميل '+rep);
   loadOrders.unshift({id:loadOrders.length+1,_uuid:orderId,rep:rep,mat:m.id,qty:qty,
     status:'بانتظار التحميل',when:'اليوم',by:ME});
   afterSave('أُرسلت طلبية التحميل');renderStock();
@@ -579,94 +657,4 @@ renderEmployees=function(){
       +'<div class="muted fs12 mt4">'+esc(r.email||'')+' — <span class="ltr">'+esc(r.phone||'')+'</span> — طلب '+(r.requested_role==='supervisor'?'مشرفًا':'مندوبًا')+'</div></div></div>'
       +field('الدور عند الموافقة',sel('apRole-'+r.id,[['representative','مندوب'],['supervisor','مشرف'],['general_manager','مدير عام']],r.requested_role||'representative'))
       +field('القسم المخصص',sel('apSection-'+r.id,[['','بلا قسم']].concat(SECTIONS.map(function(s){return [s._uuid||'',s.name];})),''))
-      +field('رقم جوال الموظف','<input class="input ltr" id="apPhone-'+r.id+'" value="'+esc(r.phone||'')+'" placeholder="09XXXXXXXX" inputmode="tel">')
-      +'<div class="btn-row"><button class="btn amber" onclick="approveRequest(\''+r.id+'\')">موافقة وإنشاء الحساب</button>'
-      +'<button class="btn danger" onclick="rejectRequest(\''+r.id+'\')">رفض</button></div></div>';
-  }).join('');
-  body.innerHTML=h+body.innerHTML;
-};
-RENDERERS.employees=renderEmployees;
-async function saveManagerJoinCode(){
-  var val=(document.getElementById('mgrJoinCodeEdit').value||'').trim().toUpperCase();
-  if(!val||val.length<4){toast('أدخل كوداً من 4 أحرف/أرقام على الأقل');return;}
-  try{
-    var res=await rpc('set_company_join_code',{p_new_code:val});
-    COMPANY.joinCode=res.join_code||val;
-    toast('تم تحديث كود الشركة: '+COMPANY.joinCode);
-    renderEmployees();
-  }catch(e){toast('تعذّر تحديث الكود: '+e.message);}
-}
-approveRequest=async function(id){
-  var role=document.getElementById('apRole-'+id).value;
-  var section=document.getElementById('apSection-'+id).value||null;
-  var phone=normalizeSyPhone((document.getElementById('apPhone-'+id)||{}).value);
-  if(!validSyPhone(phone)){toast('أدخل رقم جوال الموظف الصحيح قبل الموافقة — يبدأ بـ 09 ويتكون من 10 أرقام');return;}
-  try{
-    try{
-      await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section,p_phone:phone});
-    }catch(e4){
-      var msg=String((e4&&e4.rawMessage)||(e4&&e4.message)||'');
-      if(e4&&e4.status===404||msg.indexOf('PGRST202')>=0||msg.indexOf('schema cache')>=0){
-        await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section});
-      }else{throw e4;}
-    }
-    toast('تمت الموافقة على الحساب');
-    await loadAll(false);refreshRoleNumbers();renderEmployees();
-  }catch(e){toast('تعذّرت الموافقة: '+e.message);}
-};
-rejectRequest=async function(id){
-  try{
-    await rpc('reject_account_request',{p_request:id});
-    toast('رُفض طلب الحساب');
-    await loadAll(false);renderEmployees();
-  }catch(e){toast('تعذّر الرفض: '+e.message);}
-};
-saveAccount=async function(){
-  if(!can('createAccounts')){denyPerm('createAccounts');return;}
-  var code=(COMPANY&&COMPANY.joinCode)||(ctx&&ctx.join_code)||(ctx&&ctx.company&&ctx.company.join_code)||'';
-  if(!code){toast('فعّل كود انضمام لشركتك أولاً من إعدادات الموظفين');return;}
-  openSheet('دعوة موظف','',
-    '<div dir="rtl" class="card"><p class="para">أرسل هذا الكود للموظف: <b class="ltr">'+esc(code)+'</b><br>يسجّل بإيميله أو بحساب <bdi>Google</bdi> ويختار «الانضمام بكود الشركة»، ثم توافق على طلبه وتحدد دوره وقسمه.</p></div>');
-};
-toggleAccountActive=function(name){
-  var r=reps.filter(function(x){return x.name===name;})[0];
-  if(!r)return;
-  r.active=!r.active;
-  if(r._uuid)enqueue('patch',{table:'profiles',filter:'id=eq.'+r._uuid,row:{is_active:r.active}},(r.active?'تفعيل حساب ':'إيقاف حساب ')+name);
-  closeSheet();afterSave(r.active?'فُعّل حساب '+name:'أُوقف حساب '+name);
-  renderScreen(state.screen);
-};
-resetPasswordSheet=function(name){
-  openSheet('إعادة تعيين كلمة المرور',esc(name),
-    '<div class="card"><p class="para">كلمة مرور الموظف بيده وحده: يطلب استعادتها من شاشة الدخول «نسيت كلمة المرور» فتصله على إيميله، أو يغيرها من إعدادات حسابه. لا يطلع المدير على كلمات مرور موظفيه.</p></div>'
-    +'<button class="btn ghost" onclick="closeSheet()">فهمت</button>');
-};
-saveRepSettings=function(name){
-  var r=reps.filter(function(x){return x.name===name;})[0];
-  var secEl=document.getElementById('repSection'),modeEl=document.getElementById('repTourMode'),supEl=document.getElementById('repSupervisor');
-  if(r&&r._uuid){
-    var row={};
-    if(secEl){var secRow=SECTIONS.filter(function(s){return s.id===secEl.value;})[0];row.section_id=secRow?secRow._uuid:null;r.section=secEl.value;}
-    if(modeEl){row.tour_mode=modeEl.value==='plan'?'fixed_plans':'free_in_section';r.tourMode=modeEl.value;}
-    if(Object.keys(row).length)enqueue('patch',{table:'profiles',filter:'id=eq.'+r._uuid,row:row},'إعدادات '+name);
-    if(supEl&&supEl.value){
-      enqueue('insert',{table:'supervisor_representatives',row:{company_id:ctx.company_id,
-        supervisor_id:repUuidByName(supEl.value),representative_id:r._uuid,assigned_by:ctx.profile_id}},'إشراف '+name);
-      r.supervisor=supEl.value;
-    }
-  }
-  closeSheet();afterSave('حُفظت إعدادات '+name);renderScreen(state.screen);
-};
-togglePerm=function(id){
-  state.perms[state.permRole][id]=!state.perms[state.permRole][id];
-  var code=PERM_CODE_BY_MOCK[id];
-  var roleCode=state.permRole==='supervisor'?'supervisor':'representative';
-  var roleRow=(DB.roles||[]).filter(function(r){return r.code===roleCode;})[0];
-  var permRow=(DB.permissions||[]).filter(function(p){return p.code===code;})[0];
-  if(roleRow&&permRow){
-    enqueue('upsert',{table:'role_permissions',onConflict:'company_id,role_id,permission_id',
-      row:{company_id:ctx.company_id,role_id:roleRow.id,permission_id:permRow.id,
-        is_granted:state.perms[state.permRole][id],updated_by:ctx.profile_id}},'صلاحية '+permById(id).name);
-  }
-  afterSave(null);
-  renderScreen(stat
+      +field('رقم جوال الموظف','<input class="input ltr" id="apPhone-'+r.id+'" value="'+esc(r.phone||'')+'" p

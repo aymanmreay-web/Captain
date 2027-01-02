@@ -1,4 +1,127 @@
-toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م — '+districtLabel(dist);
+e,distanceFilter:5
+      },function(loc,err){
+        if(err){
+          trackState.lastError=(err.code==='NOT_AUTHORIZED')
+            ?'إذن الموقع مرفوض — فعّله من إعدادات التطبيق'
+            :('تعذّر الموقع: '+(err.message||err.code||err));
+          refreshTrackingStatus();return;
+        }
+        if(!loc)return;
+        cb({lat:loc.latitude,lng:loc.longitude,acc:loc.accuracy,at:loc.time||Date.now()});
+      });
+      startTrackWatchdog(cb);
+      return true;
+    }catch(e){trackState.lastError='تعذّر بدء خدمة التتبع: '+(e.message||e);refreshTrackingStatus();}
+  }
+  var g=capGeo();
+  if(g){
+    try{
+      var perm=await g.checkPermissions();
+      if(perm.location!=='granted'&&perm.coarseLocation!=='granted')perm=await g.requestPermissions();
+      if(perm.location!=='granted'&&perm.coarseLocation!=='granted'){
+        trackState.lastError='إذن الموقع مرفوض — فعّله من إعدادات التطبيق';refreshTrackingStatus();return false;
+      }
+      gpsWatchId=await g.watchPosition({enableHighAccuracy:true,timeout:30000},function(pos,err){
+        if(err||!pos)return;
+        cb({lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy,at:Date.now()});
+      });
+      startTrackWatchdog(cb);
+      return true;
+    }catch(e){trackState.lastError='تعذّر بدء التتبع: '+(e.message||e);refreshTrackingStatus();return false;}
+  }
+  if(navigator.geolocation){
+    gpsWatchId=navigator.geolocation.watchPosition(function(pos){
+      cb({lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy,at:Date.now()});
+    },function(err){trackState.lastError='تعذّر الموقع: '+err.message;refreshTrackingStatus();},
+    {enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+    startTrackWatchdog(cb);
+    return true;
+  }
+  trackState.lastError='تحديد الموقع غير متاح على هذا الجهاز';refreshTrackingStatus();
+  return false;
+}
+/* نبض احتياطي: إن صمتت المراقبة 45 ثانية أثناء جولة، التقط نقطة مباشرة */
+function startTrackWatchdog(cb){
+  clearInterval(trackState.watchdog);
+  trackState.watchdog=setInterval(function(){
+    if(!state.tourOn||state.tourPaused)return;
+    if(Date.now()-(trackState.lastAt||0)<45000)return;
+    getGPSOnce().then(function(p){cb(p);}).catch(function(e){
+      trackState.lastError=e.message;refreshTrackingStatus();
+    });
+  },15000);
+}
+function stopGPSWatch(){
+  clearInterval(trackState.watchdog);trackState.watchdog=null;
+  var bg=capBgGeo();
+  if(trackState.bgId!==null&&trackState.bgId!==undefined){
+    if(bg)bg.removeWatcher({id:trackState.bgId}).catch(function(){});
+    trackState.bgId=null;
+  }
+  var g=capGeo();
+  if(gpsWatchId!==null&&gpsWatchId!==undefined){
+    if(g&&typeof gpsWatchId==='string')g.clearWatch({id:gpsWatchId}).catch(function(){});
+    else if(navigator.geolocation)navigator.geolocation.clearWatch(gpsWatchId);
+  }
+  gpsWatchId=null;
+}
+/* استكمال جولة جارية بعد إغلاق التطبيق وإعادة فتحه */
+function resumeTourIfAny(){
+  var saved=lstore('captain-tour');
+  if(!saved||!saved.uuid||!ctx)return false;
+  state.tourUuid=saved.uuid;state.tourDistrict=saved.district||state.district;
+  state.tourOn=true;state.tourPaused=false;
+  state.tourQueue=districtCustomers(state.tourDistrict).map(function(c){return c.id;});
+  trackState.points=saved.points||0;trackState.lastAt=saved.lastAt||0;
+  startGPSWatch(onTrackPoint);
+  refreshTrackingStatus();
+  toast('استُكملت جولتك الجارية — التتبع يعمل');
+  return true;
+}
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState!=='visible')return;
+  if(state.tourOn&&!state.tourPaused){
+    if(trackState.bgId===null&&gpsWatchId===null)startGPSWatch(onTrackPoint);
+    getGPSOnce().then(onTrackPoint).catch(function(){});
+    refreshTrackingStatus();
+  }
+});
+locateMe=function(){
+  state.mapTab='map';renderMap();
+  getGPSOnce().then(function(p){
+    toast('موقعك الحالي — دقة GPS: '+fmt(Math.round(p.acc))+' م');
+    renderMap();
+  }).catch(function(e){toast(e.message);});
+};
+function distanceToRingEdgeM(lat,lng,ring){
+  var best=1e18;
+  for(var i=0;i<ring.length-1;i++){
+    var a=ring[i],b=ring[i+1];
+    var dx=b[1]-a[1],dy=b[0]-a[0],l2=dx*dx+dy*dy;
+    var t=l2?Math.max(0,Math.min(1,((lng-a[1])*dx+(lat-a[0])*dy)/l2)):0;
+    var d=haversineM(lat,lng,a[0]+t*dy,a[1]+t*dx);
+    if(d<best)best=d;
+  }
+  return best;
+}
+function nearbyBorderDistrict(lat,lng,insideDist,maxM){
+  maxM=maxM||30;
+  var best=null,bestD=maxM+0.1;
+  Object.keys(DISTRICT_GEO).forEach(function(name){
+    if(name===insideDist)return;
+    var g=DISTRICT_GEO[name];if(!g||!g.r||g.r.length<3)return;
+    var d=distanceToRingEdgeM(lat,lng,g.r);
+    if(d<=maxM&&d<bestD){bestD=d;best={name:name,distance:Math.round(d)};}
+  });
+  return best;
+}
+function applyPickedDistrict(prefix,dist,p,info,adjustBorder){
+  var secEl=document.getElementById(prefix+'Section');
+  var sec=sectionOfDistrict(dist);
+  if(secEl&&sec){secEl.value=sec.id;formSectionChanged(prefix);}
+  var distEl=document.getElementById(prefix+'District');
+  if(distEl)distEl.value=dist;
+  if(info)info.innerHTML='الإحداثيات: <span class="ltr">'+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+'</span> — دقة '+fmt(Math.round(p.acc))+' م — '+districtLabel(dist);
   if(adjustBorder){
     var nbUuid=nbUuidByName(dist);
     if(nbUuid&&navigator.onLine){
@@ -144,7 +267,7 @@ async function loadAll(rerender){
   mapLiveData();
   liveReady=true;
   state.lastSync=lstore('captain-last-sync')||'—';
-  state.syncQueue=syncQueueItems().length;
+  state.syncQueue=syncTotalCount();
   if(rerender)renderScreen(state.screen);
 }
 function byId(rows){var m={};(rows||[]).forEach(function(r){m[r.id]=r;});return m;}
@@ -477,84 +600,4 @@ function mapInvoices(){
     returnsByInvoice[r.invoice_id]=(returnsByInvoice[r.invoice_id]||0)+val;
   });
   invoicesLog=(DB.invoices||[]).map(function(inv){
-    var c=custByUuid[inv.customer_id];
-    var pays=(DB.payments||[]).filter(function(p){return p.invoice_id===inv.id&&!p.cancelled_at;});
-    return {no:Number(inv.invoice_number||0),_uuid:inv.id,
-      type:c?'عميل':'زبون نقدي',who:c?c.name:'زبون نقدي',
-      customerId:c?c.id:null,_customerUuid:inv.customer_id,
-      district:c?c.district:'',rep:(profMap[inv.representative_id]||{}).full_name||'',
-      pay:inv.payment_method||inv.settlement_type||'cash',
-      total:Number(inv.total||0),paid:pays.reduce(function(a,p){return a+Number(p.amount||0);},0),
-      returnsValue:returnsByInvoice[inv.id]||0,
-      daysAgo:daysAgoOf(inv.issued_at),date:gregDate(daysAgoOf(inv.issued_at)),
-      status:inv.status==='cancelled'?'cancelled':undefined,
-      cancelledBy:inv.cancelled_by?(profMap[inv.cancelled_by]||{}).full_name||'':'',
-      cancelReason:inv.cancel_reason||'',
-      lineItems:(DB.invoiceItems||[]).filter(function(x){return x.invoice_id===inv.id;}).map(function(x){
-        var m=matByUuid[x.item_id];
-        return {mat:m?m.id:'m1',qty:Number(x.quantity||0),price:Number(x.unit_price||0)};
-      }),
-      payments:pays.map(function(p){
-        return {amount:Number(p.amount||0),method:p.method,when:whenLabel(p.paid_at),
-          by:(profMap[p.received_by]||{}).full_name||'',receiptNo:p.receipt_number};
-      })};
-  });
-  var maxNo=invoicesLog.reduce(function(a,i){return Math.max(a,i.no||0);},0);
-  state.invNo=maxNo+1;
-}
-function mapFinance(){
-  var profMap=DB._profiles||{};
-  var custByUuid={};customers.forEach(function(c){custByUuid[c._uuid]=c;});
-  var invNoByUuid={};invoicesLog.forEach(function(i){invNoByUuid[i._uuid]=i.no;});
-  var chequeStatus={received:'مستلم',deposited:'مستلم',cleared:'محصّل',collected:'محصّل',bounced:'مرتجع',due:'مستحق'};
-  cheques=(DB.cheques||[]).map(function(ch,i){
-    var c=custByUuid[ch.customer_id];
-    var st=chequeStatus[ch.status]||ch.status||'مستلم';
-    if(st==='مستلم'&&ch.due_date&&ch.due_date<datePlus(0))st='مستحق';
-    return {id:i+1,_uuid:ch.id,customer:c?c.name:'',_customerUuid:ch.customer_id,
-      bank:ch.bank_name||'—',amount:Number(ch.amount||0),due:ch.due_date||datePlus(0),
-      status:st,invoiceNo:ch.invoice_id?invNoByUuid[ch.invoice_id]||null:null,
-      rep:(profMap[ch.received_by]||{}).full_name||''};
-  });
-  var expCatById={};(DB.expenseCats||[]).forEach(function(c){expCatById[c.id]=c.name_ar;});
-  if((DB.expenseCats||[]).length)EXPENSE_CATS=DB.expenseCats.map(function(c){return c.name_ar;});
-  expensesLog=(DB.expenses||[]).map(function(e,i){
-    return {id:i+1,_uuid:e.id,title:e.description||'مصروف',cat:expCatById[e.category_id]||'أخرى',
-      _catUuid:e.category_id,amount:Number(e.amount||0),method:e.payment_method||'cash',
-      when:whenLabel(e.expense_date),by:(profMap[e.created_by]||{}).full_name||'',status:e.status};
-  });
-  var matByUuid={};MATERIALS.forEach(function(m){matByUuid[m._uuid]=m;});
-  returnsLog=[];
-  (DB.returns||[]).forEach(function(r){
-    var c=custByUuid[r.customer_id];
-    (DB.returnItems||[]).filter(function(x){return x.stock_return_document_id===r.id;}).forEach(function(x,i){
-      var m=matByUuid[x.item_id];
-      returnsLog.push({id:returnsLog.length+1,_uuid:r.id,customer:c?c.name:'—',mat:m?m.id:'m1',
-        qty:Number(x.quantity||0),reason:x.note||x.condition||r.note||'مرتجع',
-        when:whenLabel(r.created_at),invoiceNo:r.invoice_id?invNoByUuid[r.invoice_id]||null:null,
-        value:Number(x.quantity||0)*(m?m.half:0),rep:(profMap[r.created_by]||{}).full_name||''});
-    });
-  });
-  vanLoads=(DB.movements||[]).filter(function(m){return m.location_type==='vehicle'&&Number(m.quantity||0)>0;}).map(function(m,i){
-    var mat=matByUuid[m.item_id];
-    var veh=(DB.vehicles||[]).filter(function(v){return v.id===m.vehicle_id;})[0]||{};
-    return {id:i+1,_uuid:m.id,mat:mat?mat.id:'m1',qty:Number(m.quantity||0),when:timeLabel(m.created_at),
-      by:(profMap[m.created_by]||{}).full_name||'',rep:veh.representative_id?(profMap[veh.representative_id]||{}).full_name||'':''};
-  });
-  loadOrders=[];
-  (DB.loadOrders||[]).forEach(function(o){
-    (DB.loadOrderItems||[]).filter(function(x){return x.loading_order_id===o.id;}).forEach(function(x){
-      var mat=matByUuid[x.item_id];
-      loadOrders.push({id:loadOrders.length+1,_uuid:o.id,_itemUuid:x.id,
-        rep:(profMap[o.representative_id]||{}).full_name||'',mat:mat?mat.id:'m1',
-        qty:Number(x.requested_quantity||0),
-        status:o.status==='requested'?'بانتظار التحميل':o.status==='loaded'||o.status==='approved'?'حُمّلت':o.status==='rejected'?'مرفوضة':o.status==='cancelled'?'ملغاة':o.status,
-        when:timeLabel(o.requested_at),by:(profMap[o.representative_id]||{}).full_name||'',note:o.note||''});
-    });
-  });
-}
-function mapNotifications(){
-  var iconByType={credit:'alert',tour:'route',sync:'sync',plan:'plan',code:'qr',cheque:'money',account:'users'};
-  notifications=(DB.notifications||[]).map(function(n,i){
-    var c=customers.filter(function(x){return x._uuid===n.target_id;})[0];
-    return {id:i+1,_uuid:n.id,critical:!!n.is_critical,i
+    v

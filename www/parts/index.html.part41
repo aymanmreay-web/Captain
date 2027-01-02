@@ -1,4 +1,94 @@
-e.screen);
+laceholder="09XXXXXXXX" inputmode="tel">')
+      +'<div class="btn-row"><button class="btn amber" onclick="approveRequest(\''+r.id+'\')">موافقة وإنشاء الحساب</button>'
+      +'<button class="btn danger" onclick="rejectRequest(\''+r.id+'\')">رفض</button></div></div>';
+  }).join('');
+  body.innerHTML=h+body.innerHTML;
+};
+RENDERERS.employees=renderEmployees;
+async function saveManagerJoinCode(){
+  var val=(document.getElementById('mgrJoinCodeEdit').value||'').trim().toUpperCase();
+  if(!val||val.length<4){toast('أدخل كوداً من 4 أحرف/أرقام على الأقل');return;}
+  try{
+    var res=await rpc('set_company_join_code',{p_new_code:val});
+    COMPANY.joinCode=res.join_code||val;
+    toast('تم تحديث كود الشركة: '+COMPANY.joinCode);
+    renderEmployees();
+  }catch(e){toast('تعذّر تحديث الكود: '+e.message);}
+}
+approveRequest=async function(id){
+  var role=document.getElementById('apRole-'+id).value;
+  var section=document.getElementById('apSection-'+id).value||null;
+  var phone=normalizeSyPhone((document.getElementById('apPhone-'+id)||{}).value);
+  if(!validSyPhone(phone)){toast('أدخل رقم جوال الموظف الصحيح قبل الموافقة — يبدأ بـ 09 ويتكون من 10 أرقام');return;}
+  try{
+    try{
+      await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section,p_phone:phone});
+    }catch(e4){
+      var msg=String((e4&&e4.rawMessage)||(e4&&e4.message)||'');
+      if(e4&&e4.status===404||msg.indexOf('PGRST202')>=0||msg.indexOf('schema cache')>=0){
+        await rpc('approve_account_request',{p_request:id,p_role_code:role,p_section_id:section});
+      }else{throw e4;}
+    }
+    toast('تمت الموافقة على الحساب');
+    await loadAll(false);refreshRoleNumbers();renderEmployees();
+  }catch(e){toast('تعذّرت الموافقة: '+e.message);}
+};
+rejectRequest=async function(id){
+  try{
+    await rpc('reject_account_request',{p_request:id});
+    toast('رُفض طلب الحساب');
+    await loadAll(false);renderEmployees();
+  }catch(e){toast('تعذّر الرفض: '+e.message);}
+};
+saveAccount=async function(){
+  if(!can('createAccounts')){denyPerm('createAccounts');return;}
+  var code=(COMPANY&&COMPANY.joinCode)||(ctx&&ctx.join_code)||(ctx&&ctx.company&&ctx.company.join_code)||'';
+  if(!code){toast('فعّل كود انضمام لشركتك أولاً من إعدادات الموظفين');return;}
+  openSheet('دعوة موظف','',
+    '<div dir="rtl" class="card"><p class="para">أرسل هذا الكود للموظف: <b class="ltr">'+esc(code)+'</b><br>يسجّل بإيميله أو بحساب <bdi>Google</bdi> ويختار «الانضمام بكود الشركة»، ثم توافق على طلبه وتحدد دوره وقسمه.</p></div>');
+};
+toggleAccountActive=function(name){
+  var r=reps.filter(function(x){return x.name===name;})[0];
+  if(!r)return;
+  r.active=!r.active;
+  if(r._uuid)enqueue('patch',{table:'profiles',filter:'id=eq.'+r._uuid,row:{is_active:r.active}},(r.active?'تفعيل حساب ':'إيقاف حساب ')+name);
+  closeSheet();afterSave(r.active?'فُعّل حساب '+name:'أُوقف حساب '+name);
+  renderScreen(state.screen);
+};
+resetPasswordSheet=function(name){
+  openSheet('إعادة تعيين كلمة المرور',esc(name),
+    '<div class="card"><p class="para">كلمة مرور الموظف بيده وحده: يطلب استعادتها من شاشة الدخول «نسيت كلمة المرور» فتصله على إيميله، أو يغيرها من إعدادات حسابه. لا يطلع المدير على كلمات مرور موظفيه.</p></div>'
+    +'<button class="btn ghost" onclick="closeSheet()">فهمت</button>');
+};
+saveRepSettings=function(name){
+  var r=reps.filter(function(x){return x.name===name;})[0];
+  var secEl=document.getElementById('repSection'),modeEl=document.getElementById('repTourMode'),supEl=document.getElementById('repSupervisor');
+  if(r&&r._uuid){
+    var row={};
+    if(secEl){var secRow=SECTIONS.filter(function(s){return s.id===secEl.value;})[0];row.section_id=secRow?secRow._uuid:null;r.section=secEl.value;}
+    if(modeEl){row.tour_mode=modeEl.value==='plan'?'fixed_plans':'free_in_section';r.tourMode=modeEl.value;}
+    if(Object.keys(row).length)enqueue('patch',{table:'profiles',filter:'id=eq.'+r._uuid,row:row},'إعدادات '+name);
+    if(supEl&&supEl.value){
+      enqueue('insert',{table:'supervisor_representatives',row:{company_id:ctx.company_id,
+        supervisor_id:repUuidByName(supEl.value),representative_id:r._uuid,assigned_by:ctx.profile_id}},'إشراف '+name);
+      r.supervisor=supEl.value;
+    }
+  }
+  closeSheet();afterSave('حُفظت إعدادات '+name);renderScreen(state.screen);
+};
+togglePerm=function(id){
+  state.perms[state.permRole][id]=!state.perms[state.permRole][id];
+  var code=PERM_CODE_BY_MOCK[id];
+  var roleCode=state.permRole==='supervisor'?'supervisor':'representative';
+  var roleRow=(DB.roles||[]).filter(function(r){return r.code===roleCode;})[0];
+  var permRow=(DB.permissions||[]).filter(function(p){return p.code===code;})[0];
+  if(roleRow&&permRow){
+    enqueue('upsert',{table:'role_permissions',onConflict:'company_id,role_id,permission_id',
+      row:{company_id:ctx.company_id,role_id:roleRow.id,permission_id:permRow.id,
+        is_granted:state.perms[state.permRole][id],updated_by:ctx.profile_id}},'صلاحية '+permById(id).name);
+  }
+  afterSave(null);
+  renderScreen(state.screen);
 };
 toggleSection=function(id){
   state.enabledSections[id]=state.enabledSections[id]===false?true:false;
@@ -83,7 +173,7 @@ approveDayClose=function(){
 /* ===== إقلاع: جلسة محفوظة أو شاشة دخول التخيلية ===== */
 async function bootLive(){
   state.offline=!navigator.onLine;
-  state.syncQueue=syncQueueItems().length;
+  state.syncQueue=syncTotalCount();
   state.lastSync=lstore('captain-last-sync')||'—';
   var savedStreets=lstore('captain-streets');
   if(savedStreets)state.streets=savedStreets;
@@ -148,7 +238,6 @@ dcNext=function(){
       representative_id:ctx.profile_id,closure_date:datePlus(0),tour_id:state.tourUuid||null,
       status:'submitted',cash_counted_amount:state.dayClose.counted,
       cash_expected_amount:state.dayClose.expected,
-      cash_difference_amount:state.dayClose.variance,
       sync_pending_count:syncQueueItems().length,
       summary_snapshot:{receiver:state.dayClose.receiver,vanVariances:state.dayClose.vanVariances},
       submitted_at:new Date().toISOString(),client_uuid:id}},'إغلاق يوم '+ME);

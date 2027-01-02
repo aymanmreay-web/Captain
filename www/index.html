@@ -9771,6 +9771,9 @@ function humanizeError(err){
   if(low.indexOf('null value in column')>=0||low.indexOf('violates not-null')>=0)return'بيانات ناقصة — أكمل الحقول المطلوبة ثم أعد المحاولة';
   if(low.indexOf('duplicate key')>=0)return'هذا السجل موجود مسبقاً';
   if(low.indexOf('foreign key')>=0)return'مرجع مرتبط غير موجود — حدّث البيانات ثم أعد المحاولة';
+  if(low.indexOf('row-level security')>=0)return'تعذّر إرسال العملية لأن سجلها الأساسي لم يصل الخادم بعد — أعد المحاولة وسيُرسَل الأساسي أولًا';
+  if(low.indexOf('non-default')>=0||low.indexOf('generated')>=0)return'قيمة يحسبها الخادم بنفسه أُرسلت بالخطأ — أعد المحاولة بعد الإصلاح';
+  if(low.indexOf('loading_order_incomplete')>=0)return'طلبية التحميل ناقصة: المندوب أو السيارة أو المستودع غير محدد — راجع المدير';
   return raw||'حدث خطأ غير متوقع — أعد المحاولة';
 }
 async function authFetch(path,body,method,token){
@@ -9802,9 +9805,76 @@ function rpc(name,args){return api('/rest/v1/rpc/'+name,{method:'POST',body:args
 /* ===== طابور المزامنة: دون اتصال أولًا، عملية فاشلة لا تُحذف ولا تُدّعى مزامنتها ===== */
 function _syncQueueKey(base){var uid=(typeof session!=='undefined'&&session&&session.user&&session.user.id)||'anon';return base+'-'+uid;}
 function syncQueueItems(){return lstore(_syncQueueKey('captain-queue-v3'))||[];}
-function syncQueueSave(q){lstore(_syncQueueKey('captain-queue-v3'),q);state.syncQueue=q.length+trackQueueItems().length;}
+function syncQueueSave(q){lstore(_syncQueueKey('captain-queue-v3'),q);state.syncQueue=syncTotalCount();}
 function syncFailedItems(){return lstore(_syncQueueKey('captain-queue-failed'))||[];}
-function syncFailedSave(arr){lstore(_syncQueueKey('captain-queue-failed'),arr);if(typeof updateFailedSyncBanner==='function')updateFailedSyncBanner();}
+function syncFailedSave(arr){lstore(_syncQueueKey('captain-queue-failed'),arr);state.syncQueue=syncTotalCount();if(typeof updateFailedSyncBanner==='function')updateFailedSyncBanner();}
+function syncTotalCount(){return syncQueueItems().length+syncFailedItems().length+trackQueueItems().length;}
+var GENERATED_COLS=['cash_difference_amount','difference_quantity','geo_point'];
+function stripGenerated(row){if(!row||typeof row!=='object')return row;GENERATED_COLS.forEach(function(c){delete row[c];});return row;}
+function _stableKey(o){try{return JSON.stringify(o,Object.keys(o||{}).sort());}catch(e){return String(o);}}
+function syncItemKey(it){
+  if(!it||!it.payload)return it&&it.qid;
+  var pl=it.payload;
+  if(it.kind==='rpc')return 'rpc:'+pl.name+':'+_stableKey(pl.args||{});
+  var row=pl.row||{};
+  var id=row.id||row.client_uuid||pl.filter||'';
+  return it.kind+':'+(pl.table||'')+':'+id+':'+(id?'':_stableKey(row));
+}
+function _depRank(it){
+  var t=it&&it.payload&&it.payload.table;
+  var first={tours:0,customers:0,distribution_plans:0,loading_orders:0,inventory_counts:0,customer_categories:0,items:0};
+  if(it&&it.kind==='rpc'&&it.payload.name==='create_loading_order')return 0;
+  return (t&&first[t]!==undefined)?first[t]:1;
+}
+function repairSyncItems(list){
+  var out=[];var seen={};
+  (list||[]).forEach(function(it){
+    if(!it||!it.payload)return;
+    if(it.payload.row)stripGenerated(it.payload.row);
+    if(it.payload.table==='loading_orders'&&it.payload.row){
+      var r=it.payload.row;
+      if(!r.representative_id&&ctx)r.representative_id=ctx.profile_id;
+      if(!r.vehicle_id){var v=(DB.vehicles||[]).filter(function(x){return x.representative_id===r.representative_id&&x.is_active!==false;})[0]||(DB.vehicles||[])[0];if(v)r.vehicle_id=v.id;}
+      if(!r.warehouse_id){var w=(DB.warehouses||[]).filter(function(x){return x.is_main;})[0]||(DB.warehouses||[])[0];if(w)r.warehouse_id=w.id;}
+    }
+    var k=syncItemKey(it);
+    if(seen[k])return;seen[k]=1;out.push(it);
+  });
+  /* دمج طلبية التحميل وبنودها القديمة في عملية خادمية ذرية واحدة */
+  var orders={};out.forEach(function(it){if(it.payload.table==='loading_orders'&&it.payload.row&&it.payload.row.id)orders[it.payload.row.id]=it;});
+  var merged=[];
+  out.forEach(function(it){
+    if(it.payload.table==='loading_order_items'&&orders[it.payload.row&&it.payload.row.loading_order_id]){
+      var o=orders[it.payload.row.loading_order_id];
+      o._items=o._items||[];o._items.push(it.payload.row);return;
+    }
+    merged.push(it);
+  });
+  merged.forEach(function(it){
+    if(it.payload.table==='loading_orders'&&it._items&&it._items.length){
+      it.kind='rpc';it.payload={name:'create_loading_order',args:{p_order:it.payload.row,p_items:it._items}};delete it._items;
+    }
+  });
+  /* زيارة مرتبطة بجولة لم تصل: توليد عملية الجولة قبلها بدل فقد الربط */
+  var tourIds={};merged.forEach(function(it){if(it.payload.table==='tours'&&it.payload.row)tourIds[it.payload.row.id]=1;});
+  var extra=[];
+  merged.forEach(function(it){
+    var r=it.payload.row;
+    if(it.payload.table==='visits'&&r&&r.tour_id&&!tourIds[r.tour_id]&&ctx){
+      tourIds[r.tour_id]=1;
+      extra.push({qid:luuid(),client_uuid:r.tour_id,kind:'insert',label:'بدء جولة',
+        created_at:it.created_at||new Date().toISOString(),attempts:0,last_error:null,
+        payload:{table:'tours',row:{id:r.tour_id,company_id:r.company_id||ctx.company_id,
+          representative_id:r.representative_id||ctx.profile_id,status:'running',
+          started_at:it.created_at||new Date().toISOString(),client_uuid:r.tour_id}}});
+    }
+  });
+  return extra.concat(merged).sort(function(a,b){return _depRank(a)-_depRank(b);});
+}
+function backupSyncQueues(){
+  var key=_syncQueueKey('captain-queue-backup');
+  if(!lstore(key))lstore(key,{at:new Date().toISOString(),queue:syncQueueItems(),failed:syncFailedItems()});
+}
 function updateFailedSyncBanner(){
   var dead=syncFailedItems();
   var el=document.getElementById('capFailedSyncBanner');
@@ -9843,17 +9913,19 @@ function openFailedSyncSheet(){
   openSheet('عمليات تحتاج مراجعة','لم تُرسَل هذه العمليات للخادم بعد — يمكنك إعادة المحاولة بضغطة واحدة',rows+'<div class="sp8"></div><button class="btn amber full" onclick="retryAllFailedSyncItems()">إعادة محاولة الكل</button>');
 }
 function retryFailedSyncItem(key){
+  backupSyncQueues();
   var dead=syncFailedItems();var idx=_findFailedIdxByKey(dead,key);if(idx<0)return;
   var it=dead[idx];
   dead.splice(idx,1);syncFailedSave(dead);
   it.attempts=0;it.last_error=null;
-  var q=syncQueueItems();q.push(it);syncQueueSave(q);
+  var q=repairSyncItems(syncQueueItems().concat([it]));syncQueueSave(q);
   closeSheet();syncQueueNow(true);
 }
 function retryAllFailedSyncItems(){
   var dead=syncFailedItems();if(!dead.length)return;
-  var q=syncQueueItems();
-  dead.forEach(function(it){it.attempts=0;it.last_error=null;q.push(it);});
+  backupSyncQueues();
+  dead.forEach(function(it){it.attempts=0;it.last_error=null;});
+  var q=repairSyncItems(syncQueueItems().concat(dead));
   syncQueueSave(q);syncFailedSave([]);
   closeSheet();syncQueueNow(true);
 }
@@ -9884,12 +9956,16 @@ function buildSyncItems(){
     return {id:i+1,type:q.label||q.kind,title:q.label||q.kind,when:timeLabel(q.created_at),
       reason:q.last_error?humanizeError(q.last_error):(navigator.onLine?'جارٍ الإرسال الآن':'بانتظار عودة الشبكة'),tries:q.attempts||0};
   });
+  syncFailedItems().forEach(function(q){
+    items.push({id:items.length+1,type:q.label||q.kind,title:q.label||q.kind,when:timeLabel(q.created_at),
+      reason:q.last_error?humanizeError(q.last_error):'بانتظار إعادة المحاولة',tries:q.attempts||0});
+  });
   var tq=trackQueueItems();
   if(tq.length)items.push({id:items.length+1,type:'نقاط تتبع',title:fmt(tq.length)+' نقطة تتبع',when:timeLabel(tq[0].recorded_at),
     reason:trackState.lastError?humanizeError(trackState.lastError):(navigator.onLine?'جارٍ إرسالها الآن':'بانتظار عودة الشبكة'),tries:trackFailCount||0});
   return items;
 }
-function trackQueueSave(arr){lstore('captain-track-queue',arr);state.syncQueue=syncQueueItems().length+arr.length;}
+function trackQueueSave(arr){lstore('captain-track-queue',arr);state.syncQueue=syncTotalCount();}
 function isUserEditingInput(){
   var ae=document.activeElement;
   if(!ae)return false;
@@ -9897,9 +9973,12 @@ function isUserEditingInput(){
   return tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT';
 }
 function enqueue(kind,payload,label){
-  var q=syncQueueItems();
+  if(payload&&payload.row)stripGenerated(payload.row);
   var item={qid:luuid(),client_uuid:payload.client_uuid||(payload.row&&payload.row.client_uuid)||luuid(),kind:kind,payload:payload,label:label||kind,created_at:new Date().toISOString(),attempts:0,last_error:null};
-  q.push(item);syncQueueSave(q);return item;
+  var key=syncItemKey(item);
+  var existing=syncQueueItems().concat(syncFailedItems()).filter(function(x){return syncItemKey(x)===key;})[0];
+  if(existing)return existing;
+  var q=syncQueueItems();q.push(item);syncQueueSave(q);return item;
 }
 function isIdempotentConflict(item,err){
   if(!err||err.status!==409)return false;
@@ -9938,7 +10017,7 @@ async function flushTrackingPoints(){
   }finally{trackFlushing=false;}
   return sent;
 }
-var syncing=false;
+var syncing=false;var _failedAutoRepaired=false;
 async function syncQueueNow(manual){
   if(syncing)return;
   if(!session){if(manual)toast('سجّل الدخول أولًا للمزامنة');return;}
@@ -9946,14 +10025,19 @@ async function syncQueueNow(manual){
   syncing=true;var done=0,failed=0,movedDead=0;
   try{
     await flushTrackingPoints();
-    var q=syncQueueItems();
+    if(!_failedAutoRepaired&&syncFailedItems().length){
+      _failedAutoRepaired=true;backupSyncQueues();
+      var dead=syncFailedItems();dead.forEach(function(it){it.attempts=0;it.last_error=null;});
+      syncQueueSave(repairSyncItems(syncQueueItems().concat(dead)));syncFailedSave([]);
+    }
+    var q=repairSyncItems(syncQueueItems());syncQueueSave(q);
     q.forEach(function(x){if(!x.qid)x.qid=luuid();});syncQueueSave(q);
     var i=0;
     var drop=function(id){q=syncQueueItems().filter(function(x){return x.qid!==id;});syncQueueSave(q);};
     while(i<q.length){
       var item=q[i];
       try{
-        if(item.payload.table==='day_closures'&&item.payload.row)delete item.payload.row.cash_difference_amount;
+        if(item.payload.row)stripGenerated(item.payload.row);
         if(item.kind==='insert')await api('/rest/v1/'+item.payload.table,{method:'POST',headers:{Prefer:'return=minimal'},body:item.payload.row});
         else if(item.kind==='upsert')await api('/rest/v1/'+item.payload.table+'?on_conflict='+item.payload.onConflict,{method:'POST',headers:{Prefer:'return=minimal,resolution=merge-duplicates'},body:item.payload.row});
         else if(item.kind==='delete')await api('/rest/v1/'+item.payload.table+'?'+item.payload.filter,{method:'DELETE',headers:{Prefer:'return=minimal'}});
@@ -9966,7 +10050,11 @@ async function syncQueueNow(manual){
         drop(item.qid);done++;
       }catch(e){
         if(isIdempotentConflict(item,e)){drop(item.qid);done++;continue;}
-        if(item.payload.table==='visits'&&item.payload.row&&item.payload.row.tour_id&&/مرجع|foreign key/i.test(e.message)){item.payload.row.tour_id=null;q=syncQueueItems().map(function(x){return x.qid===item.qid?item:x;});syncQueueSave(q);continue;}
+        if(item.payload.table==='visits'&&item.payload.row&&item.payload.row.tour_id&&/مرجع|foreign key/i.test(e.message)&&!item._tourSynth){
+          item._tourSynth=1;
+          var rest=syncQueueItems().filter(function(x){return x.qid!==item.qid;});
+          q=repairSyncItems([item].concat(rest));syncQueueSave(q);i=0;continue;
+        }
         item.attempts=(item.attempts||0)+1;item.last_error=e.message;
         var fatal=(e.status>=400&&e.status<500&&e.status!==401&&e.status!==408&&e.status!==429);
         if(fatal){
@@ -9992,10 +10080,10 @@ async function syncQueueNow(manual){
   return {done:done,failed:failed,dead:movedDead};
 }
 window.addEventListener('online',function(){state.offline=false;toast('عاد الاتصال — جارٍ مزامنة الطابور');syncQueueNow(false);});
-setInterval(function(){if(session&&navigator.onLine&&(trackQueueItems().length||syncQueueItems().length))syncQueueNow(false);},30000);
+setInterval(function(){if(session&&navigator.onLine&&(trackQueueItems().length||syncQueueItems().length||syncFailedItems().length))syncQueueNow(false);},30000);
 window.addEventListener('offline',function(){state.offline=true;toast('انقطع الاتصال — الحفظ محلي في طابور المزامنة');});
 /* queueSync في التخيلية كانت عدّادًا تجريبيًا؛ الآن الطابور الحقيقي وحده */
-queueSync=function(){state.syncQueue=syncQueueItems().length;};
+queueSync=function(){state.syncQueue=syncTotalCount();};
 syncNow=function(){syncQueueNow(true);};
 toggleOffline=function(){state.offline=!navigator.onLine;toast(state.offline?'لا اتصال الآن — كل حفظ يذهب لطابور المزامنة':'متصل — جارٍ مزامنة الطابور');if(!state.offline)syncQueueNow(false);renderScreen(state.screen);};
 /* ===== GPS حقيقي: Capacitor Geolocation على الأندرويد، ومتصفح الويب بديلًا ===== */
@@ -10407,7 +10495,7 @@ async function loadAll(rerender){
   mapLiveData();
   liveReady=true;
   state.lastSync=lstore('captain-last-sync')||'—';
-  state.syncQueue=syncQueueItems().length;
+  state.syncQueue=syncTotalCount();
   if(rerender)renderScreen(state.screen);
 }
 function byId(rows){var m={};(rows||[]).forEach(function(r){m[r.id]=r;});return m;}
@@ -10956,7 +11044,7 @@ state.verifiedJoinCo=null; /* {id,name,code} */
 function loginStatusFooter(){
   return '<div class="login-status"><div class="ls"><b>'+(navigator.onLine?'متصل':'لا اتصال')+'</b>حالة الاتصال</div>'
     +'<div class="ls"><b>'+esc(lstore('captain-last-sync')||'—')+'</b>آخر مزامنة</div>'
-    +'<div class="ls"><b>'+fmt(syncQueueItems().length)+' عملية</b>طابور معلق</div></div>';
+    +'<div class="ls"><b>'+fmt(syncTotalCount())+' عملية</b>طابور معلق</div></div>';
 }
 
 renderLogin=function(){
@@ -11348,7 +11436,7 @@ function repUuidByName(name){
   return r?r._uuid:null;
 }
 function afterSave(msg){
-  state.syncQueue=syncQueueItems().length;
+  state.syncQueue=syncTotalCount();
   if(msg)toast(msg+(navigator.onLine?'':' — محفوظ في طابور المزامنة'));
   syncQueueNow(false);
 }
@@ -11827,7 +11915,7 @@ saveCount=function(rep){
     var system=vanQty(rep,m.id);
     enqueue('insert',{table:'inventory_count_items',row:{company_id:ctx.company_id,
       inventory_count_id:countId,item_id:m._uuid,system_quantity:system,counted_quantity:counted,
-      difference_quantity:counted-system}},'بند جرد '+m.name);
+}},'بند جرد '+m.name);
     if(counted!==system)diffs.push(m.name+': مسجل '+fmt(system)+' ومعدود '+fmt(counted));
     if(rep===ME)m.van=counted;
     else{VAN_STOCK[rep]=VAN_STOCK[rep]||{};VAN_STOCK[rep][m.id]=counted;}
@@ -11844,13 +11932,14 @@ saveOrder=function(){
   if(qty<=0){toast('أدخل كمية الطلبية');return;}
   var veh=vehicleForRepName(rep);
   var wh=(DB.warehouses||[])[0];
-  if(!veh||!wh){toast('لا يمكن إرسال الطلبية: لا توجد سيارة للمندوب أو مستودع — راجع المدير');return;}
+  var repUuid=repUuidByName(rep);
+  if(!repUuid||!veh||!wh){toast('لا يمكن إرسال الطلبية: المندوب أو سيارته أو المستودع غير محدد — راجع المدير');return;}
   var orderId=luuid();
-  enqueue('insert',{table:'loading_orders',row:{id:orderId,company_id:ctx.company_id,
-    representative_id:repUuidByName(rep),vehicle_id:veh?veh.id:null,warehouse_id:wh?wh.id:null,
-    status:'requested',client_uuid:orderId}},'طلبية تحميل '+rep);
-  enqueue('insert',{table:'loading_order_items',row:{company_id:ctx.company_id,loading_order_id:orderId,
-    item_id:m._uuid,unit_id:m._unitUuid||null,requested_quantity:qty}},'بند طلبية '+m.name);
+  enqueue('rpc',{name:'create_loading_order',args:{
+    p_order:{id:orderId,company_id:ctx.company_id,representative_id:repUuid,
+      vehicle_id:veh.id,warehouse_id:wh.id,status:'requested',client_uuid:orderId},
+    p_items:[{company_id:ctx.company_id,loading_order_id:orderId,item_id:m._uuid,
+      unit_id:m._unitUuid||null,requested_quantity:qty}]}},'طلبية تحميل '+rep);
   loadOrders.unshift({id:loadOrders.length+1,_uuid:orderId,rep:rep,mat:m.id,qty:qty,
     status:'بانتظار التحميل',when:'اليوم',by:ME});
   afterSave('أُرسلت طلبية التحميل');renderStock();
@@ -12270,7 +12359,7 @@ approveDayClose=function(){
 /* ===== إقلاع: جلسة محفوظة أو شاشة دخول التخيلية ===== */
 async function bootLive(){
   state.offline=!navigator.onLine;
-  state.syncQueue=syncQueueItems().length;
+  state.syncQueue=syncTotalCount();
   state.lastSync=lstore('captain-last-sync')||'—';
   var savedStreets=lstore('captain-streets');
   if(savedStreets)state.streets=savedStreets;
@@ -12335,7 +12424,6 @@ dcNext=function(){
       representative_id:ctx.profile_id,closure_date:datePlus(0),tour_id:state.tourUuid||null,
       status:'submitted',cash_counted_amount:state.dayClose.counted,
       cash_expected_amount:state.dayClose.expected,
-      cash_difference_amount:state.dayClose.variance,
       sync_pending_count:syncQueueItems().length,
       summary_snapshot:{receiver:state.dayClose.receiver,vanVariances:state.dayClose.vanVariances},
       submitted_at:new Date().toISOString(),client_uuid:id}},'إغلاق يوم '+ME);

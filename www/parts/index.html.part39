@@ -1,4 +1,84 @@
-con:iconByType[n.type]||'bell',
+ar c=custByUuid[inv.customer_id];
+    var pays=(DB.payments||[]).filter(function(p){return p.invoice_id===inv.id&&!p.cancelled_at;});
+    return {no:Number(inv.invoice_number||0),_uuid:inv.id,
+      type:c?'عميل':'زبون نقدي',who:c?c.name:'زبون نقدي',
+      customerId:c?c.id:null,_customerUuid:inv.customer_id,
+      district:c?c.district:'',rep:(profMap[inv.representative_id]||{}).full_name||'',
+      pay:inv.payment_method||inv.settlement_type||'cash',
+      total:Number(inv.total||0),paid:pays.reduce(function(a,p){return a+Number(p.amount||0);},0),
+      returnsValue:returnsByInvoice[inv.id]||0,
+      daysAgo:daysAgoOf(inv.issued_at),date:gregDate(daysAgoOf(inv.issued_at)),
+      status:inv.status==='cancelled'?'cancelled':undefined,
+      cancelledBy:inv.cancelled_by?(profMap[inv.cancelled_by]||{}).full_name||'':'',
+      cancelReason:inv.cancel_reason||'',
+      lineItems:(DB.invoiceItems||[]).filter(function(x){return x.invoice_id===inv.id;}).map(function(x){
+        var m=matByUuid[x.item_id];
+        return {mat:m?m.id:'m1',qty:Number(x.quantity||0),price:Number(x.unit_price||0)};
+      }),
+      payments:pays.map(function(p){
+        return {amount:Number(p.amount||0),method:p.method,when:whenLabel(p.paid_at),
+          by:(profMap[p.received_by]||{}).full_name||'',receiptNo:p.receipt_number};
+      })};
+  });
+  var maxNo=invoicesLog.reduce(function(a,i){return Math.max(a,i.no||0);},0);
+  state.invNo=maxNo+1;
+}
+function mapFinance(){
+  var profMap=DB._profiles||{};
+  var custByUuid={};customers.forEach(function(c){custByUuid[c._uuid]=c;});
+  var invNoByUuid={};invoicesLog.forEach(function(i){invNoByUuid[i._uuid]=i.no;});
+  var chequeStatus={received:'مستلم',deposited:'مستلم',cleared:'محصّل',collected:'محصّل',bounced:'مرتجع',due:'مستحق'};
+  cheques=(DB.cheques||[]).map(function(ch,i){
+    var c=custByUuid[ch.customer_id];
+    var st=chequeStatus[ch.status]||ch.status||'مستلم';
+    if(st==='مستلم'&&ch.due_date&&ch.due_date<datePlus(0))st='مستحق';
+    return {id:i+1,_uuid:ch.id,customer:c?c.name:'',_customerUuid:ch.customer_id,
+      bank:ch.bank_name||'—',amount:Number(ch.amount||0),due:ch.due_date||datePlus(0),
+      status:st,invoiceNo:ch.invoice_id?invNoByUuid[ch.invoice_id]||null:null,
+      rep:(profMap[ch.received_by]||{}).full_name||''};
+  });
+  var expCatById={};(DB.expenseCats||[]).forEach(function(c){expCatById[c.id]=c.name_ar;});
+  if((DB.expenseCats||[]).length)EXPENSE_CATS=DB.expenseCats.map(function(c){return c.name_ar;});
+  expensesLog=(DB.expenses||[]).map(function(e,i){
+    return {id:i+1,_uuid:e.id,title:e.description||'مصروف',cat:expCatById[e.category_id]||'أخرى',
+      _catUuid:e.category_id,amount:Number(e.amount||0),method:e.payment_method||'cash',
+      when:whenLabel(e.expense_date),by:(profMap[e.created_by]||{}).full_name||'',status:e.status};
+  });
+  var matByUuid={};MATERIALS.forEach(function(m){matByUuid[m._uuid]=m;});
+  returnsLog=[];
+  (DB.returns||[]).forEach(function(r){
+    var c=custByUuid[r.customer_id];
+    (DB.returnItems||[]).filter(function(x){return x.stock_return_document_id===r.id;}).forEach(function(x,i){
+      var m=matByUuid[x.item_id];
+      returnsLog.push({id:returnsLog.length+1,_uuid:r.id,customer:c?c.name:'—',mat:m?m.id:'m1',
+        qty:Number(x.quantity||0),reason:x.note||x.condition||r.note||'مرتجع',
+        when:whenLabel(r.created_at),invoiceNo:r.invoice_id?invNoByUuid[r.invoice_id]||null:null,
+        value:Number(x.quantity||0)*(m?m.half:0),rep:(profMap[r.created_by]||{}).full_name||''});
+    });
+  });
+  vanLoads=(DB.movements||[]).filter(function(m){return m.location_type==='vehicle'&&Number(m.quantity||0)>0;}).map(function(m,i){
+    var mat=matByUuid[m.item_id];
+    var veh=(DB.vehicles||[]).filter(function(v){return v.id===m.vehicle_id;})[0]||{};
+    return {id:i+1,_uuid:m.id,mat:mat?mat.id:'m1',qty:Number(m.quantity||0),when:timeLabel(m.created_at),
+      by:(profMap[m.created_by]||{}).full_name||'',rep:veh.representative_id?(profMap[veh.representative_id]||{}).full_name||'':''};
+  });
+  loadOrders=[];
+  (DB.loadOrders||[]).forEach(function(o){
+    (DB.loadOrderItems||[]).filter(function(x){return x.loading_order_id===o.id;}).forEach(function(x){
+      var mat=matByUuid[x.item_id];
+      loadOrders.push({id:loadOrders.length+1,_uuid:o.id,_itemUuid:x.id,
+        rep:(profMap[o.representative_id]||{}).full_name||'',mat:mat?mat.id:'m1',
+        qty:Number(x.requested_quantity||0),
+        status:o.status==='requested'?'بانتظار التحميل':o.status==='loaded'||o.status==='approved'?'حُمّلت':o.status==='rejected'?'مرفوضة':o.status==='cancelled'?'ملغاة':o.status,
+        when:timeLabel(o.requested_at),by:(profMap[o.representative_id]||{}).full_name||'',note:o.note||''});
+    });
+  });
+}
+function mapNotifications(){
+  var iconByType={credit:'alert',tour:'route',sync:'sync',plan:'plan',code:'qr',cheque:'money',account:'users'};
+  notifications=(DB.notifications||[]).map(function(n,i){
+    var c=customers.filter(function(x){return x._uuid===n.target_id;})[0];
+    return {id:i+1,_uuid:n.id,critical:!!n.is_critical,icon:iconByType[n.type]||'bell',
       title:n.title_ar||'',body:n.body_ar||'',when:timeLabel(n.created_at),
       read:!!n.is_read,target:n.target_type==='customer'?'profile':(n.target_type||'home'),
       customerId:c?c.id:null,owner:ME};
@@ -134,7 +214,7 @@ state.verifiedJoinCo=null; /* {id,name,code} */
 function loginStatusFooter(){
   return '<div class="login-status"><div class="ls"><b>'+(navigator.onLine?'متصل':'لا اتصال')+'</b>حالة الاتصال</div>'
     +'<div class="ls"><b>'+esc(lstore('captain-last-sync')||'—')+'</b>آخر مزامنة</div>'
-    +'<div class="ls"><b>'+fmt(syncQueueItems().length)+' عملية</b>طابور معلق</div></div>';
+    +'<div class="ls"><b>'+fmt(syncTotalCount())+' عملية</b>طابور معلق</div></div>';
 }
 
 renderLogin=function(){
@@ -526,7 +606,7 @@ function repUuidByName(name){
   return r?r._uuid:null;
 }
 function afterSave(msg){
-  state.syncQueue=syncQueueItems().length;
+  state.syncQueue=syncTotalCount();
   if(msg)toast(msg+(navigator.onLine?'':' — محفوظ في طابور المزامنة'));
   syncQueueNow(false);
 }
@@ -615,81 +695,4 @@ deleteCustomerNow=function(id){
   closeSheet();afterSave('حُذف العميل');
   goRoot('customers');
 };
-saveSubAccount=function(id){
-  var c=custById(id);
-  var repName=document.getElementById('subRep').value;
-  var credit=parseInt(document.getElementById('subCredit').value,10)||5000;
-  enqueue('insert',{table:'customer_rep_accounts',row:{company_id:ctx.company_id,customer_id:c._uuid,
-    representative_id:repUuidByName(repName),credit_ceiling:credit,created_by:ctx.profile_id}},'حساب فرعي '+c.name);
-  c.repAccounts.push({rep:repName,_repUuid:repUuidByName(repName),balance:0,credit:credit});
-  closeSheet();afterSave('أُنشئ الحساب الفرعي');renderProfile();
-};
-saveCategory=function(){
-  var name=(document.getElementById('catName')||{}).value;
-  if(name)name=name.trim();
-  if(!name){toast('أدخل اسم التصنيف');return;}
-  var color=(document.getElementById('catColor')||{}).value||'#0B3B4D';
-  var id=luuid();
-  enqueue('insert',{table:'customer_categories',row:{id:id,company_id:ctx.company_id,name_ar:name,color:color,
-    sort_order:CATS.length+1,created_by:ctx.profile_id}},'تصنيف '+name);
-  CATS.push({id:'cat-'+String(id).slice(0,8),_uuid:id,n:0,name:name,color:color,icon:'tag',active:true});
-  closeSheet();afterSave('حُفظ التصنيف');renderCategories();
-};
-confirmDeleteCategory=function(id){
-  var cat=catById(id);
-  if(cat._uuid)enqueue('patch',{table:'customer_categories',filter:'id=eq.'+cat._uuid,row:{deleted_at:new Date().toISOString(),is_active:false}},'حذف تصنيف '+cat.name);
-  CATS=CATS.filter(function(x){return x.id!==id;});
-  closeSheet();afterSave('حُذف التصنيف');renderCategories();
-};
-function visitOutcomeCode(r){return {sold:'sold',noorder:'no_order',defer:'postponed',closed:'closed'}[r];}
-saveVisit=function(){
-  var c=custById(state.visitCustomerId);ensureDetails(c);
-  var r=state.visitResult;
-  if(!r){toast('اختر نتيجة الزيارة أولًا');return;}
-  if(r!=='sold'&&state.visitReason<0){toast('اختر السبب أولًا');return;}
-  if(!state.proof&&r!=='closed'){toast('امسح كود العميل أولًا لإثبات الحضور، أو اختر مسار استثناء من شاشة المسح');go('scan');return;}
-  var labels={sold:'تم البيع',noorder:'لم يطلب',defer:'طلب تأجيل',closed:'محل مغلق'};
-  var note=(document.getElementById('visitNote')||{}).value||'';
-  var visitUuid=luuid();
-  var reasonName=r==='noorder'&&NO_ORDER_REASONS[state.visitReason]?NO_ORDER_REASONS[state.visitReason][0]:null;
-  var row={id:visitUuid,company_id:ctx.company_id,customer_id:c._uuid,representative_id:ctx.profile_id,
-    tour_id:state.tourUuid||null,outcome_code:visitOutcomeCode(r),
-    no_order_reason_id:reasonName&&(DB._reasonUuidByName||{})[reasonName]||null,
-    postponed_to:r==='defer'?(document.getElementById('deferDate')||{}).value||null:null,
-    closed_reason:r==='closed'&&CLOSED_REASONS[state.visitReason]?CLOSED_REASONS[state.visitReason][0]:null,
-    note:note||reasonName||null,
-    lat:realGPS?realGPS.lat:null,lng:realGPS?realGPS.lng:null,
-    accuracy_m:realGPS?Math.round(realGPS.acc):null,
-    visited_at:new Date().toISOString(),client_uuid:visitUuid,created_by:ctx.profile_id,
-    proof_method:state.proof&&state.proof.indexOf('مسح الكود')===0?'qr_scan':state.proof&&state.proof.indexOf('رقم مرجعي')===0?'manual_reference':state.proof?'exception_approved':null,
-    match_status:state.proofMatch||null,
-    match_distance_m:state.proofDistance!=null?Math.round(state.proofDistance):null};
-  if(r==='sold'){
-    var total=roundMoney(visitTotal(c));
-    var pay=document.getElementById('visitPay').value;
-    if(pay==='credit'&&totalBalance(c)+total>c.credit){
-      toast('هذه الفاتورة تتجاوز سقف دين العميل — السقف '+moneyText(c.credit)+' والرصيد بعدها '+moneyText(totalBalance(c)+total));
-      return;
-    }
-    var seenMats={};
-    for(var vi=0;vi<visitItems.length;vi++){
-      var vit=visitItems[vi];
-      if(vit.qty<=0){toast('كمية كل مادة أكبر من صفر');return;}
-      var vk=vit.mat+'|'+(vit.unit||'');if(seenMats[vk]){toast('المادة مكررة بنفس الوحدة — اجمع كميتها في بند واحد');return;}
-      seenMats[vk]=1;
-    }
-    enqueue('insert',{table:'visits',row:row},'زيارة '+c.name);
-    var invUuid=luuid();
-    enqueue('rpc',{name:'create_sale',onResult:'invoiceNumber',args:{p_customer:c._uuid,
-      p_items:visitItems.map(function(it){var m=matById(it.mat);var u=unitOf(m,it.unit);return {item_id:m._uuid,item_unit_id:u._itemUnitUuid||null,quantity:it.qty,price_level:tierForCustomer(c)==='half'?'half_wholesale':tierForCustomer(c)};}),
-      p_client_uuid:invUuid,p_payment_uuid:luuid(),p_method:(pay==='credit'||pay==='cheque')?null:pay,p_paid:null}},'فاتورة '+c.name);
-    visitItems.forEach(function(it){var m=matById(it.mat);m.van=Math.max(0,m.van-it.qty*unitFactorFor(m,it.unit));});
-    note=note||'فاتورة بقيمة '+moneyText(total)+' — '+payById(pay).name;
-  }else{
-    enqueue('insert',{table:'visits',row:row},'زيارة '+c.name);
-    if(r==='noorder')note=note||reasonName;
-    else if(r==='defer')note=note||DEFER_REASONS[state.visitReason][0];
-    else note=note||CLOSED_REASONS[state.visitReason][0];
-  }
-  c.visits.unshift({result:labels[r],when:gregDate(0),by:ME,proof:state.proof||'بلا إثبات',note:note});
-  c.status=r==='sold'||r==='noorder'?'done':r=
+saveSubAc
